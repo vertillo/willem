@@ -10,6 +10,10 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-16-audio-tagger-design.md`, approvata dall'utente, con UI in inglese.
 
+**Execution scope (updated by user):** implementare solo Task 1 in questa sessione; nome prodotto `willem`. Le schermate del task hanno già qualità visiva da prodotto finale. I test end-to-end usano Chrome DevTools MCP e le relative skill, esclusivamente tramite subagent Luna con effort medium.
+
+**Theme update:** Task 1 include light e dark mode, scelta persistita e disponibile anche nel login; primo avvio secondo la preferenza del sistema operativo.
+
 ## Global Constraints
 
 - UI in inglese, inclusi etichette, pulsanti, messaggi di errore e testi del prototipo.

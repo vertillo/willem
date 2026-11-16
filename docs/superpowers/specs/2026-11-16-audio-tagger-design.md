@@ -1,6 +1,6 @@
-# Applicazione self hosted per il tagging audio
+# willem — applicazione self hosted per il tagging audio
 
-Stato: approvato dall'utente per il prototipo, con UI in inglese. L'implementazione reale richiede la successiva approvazione delle specifiche riviste. Nome prodotto non definito.
+Stato: approvato dall'utente per il prototipo, con UI in inglese. L'implementazione reale richiede la successiva approvazione delle specifiche riviste. Nome del progetto: willem.
 
 ## 1. Intento e risultato atteso
 
@@ -26,6 +26,7 @@ Prima di implementare il prodotto reale verrà costruito un prototipo interattiv
 - Log strutturati per Grafana/Loki.
 - UI molto semplice, responsive e completamente utilizzabile da telefono; progettazione con impeccable.
 - UI in inglese, inclusi etichette, pulsanti, messaggi di errore e testi del prototipo.
+- Modalità light e dark, con scelta del tema ricordata nel browser.
 
 ## 3. Obiettivi, esclusioni e comportamenti da evitare
 
@@ -57,7 +58,7 @@ Per la UI erano stati proposti HTML/CSS/JS senza framework. Dopo aver valutato e
 
 Queste sono proposte, non requisiti già espressi dall'utente:
 
-- Tema chiaro sobrio come punto di partenza del prototipo.
+- Tema iniziale coerente con la preferenza del sistema operativo, commutabile tra light e dark. Entrambi i temi hanno la stessa struttura.
 - Un account locale con password, senza registrazione pubblica; HTTPS terminato dall'endpoint/reverse proxy esterno.
 - Tagging sempre preceduto da anteprima e comando esplicito di applicazione; nessuna applicazione automatica basata sulla sola similarità.
 - Fingerprint come fallback quando gli indizi non bastano, oppure su richiesta esplicita.

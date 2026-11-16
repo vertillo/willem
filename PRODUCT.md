@@ -1,4 +1,4 @@
-# Product
+# willem
 
 <!-- impeccable:product-schema 1 -->
 
@@ -43,11 +43,12 @@ Motore di tagging con porting fedele in Go della logica di similarità di beets,
 - Undo persistente senza copie complete nello storico, con tetto di 5 GB ed eliminazione automatica delle operazioni più vecchie approvata dall'utente.
 - UI semplice, gradevole e responsive, con funzionalità utilizzabili dal telefono.
 - Lingua della UI: inglese, inclusi etichette, pulsanti, messaggi e testi del prototipo.
+- Modalità light e dark, disponibili già nel task 1 del prototipo.
 - Prima specifiche, poi prototipo funzionante con comportamento simulato per rivedere le specifiche, infine implementazione finale.
 
 ## Brand Commitments
 
-Stile molto semplice. UI/UX da progettare con la skill impeccable. Nessun nome o marchio scelto.
+Nome del progetto: willem. Stile molto semplice. UI/UX da progettare con la skill impeccable.
 
 ## Evidence on Hand
 

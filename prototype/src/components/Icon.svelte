@@ -1,0 +1,24 @@
+<script>
+  let { name, size = 20 } = $props();
+  const paths = {
+    audio: 'M4 10v4m5-8v12m6-15v18m5-11v4',
+    search: 'M21 21l-4.4-4.4M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
+    sun: 'M12 3V1m0 22v-2M3 12H1m22 0h-2M5.6 5.6 4.2 4.2m15.6 15.6-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0',
+    moon: 'M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13',
+    user: 'M20 21v-2a6 6 0 0 0-6-6h-4a6 6 0 0 0-6 6v2M16 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+    down: 'm7 10 5 5 5-5',
+    left: 'm14 6-6 6 6 6',
+    right: 'm10 6 6 6-6 6',
+    close: 'm6 6 12 12M6 18 18 6',
+    check: 'm5 12 4 4L19 6',
+    folder: 'M3 7h6l2-3h8a2 2 0 0 1 2 2v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Zm0 0V5a1 1 0 0 1 1-1h5',
+    reset: 'M3 10a9 9 0 1 1 1.6 7M3 3v7h7',
+    info: 'M12 11v6m0-10v.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
+    arrow: 'M4 12h16m-6-6 6 6-6 6',
+    logout: 'M9 4H4v16h5m5-13 5 5-5 5m-7-5h12'
+  };
+</script>
+
+<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d={paths[name] ?? paths.audio} />
+</svg>
