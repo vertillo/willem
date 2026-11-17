@@ -1,10 +1,8 @@
-# willem — music library prototype
+# willem prototype
 
-A working UI prototype with synthetic data. No real audio files or provider APIs are accessed. The login is demonstrative, not secure authentication.
+A music library prototype for finding and editing metadata, reviewing proposed changes, and undoing simulated operations. It uses synthetic tracks and provider responses in the browser.
 
-## Run
-
-Requires Node.js 22.23.1 or a compatible version supported by the installed Vite release.
+## Run locally
 
 ```sh
 cd prototype
@@ -12,7 +10,7 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:1846 and sign in with password **demo**.
+Open http://127.0.0.1:1846 and enter the demo password **demo**. The build preview uses the same port. Stop the development server before starting it.
 
 ```sh
 npm test
@@ -20,18 +18,14 @@ npm run build
 npm run preview
 ```
 
-## Included
+## Try the workflow
 
-48 deterministic sample tracks, recursive incoming paths, flat processed paths, search and combined filters, 12-item pages, explicit cross-page selection, all-results selection, session/filter/selection restoration, reset/logout, and persistent light/dark mode. On first use, the theme follows the operating system.
+1. Open a title in **Music library** to edit one track, or use the checkboxes and **Edit tags** or **Find matches** to work with a selection.
+2. Try the Warehouse Edit of **City Lights**. Set a custom title, find matches, and choose another version. The manual title stays in place. The match list shows its simulated source, similarity and duration.
+3. Compare the current and proposed cover, try uploading a PNG, JPEG or WebP, and choose **Preview changes**. Review tags, exclusions, the proposed filename, and the path before confirming.
+4. Confirm to apply the simulated changes. **History** shows the results and lets you undo the latest retained operation. A refresh pauses work in progress. Resume it from History.
+5. In **Settings → Demo scenarios**, try no match, unavailable source, list loading failure, partial application, name conflict, quota, expired undo or an external edit. **Review failed files** prepares a new preview for the failed items.
 
-Selections stay selected when filters change. “Select all results” adds the current matching files to the selection. The toolbar reports selected files outside the current page.
+`/?scale=100000` is a read-only test of the continuous table with generated rows and a bounded cache. The regular demo has 48 editable fixture tracks. Editing eligibility in the demo is MP3, FLAC and M4A.
 
-The sample data includes complete albums and the incomplete release Neon Routes (8 of 10 tracks), plus compilation tracks, bootlegs and files with missing tags.
-
-Browser storage is local to this origin and browser. Blocked or full storage displays a warning; corrupt saved state falls back to a fresh demo. Passwords are never stored.
-
-Changes are not synchronized between open tabs; the last saved tab can replace the previous demo state.
-
-## Not included yet
-
-Matching, tag editing, cover updates, applying changes, moving audio, undo, real login, Go/SQLite, Docker Compose and scale benchmarks. These belong to later tasks. Do not expose this demonstrative login as protection for a public service.
+State stays in this browser and origin. The 5 GB quota models undo retention with virtual byte counts in quota scenarios. Browser storage has its own lower limits, and a checkpoint failure pauses application. Open tabs do not synchronize. **Reset demo** clears its drafts and history after confirmation. The password is demonstrative. The prototype changes no real audio files and contacts no metadata providers.
