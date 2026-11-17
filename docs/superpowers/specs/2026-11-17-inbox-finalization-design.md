@@ -1,6 +1,6 @@
 # willem — Inbox e Music library
 
-Stato: approccio in due passaggi scelto dall’utente. Specifica in attesa di approvazione.
+Stato: specifica approvata per il prototipo interattivo. Approccio in due passaggi.
 
 ## Obiettivo e perimetro
 
