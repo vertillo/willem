@@ -3,6 +3,10 @@
   import Icon from './components/Icon.svelte';
   import Library from './components/Library.svelte';
   import Editor from './components/Editor.svelte';
+  import Preview from './components/Preview.svelte';
+  import Settings from './components/Settings.svelte';
+  import { buildPreview } from './lib/preview.js';
+  import { readCover } from './lib/covers.js';
   import { createDemoState,readScaleRange,demoCandidates } from './lib/demo.js';
   import { createDraft,updateDraft,chooseCandidate } from './lib/editing.js';
   import { queryRange,matchingIds } from './lib/library.js';
@@ -16,6 +20,7 @@
   const scale=new URLSearchParams(location.search).get('scale')==='100000';
   let ids=$derived(matchingIds(state.tracks,state.filters));
   let activeTrack=$derived(state.tracks.find(t=>t.id===state.editor.activeId));
+  let preview=$derived(state.view==='preview'?buildPreview(state.tracks,state.drafts,{ids:state.editor.ids,pattern:state.settings.pattern}):null);
   $effect(()=>{document.documentElement.dataset.theme=state.theme;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',state.theme==='dark'?'#354653':'#465564');});
   $effect(()=>{const result=saveDemo(storage,$state.snapshot(state));storageError=result.ok?'':result.error;});
   async function signIn(event){event.preventDefault();if(password==='demo'){state.authenticated=true;password='';loginError='';await tick();heading?.focus();}else loginError='Incorrect password. Use demo for this prototype.';}
@@ -27,6 +32,8 @@
   function pick(id,candidate){ensureDrafts([id]);state.drafts[id]=chooseCandidate(state.drafts[id],candidate);}
   function beginSearch(ids,query=''){if(state.pendingBatch?.status==='running'){notice='Wait for the current operation to finish.';return;}ensureDrafts(ids);state.pendingSearch={ids:[...ids],cursor:0,status:'running',query,providers:[...state.settings.providers],candidatesById:{}};}
   function findSelection(){editSelection();beginSearch(state.selection.ids);}
+  async function changeCover(file,ids){if(file===undefined)return;const cover=file===null?null:await readCover(file);ensureDrafts(ids);for(const id of ids)state.drafts[id]={...state.drafts[id],cover};}
+  function filename(id,value){ensureDrafts([id]);const draft={...state.drafts[id]};if(value==='')delete draft.filenameOverride;else draft.filenameOverride=value;state.drafts[id]=draft;}
   $effect(()=>{
     const search=state.pendingSearch;
     if(!state.authenticated||search?.status!=='running')return;
@@ -62,10 +69,11 @@
       {#if state.view==='library'}
         <div class="library-layout" class:editing={!!activeTrack}>
           <Library readRange={async options=>scale?readScaleRange(options):queryRange(state.tracks,options)} filters={state.filters} selection={state.selection} list={state.list} allIds={ids} {scale} scenario={state.scenario} refreshKey={state.tracks.map(t=>t.revision).join(',')} onFilters={setFilter} onSelection={ids=>state.selection.ids=ids} onList={value=>state.list=value} onOpenTrack={openTrack} onEditSelection={editSelection} onFindMatches={findSelection}/>
-          {#if activeTrack}<Editor tracks={state.tracks} drafts={state.drafts} editor={state.editor} search={state.pendingSearch} scenario={state.scenario} onChange={changeTags} onPick={pick} onSearch={beginSearch} onCancelSearch={()=>state.pendingSearch.status='cancelled'} onActive={id=>state.editor.activeId=id} onMode={mode=>state.editor.mode=mode} onClose={()=>state.editor.activeId=null} onPreview={()=>notice='Your drafts are saved. Change preview is being connected.'}/>{/if}
+          {#if activeTrack}<Editor tracks={state.tracks} drafts={state.drafts} editor={state.editor} search={state.pendingSearch} scenario={state.scenario} onChange={changeTags} onPick={pick} onSearch={beginSearch} onCancelSearch={()=>state.pendingSearch.status='cancelled'} onActive={id=>state.editor.activeId=id} onMode={mode=>state.editor.mode=mode} onClose={()=>state.editor.activeId=null} onPreview={()=>state.view='preview'} onCover={changeCover}/>{/if}
         </div>
       {:else if state.view==='history'}<section class="surface"><h1>History</h1><p>Your applied changes and undo will appear here.</p></section>
-      {:else if state.view==='settings'}<section class="surface"><h1>Settings</h1><p>This prototype uses synthetic tracks and simulated operations.</p><button onclick={reset}>Reset demo</button></section>{/if}
+      {:else if state.view==='settings'}<Settings settings={state.settings} scenario={state.scenario} onSave={settings=>{state.settings=settings;notice='Settings updated in this demo.';}} onScenario={scenario=>state.scenario=scenario} onReset={reset}/>
+      {:else if state.view==='preview'&&preview}<Preview {preview} drafts={state.drafts} onFilename={filename} onBack={()=>state.view='library'} onApply={()=>notice='Changes are ready. Application is being connected.'}/>{/if}
     </main><footer class="demo-footer"><Icon name="info" size={16}/><span>Prototype · Synthetic data. No real music files are changed.</span><button class="text-button" onclick={reset}>Reset demo</button></footer>
     </div>
   </div>
