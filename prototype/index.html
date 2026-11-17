@@ -9,7 +9,7 @@
     <title>willem — Audio files</title>
     <script>
       try {
-        const saved = JSON.parse(localStorage.getItem('audio-tagger-demo:v1'));
+        const saved = JSON.parse(localStorage.getItem('audio-tagger-demo:v2') || localStorage.getItem('audio-tagger-demo:v1'));
         const theme = saved?.state?.theme;
         document.documentElement.dataset.theme = ['light', 'dark'].includes(theme) ? theme : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       } catch { document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }

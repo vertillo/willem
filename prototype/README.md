@@ -1,4 +1,4 @@
-# willem — task 1 prototype
+# willem — music library prototype
 
 A working UI prototype with synthetic data. No real audio files or provider APIs are accessed. The login is demonstrative, not secure authentication.
 
@@ -12,7 +12,7 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:5173 and sign in with **demo / demo**.
+Open http://127.0.0.1:1846 and sign in with password **demo**.
 
 ```sh
 npm test

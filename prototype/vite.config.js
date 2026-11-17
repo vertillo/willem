@@ -3,5 +3,6 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 export default defineConfig({
   plugins: [svelte()],
-  server: { host: '127.0.0.1', port: 5173, strictPort: true }
+  server: { host: '127.0.0.1', port: 1846, strictPort: true },
+  preview: { host: '127.0.0.1', port: 1846, strictPort: true }
 });

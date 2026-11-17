@@ -31,20 +31,6 @@ export function createDemoLibrary() {
   }));
 }
 
-export function queryPage(tracks, { query = '', location = 'all', format = 'all', status = 'all', page = 1, pageSize = 12 } = {}) {
-  const text = query.trim().normalize('NFKC').toLowerCase();
-  const matches = tracks.filter(track =>
-    (location === 'all' || track.location === location) &&
-    (format === 'all' || track.format === format) &&
-    (status === 'all' || track.status === status) &&
-    (!text || [track.path, ...Object.values(track.tags)].join(' ').normalize('NFKC').toLowerCase().includes(text))
-  );
-  const size = Number.isInteger(pageSize) && pageSize > 0 ? Math.min(pageSize, 100) : 12;
-  const lastPage = Math.max(1, Math.ceil(matches.length / size));
-  const current = Math.min(lastPage, Math.max(1, Number.isInteger(page) ? page : 1));
-  return { items: matches.slice((current - 1) * size, current * size), total: matches.length };
-}
-
 export function resolveSelection(tracks, selection) {
   const validIds = new Set(tracks.map(track => track.id));
   return [...new Set(Array.isArray(selection?.ids) ? selection.ids : [])].filter(id => validIds.has(id));

@@ -13,6 +13,8 @@ function validState(state) {
 
 export function loadDemo(storage) {
   try {
+    const current = JSON.parse(storage.getItem('audio-tagger-demo:v2'));
+    if (current?.version === 2 && validV2(current.state)) return current.state;
     const saved = JSON.parse(storage.getItem(KEY));
     return saved?.version === 1 && validState(saved.state) ? saved.state : null;
   } catch { return null; }
@@ -20,6 +22,11 @@ export function loadDemo(storage) {
 
 export function saveDemo(storage, state) {
   try {
+    if (state?.tracks) {
+      if (!validV2(state)) return { ok: false, error: 'The demo state could not be saved. Reset the demo to start again.' };
+      storage.setItem('audio-tagger-demo:v2', JSON.stringify({ version: 2, state }));
+      return { ok: true };
+    }
     if (!validState(state)) return { ok: false, error: 'The demo state could not be saved. Reset the demo to start again.' };
     storage.setItem(KEY, JSON.stringify({ version: 1, state }));
     return { ok: true };
@@ -29,5 +36,11 @@ export function saveDemo(storage, state) {
 }
 
 export function resetDemo(storage) {
-  try { storage.removeItem(KEY); } catch { /* A blocked browser store cannot contain new demo changes. */ }
+  try { storage.removeItem(KEY); storage.removeItem('audio-tagger-demo:v2'); } catch { /* Storage warning is shown by the caller. */ }
+}
+
+function validV2(state) {
+  return state && typeof state.authenticated === 'boolean' && ['light','dark'].includes(state.theme) &&
+    Array.isArray(state.tracks) && Array.isArray(state.selection?.ids) && state.filters && state.list &&
+    state.drafts && Array.isArray(state.history) && state.settings && !('password' in state);
 }
