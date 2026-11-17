@@ -1,3 +1,4 @@
+import { createDemoState } from '../src/lib/demo.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadDemo, saveDemo, resetDemo } from '../src/lib/persistence.js';
@@ -6,7 +7,7 @@ function memoryStorage() {
   const entries = new Map();
   return { getItem: key => entries.get(key) ?? null, setItem: (key,value) => entries.set(key,value), removeItem: key=>entries.delete(key) };
 }
-const state = () => ({ authenticated: true, selection: { ids: ['track-01', 'track-13'] }, filters: { query: 'Nina', location: 'all', format: 'all', status: 'all' }, page: 2 });
+const state = () => ({ ...createDemoState(), authenticated: true, selection: { ids: ['track-01', 'track-13'] }, filters: { query: 'Nina', location: 'all', format: 'all', status: 'all' } });
 test('refresh_restores_session_filters_and_cross_page_selection', () => {
   const storage = memoryStorage();
   assert.deepEqual(saveDemo(storage, state()), { ok: true });

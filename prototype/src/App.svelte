@@ -5,17 +5,20 @@
   import Editor from './components/Editor.svelte';
   import Preview from './components/Preview.svelte';
   import Settings from './components/Settings.svelte';
+  import History from './components/History.svelte';
   import { buildPreview } from './lib/preview.js';
   import { readCover } from './lib/covers.js';
-  import { createDemoState,readScaleRange,demoCandidates } from './lib/demo.js';
+  import { createDemoState,readScaleRange,demoCandidates,applyScenario } from './lib/demo.js';
   import { createDraft,updateDraft,chooseCandidate } from './lib/editing.js';
   import { queryRange,matchingIds } from './lib/library.js';
   import { loadDemo,saveDemo,resetDemo } from './lib/persistence.js';
+  import { createBatch,reserveHistory,stepBatch,cancelBatch,undoLatest } from './lib/operations.js';
   let storage;try { storage=localStorage; } catch { storage=null; }
   const initialTheme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
-  const saved=loadDemo(storage);
+  const loadWarnings=[];
+  const saved=loadDemo(storage,message=>loadWarnings.push(message));
   let state=$state(saved?.tracks?saved:createDemoState(saved?.theme||initialTheme));
-  let password=$state(''),loginError=$state(''),storageError=$state(''),notice=$state('');
+  let password=$state(''),loginError=$state(''),storageError=$state(''),notice=$state(loadWarnings.join(' '));
   let heading=$state();
   const scale=new URLSearchParams(location.search).get('scale')==='100000';
   let ids=$derived(matchingIds(state.tracks,state.filters));
@@ -26,23 +29,90 @@
   async function signIn(event){event.preventDefault();if(password==='demo'){state.authenticated=true;password='';loginError='';await tick();heading?.focus();}else loginError='Incorrect password. Use demo for this prototype.';}
   function setFilter(key,value){if(key==='reset')state.filters={query:'',location:'all',format:'all',status:'all'};else state.filters[key]=value;state.list={scrollTop:0,loadedCount:12};}
   function ensureDrafts(ids){for(const id of ids){const track=state.tracks.find(t=>t.id===id);if(track&&!state.drafts[id])state.drafts[id]=createDraft(track);}}
-  function openTrack(id){ensureDrafts([id]);state.editor={ids:[id],activeId:id,mode:'single'};state.view='library';}
-  function editSelection(){if(state.selection.ids.length){ensureDrafts(state.selection.ids);state.editor={ids:[...state.selection.ids],activeId:state.selection.ids[0],mode:'single'};state.view='library';}}
+  function openTrack(id){if(state.pendingBatch){notice='Finish or cancel the current operation before editing.';return;}ensureDrafts([id]);state.editor={ids:[id],activeId:id,mode:'single'};state.view='library';}
+  function editSelection(){if(state.pendingBatch){notice='Finish or cancel the current operation before editing.';return;}if(state.selection.ids.length){ensureDrafts(state.selection.ids);state.editor={ids:[...state.selection.ids],activeId:state.selection.ids[0],mode:'single'};state.view='library';}}
   function changeTags({ids,field,value,clear}){ensureDrafts(ids);for(const id of ids)state.drafts[id]=updateDraft(state.drafts[id],{field,value,clear});}
   function pick(id,candidate){ensureDrafts([id]);state.drafts[id]=chooseCandidate(state.drafts[id],candidate);}
-  function beginSearch(ids,query=''){if(state.pendingBatch?.status==='running'){notice='Wait for the current operation to finish.';return;}ensureDrafts(ids);state.pendingSearch={ids:[...ids],cursor:0,status:'running',query,providers:[...state.settings.providers],candidatesById:{}};}
-  function findSelection(){editSelection();beginSearch(state.selection.ids);}
+  function beginSearch(ids,query=''){if(state.pendingBatch||!ids.length){notice='Finish or cancel the current operation first.';return;}ensureDrafts(ids);state.pendingSearch={ids:[...ids],cursor:0,status:'running',query,providers:[...state.settings.providers],candidatesById:{}};}
+  function findSelection(){editSelection();if(!state.pendingBatch)beginSearch(state.selection.ids);}
   async function changeCover(file,ids){if(file===undefined)return;const cover=file===null?null:await readCover(file);ensureDrafts(ids);for(const id of ids)state.drafts[id]={...state.drafts[id],cover};}
   function filename(id,value){ensureDrafts([id]);const draft={...state.drafts[id]};if(value==='')delete draft.filenameOverride;else draft.filenameOverride=value;state.drafts[id]=draft;}
+  function checkpoint(next){
+    const result=saveDemo(storage,next);
+    if(!result.ok){storageError=result.error;notice='Checkpoint could not be saved. No next file was changed.';return false;}
+    state=next;return true;
+  }
+  function applyChanges(){
+    if(state.pendingBatch||state.pendingSearch?.status==='running'){notice='Finish or cancel the current operation first.';return;}
+    const fresh=buildPreview(state.tracks,state.drafts,{ids:state.editor.ids,pattern:state.settings.pattern});
+    if(!fresh.applicableIds.length)return;
+    const batch=createBatch(fresh,{id:crypto.randomUUID(),createdAt:new Date().toISOString()});
+    const reservation=reserveHistory(state.history,batch);
+    if(!reservation.ok){notice=reservation.error;return;}
+    const next=$state.snapshot(state);next.history=reservation.history;next.pendingBatch=batch;next.view='history';
+    if(next.pendingSearch?.status==='paused')next.pendingSearch.status='cancelled';
+    if(checkpoint(next)&&reservation.prunedIds.length)notice=reservation.prunedIds.length+' older batches were removed to reserve undo history. Their undo is no longer available.';
+  }
+  function resume(kind){
+    if(kind==='batch'&&state.pendingSearch?.status==='running'||kind==='search'&&state.pendingBatch){notice='Only one operation can run at a time.';return;}
+    const next=$state.snapshot(state),operation=kind==='batch'?next.pendingBatch:next.pendingSearch;
+    if(operation){operation.status='running';checkpoint(next);}
+  }
+  function cancel(kind){
+    const next=$state.snapshot(state);
+    if(kind==='search'){if(next.pendingSearch)next.pendingSearch.status='cancelled';}
+    else if(next.pendingBatch){next.history.push(cancelBatch(next.pendingBatch));next.pendingBatch=null;}
+    checkpoint(next);
+  }
+  function undo(){
+    const result=undoLatest(state.tracks,state.history);
+    if(!result.ok){notice=result.error;return;}
+    const next=$state.snapshot(state);next.tracks=result.tracks;next.history=result.history;
+    if(checkpoint(next))notice='Operation undone. Original metadata, covers and paths restored.';
+  }
+  function retryFiles(batch){
+    const ids=Object.keys(batch.results).filter(id=>batch.results[id]==='failed');
+    ensureDrafts(ids);
+    for(const item of batch.items.filter(i=>ids.includes(i.id))){
+      const draft=createDraft(state.tracks.find(t=>t.id===item.id));draft.overrides={...item.after.tags};delete draft.overrides.sourceIds;
+      draft.cover=item.after.cover;draft.filenameOverride=item.after.path.split('/').at(-1).replace(/\.[^.]+$/,'');state.drafts[item.id]=draft;
+    }
+    state.editor={ids,activeId:ids[0]||null,mode:'single'};state.scenario='normal';state.view='preview';
+  }
+  function scenario(value){
+    if(state.pendingBatch||state.pendingSearch?.status==='running'){notice='Finish or cancel the current operation before changing scenarios.';return;}
+    const result=applyScenario($state.snapshot(state),value);state=result.state;notice=result.message;
+  }
   $effect(()=>{
     const search=state.pendingSearch;
     if(!state.authenticated||search?.status!=='running')return;
     const cursor=search.cursor;
     const timer=setTimeout(()=>{
-      const id=search.ids[cursor],track=state.tracks.find(t=>t.id===id);
-      if(track){const candidates=demoCandidates(track,{query:search.query,providers:search.providers,scenario:state.scenario});search.candidatesById[id]=candidates;if(candidates[0])pick(id,candidates[0]);}
-      search.cursor=cursor+1;if(search.cursor>=search.ids.length)search.status='complete';
+      const next=$state.snapshot(state),pending=next.pendingSearch;
+      const id=pending.ids[cursor],track=next.tracks.find(t=>t.id===id);
+      if(track){const candidates=demoCandidates(track,{query:pending.query,providers:pending.providers,scenario:next.scenario});pending.candidatesById[id]=candidates;if(candidates[0])next.drafts[id]=chooseCandidate(next.drafts[id],candidates[0]);}
+      pending.cursor=cursor+1;if(pending.cursor>=pending.ids.length)pending.status='complete';
+      if(!checkpoint(next)&&state.pendingSearch)state.pendingSearch.status='paused';
     },450);
+    return ()=>clearTimeout(timer);
+  });
+  $effect(()=>{
+    const batch=state.pendingBatch;
+    if(!state.authenticated||batch?.status!=='running')return;
+    const cursor=batch.cursor;
+    const timer=setTimeout(()=>{
+      if(state.pendingBatch?.id!==batch.id||state.pendingBatch.cursor!==cursor)return;
+      const next=$state.snapshot(state);
+      const failIds=next.scenario==='partial failure'?next.pendingBatch.items.slice(1,2).map(i=>i.id):[];
+      const result=stepBatch(next.tracks,next.pendingBatch,{failIds});
+      next.tracks=result.tracks;next.pendingBatch=result.batch;
+      if(result.batch.status!=='running'){
+        next.history.push(result.batch);next.pendingBatch=null;
+        for(const id of Object.keys(result.batch.results))if(result.batch.results[id]==='applied')delete next.drafts[id];
+        if(next.scenario==='external change'){const external=applyScenario(next,'external change');if(checkpoint(external.state))notice=external.message;return;}
+      }
+      if(!checkpoint(next)&&state.pendingBatch)state.pendingBatch.status='paused';
+    },650);
     return ()=>clearTimeout(timer);
   });
   function reset(){if(!confirm('Reset the demo? All drafts, changes and history will be removed.'))return;const theme=state.theme;resetDemo(storage);state={...createDemoState(theme),authenticated:true};notice='Demo reset. All sample tracks are back to their original state.';}
@@ -66,14 +136,16 @@
     <div class="main-column"><header class="topbar"><strong tabindex="-1" bind:this={heading}>Your music, in order.</strong><div><span class="demo-pill">Interactive demo</span><button class="icon-button" aria-label={state.theme==='light'?'Switch to dark mode':'Switch to light mode'} onclick={()=>state.theme=state.theme==='light'?'dark':'light'}><Icon name={state.theme==='light'?'moon':'sun'}/></button><button class="mobile-lock icon-button" aria-label="Lock library" onclick={signOut}><Icon name="logout"/></button></div></header>
     <main id="main" class="workspace">
       {#if storageError}<p class="message error" role="alert">{storageError}</p>{/if}{#if notice}<p class="message" role="status">{notice}<button class="text-button" onclick={()=>notice=''}>Dismiss</button></p>{/if}
+      {#if state.pendingBatch&&state.view!=='history'}<div class="message"><span>Operation {state.pendingBatch.status} · {state.pendingBatch.cursor}/{state.pendingBatch.items.length}</span><button onclick={()=>state.view='history'}>View progress</button></div>{/if}
+      {#if state.pendingSearch?.status==='paused'&&state.view!=='history'}<div class="message"><span>Search paused after reload.</span><button onclick={()=>state.view='history'}>Resume in History</button></div>{/if}
       {#if state.view==='library'}
-        <div class="library-layout" class:editing={!!activeTrack}>
-          <Library readRange={async options=>scale?readScaleRange(options):queryRange(state.tracks,options)} filters={state.filters} selection={state.selection} list={state.list} allIds={ids} {scale} scenario={state.scenario} refreshKey={state.tracks.map(t=>t.revision).join(',')} onFilters={setFilter} onSelection={ids=>state.selection.ids=ids} onList={value=>state.list=value} onOpenTrack={openTrack} onEditSelection={editSelection} onFindMatches={findSelection}/>
-          {#if activeTrack}<Editor tracks={state.tracks} drafts={state.drafts} editor={state.editor} search={state.pendingSearch} scenario={state.scenario} onChange={changeTags} onPick={pick} onSearch={beginSearch} onCancelSearch={()=>state.pendingSearch.status='cancelled'} onActive={id=>state.editor.activeId=id} onMode={mode=>state.editor.mode=mode} onClose={()=>state.editor.activeId=null} onPreview={()=>state.view='preview'} onCover={changeCover}/>{/if}
+        <div class="library-layout" class:editing={!!activeTrack&&!state.pendingBatch}>
+          <Library readRange={async options=>scale?readScaleRange(options):queryRange(state.tracks,options)} filters={state.filters} selection={state.selection} list={state.list} allIds={ids} {scale} scenario={state.scenario} refreshKey={state.tracks.map(t=>t.revision).join(',')} onFilters={setFilter} onSelection={ids=>state.selection.ids=ids} onList={value=>{if(!scale)state.list=value;}} onOpenTrack={openTrack} onEditSelection={editSelection} onFindMatches={findSelection}/>
+          {#if activeTrack&&!state.pendingBatch}<Editor tracks={state.tracks} drafts={state.drafts} editor={state.editor} search={state.pendingSearch} scenario={state.scenario} onChange={changeTags} onPick={pick} onSearch={beginSearch} onCancelSearch={()=>cancel('search')} onActive={id=>state.editor.activeId=id} onMode={mode=>state.editor.mode=mode} onClose={()=>state.editor.activeId=null} onPreview={()=>state.view='preview'} onCover={changeCover}/>{/if}
         </div>
-      {:else if state.view==='history'}<section class="surface"><h1>History</h1><p>Your applied changes and undo will appear here.</p></section>
-      {:else if state.view==='settings'}<Settings settings={state.settings} scenario={state.scenario} onSave={settings=>{state.settings=settings;notice='Settings updated in this demo.';}} onScenario={scenario=>state.scenario=scenario} onReset={reset}/>
-      {:else if state.view==='preview'&&preview}<Preview {preview} drafts={state.drafts} onFilename={filename} onBack={()=>state.view='library'} onApply={()=>notice='Changes are ready. Application is being connected.'}/>{/if}
+      {:else if state.view==='history'}<History history={state.history} pendingBatch={state.pendingBatch} pendingSearch={state.pendingSearch} scenario={state.scenario} onResume={resume} onCancel={cancel} onUndo={undo} onRetry={retryFiles}/>
+      {:else if state.view==='settings'}<Settings settings={state.settings} scenario={state.scenario} onSave={settings=>{state.settings=settings;notice='Settings updated in this demo.';}} onScenario={scenario} onReset={reset}/>
+      {:else if state.view==='preview'&&preview}<Preview {preview} drafts={state.drafts} onFilename={filename} onBack={()=>state.view='library'} onApply={applyChanges} busy={!!state.pendingBatch||state.pendingSearch?.status==='running'}/>{/if}
     </main><footer class="demo-footer"><Icon name="info" size={16}/><span>Prototype · Synthetic data. No real music files are changed.</span><button class="text-button" onclick={reset}>Reset demo</button></footer>
     </div>
   </div>

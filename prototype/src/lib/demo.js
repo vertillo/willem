@@ -42,3 +42,32 @@ export function readScaleRange({ offset = 0, limit = 12, count = 100000 }) {
   });
   return { items, total: count, nextOffset: start + size < count ? start + size : null };
 }
+
+export function applyScenario(state,scenario) {
+  const next=JSON.parse(JSON.stringify(state));next.scenario=scenario;
+  next.tracks=next.tracks.filter(t=>t.id!=='demo-conflict');
+  next.selection.ids=next.selection.ids.filter(id=>id!=='demo-conflict');
+  delete next.drafts['demo-conflict'];next.editor.ids=next.editor.ids.filter(id=>id!=='demo-conflict');
+  if(next.editor.activeId==='demo-conflict')next.editor.activeId=null;
+  next.history=next.history.filter(b=>b.id!=='demo-quota');
+  let message='Demo scenario: '+scenario+'.';
+  if(scenario==='name conflict'){
+    const source=createDemoLibrary()[0];
+    next.tracks.push({...source,id:'demo-conflict',path:'/music/Nina Vale - After the Rain.flac',location:'destination',status:'processed'});
+    message='Conflict scenario: edit After the Rain to see an occupied destination in Preview.';
+  }
+  if(scenario==='near undo quota'){
+    // shortcut: virtual bytes exercise the 5 GB quota without allocating audio; replace with measured snapshots in the real backend.
+    next.history.unshift({id:'demo-quota',createdAt:'2026-01-01T00:00:00Z',status:'complete',items:[],cursor:0,results:{},errors:{},snapshotBytes:4_999_999_999});
+    message='Virtual history fills almost 5 GB. Applying a batch will prune this old demo entry.';
+  }
+  if(scenario==='expired undo'){next.history=[];message='Demo history has expired: snapshots were pruned. Those changes can no longer be undone.';}
+  if(scenario==='external change'){
+    const batch=[...next.history].reverse().find(b=>Object.values(b.results).includes('applied'));
+    const id=batch?.items.find(i=>batch.results[i.id]==='applied')?.id;
+    const track=next.tracks.find(t=>t.id===id);
+    if(track){track.tags.comment=(track.tags.comment||'')+' [External edit simulation]';track.revision++;message='A retained file was edited externally in this simulation. Undo will be blocked.';}
+    else message='Apply a batch first. An external change will then be simulated for the undo test.';
+  }
+  return {state:next,message};
+}
