@@ -23,6 +23,8 @@ export function createDemoLibrary() {
       id: 'track-' + number, path, location, format, duration: 181 + (index * 17) % 156,
       status: location === 'destination' ? 'processed' : title && artist ? 'review' : 'missing',
       revision: 1, cover: null,
+      ...(location === 'incoming' ? { arrivedAt: new Date(Date.UTC(2026, 0, index + 1)).toISOString() }
+        : { finalizedAt: new Date(Date.UTC(2026, 2, index + 1)).toISOString() }),
       tags: { title, artist, album: album.album, albumartist: album.artist, year: album.year, date: '', sourceIds: {},
         genre: album.genre, track: String(position + 1), tracktotal: group === 4 ? '' : String(album.total ?? album.titles.length),
         disc: '1', disctotal: '1', composer: '', comment: index === 8 ? 'Unreleased bootleg edit' : '',
@@ -42,11 +44,59 @@ function matches(track, { query = '', location = 'all', format = 'all', status =
     (format === 'all' || track.format === format) && (status === 'all' || track.status === status) &&
     (!text || [track.path, ...Object.values(track.tags)].join(' ').normalize('NFKC').toLowerCase().includes(text));
 }
-export function matchingIds(tracks, filters = {}) {
-  return tracks.filter(track => matches(track, filters)).map(track => track.id);
+export const pageLocations = { inbox: 'incoming', library: 'destination' };
+export const pageSorts = { inbox: ['arrival', 'review'], library: ['title', 'artist', 'year', 'finalized'] };
+export const parentFolder = path => path.slice(0, path.lastIndexOf('/'));
+
+export function defaultFilters(page) {
+  const common = { query: '', format: 'all', missingCover: false };
+  return page === 'inbox'
+    ? { ...common, status: 'all', folder: '', missingTags: false, provider: '', minScore: '', maxScore: '', moveIssues: false }
+    : { ...common, artist: '', album: '', year: '', genre: '', finalizedFrom: '', finalizedTo: '' };
 }
-export function queryRange(tracks, { offset = 0, limit = 12, ...filters } = {}) {
-  const found = tracks.filter(track => matches(track, filters));
+
+function orderedTracks(tracks, { page, filters, sort, reviewById = {}, ...legacy }) {
+  if (!page) return tracks.filter(track => matches(track, legacy));
+  const f = { ...defaultFilters(page), ...filters };
+  const found = tracks.filter(track => {
+    const review = reviewById[track.id] || {};
+    if (!matches(track, { query: f.query, location: pageLocations[page], format: f.format })) return false;
+    if (f.missingCover && track.cover) return false;
+    if (page === 'inbox') {
+      return (f.status === 'all' || f.status === review.status) &&
+        (!f.folder || parentFolder(track.path) === f.folder || parentFolder(track.path).startsWith(f.folder + '/')) &&
+        (!f.missingTags || ['title', 'artist', 'album'].some(key => !String(track.tags[key] ?? '').trim())) &&
+        (!f.provider || review.provider === f.provider) &&
+        (f.minScore === '' || review.score >= Number(f.minScore)) &&
+        (f.maxScore === '' || review.score <= Number(f.maxScore)) &&
+        (!f.moveIssues || review.status === 'blocked');
+    }
+    const day = track.finalizedAt?.slice(0, 10);
+    return ['artist', 'album', 'year', 'genre'].every(key => !f[key] || String(track.tags[key] ?? '') === f[key]) &&
+      (!f.finalizedFrom || day >= f.finalizedFrom) && (!f.finalizedTo || day <= f.finalizedTo);
+  });
+  const compareRecent = (a, b, field) => (b[field] || '').localeCompare(a[field] || '');
+  const priority = { review: 0, blocked: 1, ready: 2 };
+  return found.sort((a, b) => {
+    let order;
+    if (page === 'inbox') {
+      order = (sort === 'review' ? (priority[reviewById[a.id]?.status] ?? 0) - (priority[reviewById[b.id]?.status] ?? 0) : 0) ||
+        compareRecent(a, b, 'arrivedAt');
+    } else if (sort === 'finalized') {
+      order = compareRecent(a, b, 'finalizedAt');
+    } else {
+      const key = sort || 'title';
+      order = String(a.tags[key] || '').localeCompare(String(b.tags[key] || ''), undefined, { numeric: true });
+    }
+    return order || a.id.localeCompare(b.id, undefined, { numeric: true });
+  });
+}
+
+export function matchingIds(tracks, options = {}) {
+  return orderedTracks(tracks, options).map(track => track.id);
+}
+export function queryRange(tracks, { offset = 0, limit = 12, ...options } = {}) {
+  const found = orderedTracks(tracks, options);
   const start = Math.max(0, Number.isInteger(offset) ? offset : 0);
   const size = Math.max(1, Math.min(96, Number.isInteger(limit) ? limit : 12));
   return { items: found.slice(start, start + size), total: found.length,

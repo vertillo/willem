@@ -1,10 +1,18 @@
-import { createDemoLibrary } from './library.js';
+import { createDemoLibrary, defaultFilters, pageSorts } from './library.js';
 import { releasePosition } from './editing.js';
 
 export const providers = ['MusicBrainz', 'Spotify', 'Deezer', 'Discogs'];
+export function createPageState(page) {
+  return {
+    filters: defaultFilters(page), sort: pageSorts[page][0], selection: { ids: [] },
+    list: { scrollTop: 0, loadedCount: 12, anchorId: null }
+  };
+}
+
 export function createDemoState(theme = 'light') {
   return {
     authenticated: false, theme, tracks: createDemoLibrary(),
+    page: 'inbox', pages: { inbox: createPageState('inbox'), library: createPageState('library') },
     filters: { query: '', location: 'all', format: 'all', status: 'all' }, selection: { ids: [] },
     list: { scrollTop: 0, loadedCount: 12 }, drafts: {},
     editor: { ids: [], activeId: null, mode: 'single' }, view: 'library',

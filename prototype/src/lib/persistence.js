@@ -1,5 +1,6 @@
-import { createDemoState,providers } from './demo.js';
+import { createDemoState, createPageState, providers } from './demo.js';
 import { editableFields as fields } from './editing.js';
+import { defaultFilters, pageLocations, pageSorts } from './library.js';
 const KEY='audio-tagger-demo:v2', OLD='audio-tagger-demo:v1';
 const options={location:['all','incoming','destination'],status:['all','review','missing','processed'],format:['all','MP3','FLAC','M4A','OGG','OPUS','WAV','AIFF']};
 const statuses=['running','paused','complete','partial','cancelled','undone','blocked'];
@@ -20,11 +21,14 @@ function tags(value){
     text(v)||typeof v==='boolean'||(typeof v==='number'&&Number.isFinite(v))||
     (Array.isArray(v)&&v.length<=100&&v.every(x=>text(x))));
 }
+const timestamp = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d{3})?Z)?$/.test(value) && Number.isFinite(Date.parse(value));
 function track(value){
   return object(value)&&text(value.id,64)&&/^[a-z0-9-]+$/.test(value.id)&&text(value.path,4096)&&
     /^\/(incoming|music)\//.test(value.path)&&!value.path.split('/').includes('..')&&
     ['incoming','destination'].includes(value.location)&&options.format.includes(value.format)&&
     options.status.includes(value.status)&&Number.isFinite(value.duration)&&value.duration>0&&
+    (value.arrivedAt === undefined || timestamp(value.arrivedAt)) &&
+    (value.finalizedAt === undefined || timestamp(value.finalizedAt)) &&
     integer(value.revision,1,Number.MAX_SAFE_INTEGER)&&cover(value.cover)&&tags(value.tags);
 }
 function candidate(c){
@@ -46,10 +50,48 @@ function batch(b,ids){
     (['running','paused'].includes(b.status)||b.cursor===b.items.length);
 }
 function filters(f){return object(f)&&text(f.query,500)&&Object.entries(options).every(([key,allowed])=>allowed.includes(f[key]));}
-function valid(state){
+function pageFilters(value, page) {
+  if (!object(value) || !Object.entries(defaultFilters(page)).every(([key, fallback]) =>
+    typeof fallback === 'boolean' ? typeof value[key] === 'boolean' :
+      ['minScore', 'maxScore'].includes(key) ? value[key] === '' || integer(Number(value[key]), 0, 100) && ['number', 'string'].includes(typeof value[key]) :
+        text(value[key], key === 'query' ? 500 : 4096))) return false;
+  return options.format.includes(value.format) && (page === 'inbox'
+    ? ['all', 'review', 'ready', 'blocked'].includes(value.status) && (!value.provider || providers.includes(value.provider))
+    : ['finalizedFrom', 'finalizedTo'].every(key => value[key] === '' || (value[key].length === 10 && timestamp(value[key]))));
+}
+
+function pageContext(value, page, ids) {
+  return object(value) && pageFilters(value.filters, page) && pageSorts[page].includes(value.sort) &&
+    scope(value.selection?.ids, ids) && object(value.list) &&
+    Number.isFinite(value.list.scrollTop) && value.list.scrollTop >= 0 &&
+    integer(value.list.loadedCount, 1, 100000) && (value.list.anchorId === null || ids.has(value.list.anchorId)) &&
+    (value.list.anchorOffset === undefined || integer(value.list.anchorOffset, 0, 100));
+}
+
+function migratePages(state) {
+  const page = state.filters.location === 'incoming' ? 'inbox' : 'library';
+  const pages = Object.fromEntries(Object.keys(pageLocations).map(key => {
+    const context = createPageState(key);
+    const ids = new Set(state.tracks.filter(track => track.location === pageLocations[key]).map(track => track.id));
+    context.selection.ids = state.selection.ids.filter(id => ids.has(id));
+    context.filters.query = state.filters.query;
+    context.filters.format = state.filters.format;
+    if (key === 'inbox' && ['review', 'missing'].includes(state.filters.status)) {
+      if (state.filters.status === 'review') context.filters.status = 'review';
+      else context.filters.missingTags = true;
+    }
+    if (key === page) Object.assign(context.list, state.list);
+    return [key, context];
+  }));
+  return { ...state, page, pages };
+}
+
+function valid(state, legacy = false){
   if(!object(state)||'password' in state||typeof state.authenticated!=='boolean'||!['light','dark'].includes(state.theme)||
     !Array.isArray(state.tracks)||state.tracks.length<1||state.tracks.length>64||!state.tracks.every(track)||!unique(state.tracks.map(t=>t.id)))return false;
   const ids=new Set(state.tracks.map(t=>t.id));
+  if(!legacy && (!Object.hasOwn(pageLocations, state.page) || !object(state.pages) ||
+    !Object.keys(pageLocations).every(page => pageContext(state.pages[page], page, ids)))) return false;
   if(!filters(state.filters)||!scope(state.selection?.ids,ids)||!object(state.list)||!Number.isFinite(state.list.scrollTop)||state.list.scrollTop<0||
     !integer(state.list.loadedCount,1,100000)||!object(state.drafts)||!object(state.editor)||!scope(state.editor.ids,ids)||
     !(state.editor.activeId===null||state.editor.ids.includes(state.editor.activeId))||!['single','album'].includes(state.editor.mode)||
@@ -74,8 +116,8 @@ export function loadDemo(storage,onWarning=()=>{}) {
     const raw=storage.getItem(KEY);
     if(raw!==null){
       const saved=JSON.parse(raw);
-      if(saved?.version!==2||!valid(saved.state)){onWarning('Saved demo data was invalid. A fresh demo has been loaded.');return null;}
-      const state=saved.state;
+      if(![2, 3].includes(saved?.version)||!valid(saved.state, saved.version === 2)){onWarning('Saved demo data was invalid. A fresh demo has been loaded.');return null;}
+      const state=saved.version === 2 ? migratePages(saved.state) : saved.state;
       if(state.pendingBatch?.status==='running')state.pendingBatch.status='paused';
       if(state.pendingSearch?.status==='running')state.pendingSearch.status='paused';
       return state;
@@ -87,13 +129,13 @@ export function loadDemo(storage,onWarning=()=>{}) {
     const state=createDemoState(['light','dark'].includes(s.theme)?s.theme:'light');
     state.authenticated=s.authenticated;state.filters=s.filters;
     const ids=new Set(state.tracks.map(t=>t.id));state.selection.ids=[...new Set(s.selection.ids.filter(id=>ids.has(id)))];
-    state.list={scrollTop:(s.page-1)*12*64,loadedCount:s.page*12};return state;
+    state.list={scrollTop:(s.page-1)*12*64,loadedCount:s.page*12};return migratePages(state);
   } catch {onWarning('Saved demo data could not be read. Using a fresh demo; browser storage may be unavailable.');return null;}
 }
 export function saveDemo(storage,state) {
   try {
     if(!valid(state))return {ok:false,error:'The demo state could not be saved. Reset the demo to start again.'};
-    storage.setItem(KEY,JSON.stringify({version:2,state}));return {ok:true};
+    storage.setItem(KEY,JSON.stringify({version:3,state}));return {ok:true};
   } catch {return {ok:false,error:'Browser storage is unavailable or full. Changes will not survive refresh; applying is paused.'};}
 }
 export function resetDemo(storage) {

@@ -6,10 +6,10 @@ import {buildPreview} from '../src/lib/preview.js';
 import {createBatch,stepBatch,undoLatest} from '../src/lib/operations.js';
 import {loadDemo,saveDemo,resetDemo} from '../src/lib/persistence.js';
 function storage(){const data=new Map();return {data,getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};}
-test('v1 migrates preferences and selection without keeping page',()=>{
+test('v1 migrates preferences and selection without retaining its numeric page',()=>{
  const s=storage();s.setItem('audio-tagger-demo:v1',JSON.stringify({version:1,state:{authenticated:true,theme:'dark',page:2,selection:{ids:['track-01','gone']},filters:{query:'Nina',location:'all',format:'all',status:'all'}}}));
  const state=loadDemo(s);
- assert.equal('page' in state,false);assert.equal(state.theme,'dark');
+ assert.equal(state.page,'library');assert.equal(state.theme,'dark');
  assert.deepEqual(state.selection.ids,['track-01']);assert.equal(state.tracks.length,48);
  assert.equal(state.filters.query,'Nina');
  assert.equal(state.list.loadedCount,24);
