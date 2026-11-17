@@ -24,7 +24,8 @@ npm run preview
 2. Approve manually from the editor, or review the scope under **Accept all proposals**. The bulk action uses the assigned match and skips candidates with version warnings. Approval saves the draft.
 3. Choose **Move to Music library**, review the tags, cover, filename and exclusions, then confirm the move. Click any actual cover to view it at a larger size.
 4. Open **Music library** to find finalized files and edit their tags or covers. Enter an optional filename in the preview to rename a file.
-5. Use **History** to view results, resume operations paused by a refresh or undo the latest retained operation. **Settings → Demo scenarios** includes partial failure, name conflict, expired undo and simulated external changes.
+5. Use **Save & next** to keep a draft and advance in the current Inbox view. Save filters and sort under **Saved views**. Open an editor to review an album or source folder and compare possible duplicates. Search for **Sunday Morning** in a fresh demo for a pair across Inbox and Music library.
+6. Use **History** to view results, resume operations paused by a refresh or undo the latest retained operation. **Settings → Demo scenarios** includes partial failure, name conflict, expired undo and simulated external changes. Expand **Results per track** to open a failed file and correct it. **Review failed files** previews only the failed files using their current drafts.
 
 `/?scale=100000` is a read-only test of the continuous table with generated rows and a bounded cache. The regular demo has 48 editable fixture tracks. Editing eligibility in the demo is MP3, FLAC and M4A.
 

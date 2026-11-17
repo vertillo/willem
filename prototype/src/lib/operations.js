@@ -66,3 +66,14 @@ export function undoLatest(tracks,history) {
     .map(item => [item.id, { ...item.approvedDraft, approvedRevision: restoredById.get(item.id).revision }]));
   return {ok:true,tracks:restored,history:updated,restoredDrafts};
 }
+
+export function itemOperation(item) {
+  return item.before.location === 'incoming' ? 'move' : 'library-edit';
+}
+
+export function retryScope(batch, tracks, requestedOperation = batch.operation) {
+  const ready = batch.items.filter(item => batch.results[item.id] === 'failed' &&
+    tracks.some(track => track.id === item.id && track.location === item.before.location));
+  const operation = requestedOperation ?? (ready[0] && itemOperation(ready[0]));
+  return { operation, ids: ready.filter(item => itemOperation(item) === operation).map(item => item.id) };
+}

@@ -82,3 +82,22 @@ test('a move can resume partway and persists a failed file without reapplying su
   assert.equal(next.tracks[0].revision, 2);
   assert.equal(next.tracks[1].location, 'incoming');
 });
+
+test('retry scope includes failed files only and uses the current revision and draft', async () => {
+  const { retryScope } = await import('../src/lib/operations.js');
+  const { tracks, settings } = createDemoState();
+  const ids = ['track-01','track-02','track-03'];
+  const drafts = Object.fromEntries(tracks.slice(0, 3).map(track => [track.id, editing.approveDraft(track)]));
+  const options = { ids, operation: 'move', pattern: settings.pattern, finalizedAt: '2026-01-02T00:00:00.000Z' };
+  const batch = createBatch(preview.buildPreview(tracks,drafts,options), { id:'failed', createdAt: options.finalizedAt });
+  const first = stepBatch(tracks,batch);
+  const second = stepBatch(first.tracks,first.batch,{ failIds: [ids[1]] });
+  second.batch.results[ids[2]] = 'skipped';
+  assert.deepEqual(retryScope(second.batch,second.tracks), { operation:'move', ids:[ids[1]] });
+  drafts[ids[1]] = editing.updateDraft(drafts[ids[1]], { field:'title', value:'Corrected' });
+  const fresh = preview.buildPreview(second.tracks,drafts,{...options,...retryScope(second.batch,second.tracks)});
+  assert.deepEqual(fresh.applicableIds,[]);
+  assert.equal(fresh.items[0].after.tags.title,'Corrected');
+  assert.ok(fresh.items[0].errors.some(error=>error.code==='APPROVAL_REQUIRED'));
+  assert.ok(!fresh.items.some(item=>item.id===ids[0]));
+});

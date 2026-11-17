@@ -9,10 +9,10 @@
   import { buildPreview, inboxReview } from './lib/preview.js';
   import { readCover } from './lib/covers.js';
   import { createDemoState,readScaleRange,demoCandidates,applyScenario } from './lib/demo.js';
-  import { createDraft,updateDraft,chooseCandidate,approvalSummary,approveDraft,editableFields,groupSelection,mapAlbum } from './lib/editing.js';
+  import { createDraft,updateDraft,chooseCandidate,approvalSummary,approveDraft,groupSelection,mapAlbum } from './lib/editing.js';
   import { queryRange,matchingIds,defaultFilters,pageSorts,parentFolder,nextReviewId,captureView,reviewGroup,duplicateCandidates } from './lib/library.js';
   import { loadDemo,saveDemo,resetDemo } from './lib/persistence.js';
-  import { createBatch,reserveHistory,stepBatch,cancelBatch,undoLatest } from './lib/operations.js';
+  import { createBatch,reserveHistory,stepBatch,cancelBatch,undoLatest,retryScope } from './lib/operations.js';
   let storage;try { storage=localStorage; } catch { storage=null; }
   const initialTheme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
   const loadWarnings=[];
@@ -202,14 +202,17 @@
     Object.assign(next.drafts, result.restoredDrafts);
     if(checkpoint(next))notice='Operation undone. Original metadata, covers and paths restored.';
   }
-  function retryFiles(batch){
-    const ids=Object.keys(batch.results).filter(id=>batch.results[id]==='failed');
-    ensureDrafts(ids);
-    for(const item of batch.items.filter(i=>ids.includes(i.id))){
-      const draft={...state.drafts[item.id]};draft.overrides=Object.fromEntries(Object.entries(item.after.tags).filter(([field])=>editableFields.includes(field)));draft.cleared=[];
-      draft.cover=item.after.cover;draft.filenameOverride=item.after.path.split('/').at(-1).replace(/\.[^.]+$/,'');state.drafts[item.id]=draft;
+  function retryFiles(batch, operation) {
+    if (busy) return;
+    const scope = retryScope(batch, state.tracks, operation);
+    if (!scope.ids.length) {
+      notice = 'The failed files are no longer available for this operation.';
+      return;
     }
-    state.editor={ids,activeId:ids[0]||null,mode:'single'};state.scenario='normal';openPreview(ids,batch.operation);
+    state.page = scope.operation === 'move' ? 'inbox' : 'library';
+    state.editor = { ids: [], activeId: null, mode: 'single' };
+    if (state.scenario === 'partial failure') state.scenario = 'normal';
+    openPreview(scope.ids, scope.operation);
   }
   function scenario(value){
     if(state.pendingBatch||state.pendingSearch?.status==='running'){notice='Finish or cancel the current operation before changing scenarios.';return;}
@@ -315,7 +318,7 @@
             onGroup={editGroup} duplicates={duplicateCandidates(state.tracks, activeTrack)} onOpenFile={openFile}/>{/key}{/if}
 
         </div>
-      {:else if state.view==='history'}<History history={state.history} pendingBatch={state.pendingBatch} pendingSearch={state.pendingSearch} scenario={state.scenario} onResume={resume} onCancel={cancel} onUndo={undo} onRetry={retryFiles}/>
+      {:else if state.view==='history'}<History tracks={state.tracks} onOpenFile={openFile} history={state.history} pendingBatch={state.pendingBatch} pendingSearch={state.pendingSearch} scenario={state.scenario} onResume={resume} onCancel={cancel} onUndo={undo} onRetry={retryFiles}/>
       {:else if state.view==='settings'}<Settings settings={state.settings} scenario={state.scenario} onSave={settings=>{state.settings=settings;notice='Settings updated in this demo.';}} onScenario={scenario} onReset={reset}/>
       {:else if state.view==='preview'&&preview}<Preview {preview} outsideCount={outsidePreview} drafts={state.drafts} onFilename={filename} onBack={()=>{navigate('library');if(activeTrack)focusEditor();}} onApply={applyChanges} {busy}/>{/if}
     </main><footer class="demo-footer"><Icon name="info" size={16}/><span>Prototype · Synthetic data. No real music files are changed.</span><button class="text-button" onclick={reset}>Reset demo</button></footer>

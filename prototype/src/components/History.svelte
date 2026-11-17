@@ -1,12 +1,18 @@
 <script>
   import Icon from './Icon.svelte';
-  let { history,pendingBatch,pendingSearch,scenario,onResume,onCancel,onUndo,onRetry }=$props();
+  import { itemOperation, retryScope } from '../lib/operations.js';
+  let { tracks,onOpenFile,history,pendingBatch,pendingSearch,scenario,onResume,onCancel,onUndo,onRetry }=$props();
   let used=$derived(history.reduce((sum,b)=>sum+b.snapshotBytes,0)+(pendingBatch?.snapshotBytes||0));
   let undoId=$derived([...history].reverse().find(b=>b.status!=='undone'&&Object.values(b.results).includes('applied'))?.id);
   function bytes(n){return n>=1e9?(n/1e9).toFixed(2)+' GB':n>=1e6?(n/1e6).toFixed(1)+' MB':(n/1000).toFixed(1)+' kB';}
   function operationName(batch){
-    return batch.operation === 'move' || !batch.operation && batch.items.some(item=>item.before.location==='incoming'&&item.after.location==='destination')
+    const operations = new Set(batch.items.map(itemOperation));
+    if (!batch.operation && operations.size > 1) return 'Legacy operation';
+    return batch.operation === 'move' || !batch.operation && operations.has('move')
       ? 'Move to Music library' : 'Edit Music library';
+  }
+  function retryOptions(batch){
+    return ['move', 'library-edit'].map(operation=>retryScope(batch,tracks,operation)).filter(scope=>scope.ids.length);
   }
   function count(batch,status){return Object.values(batch.results).filter(r=>r===status).length;}
 </script>
@@ -24,8 +30,20 @@
   <div class="history-list">{#each [...history].reverse() as batch}
     <article class="history-batch"><div class="history-batch-heading"><div><h2>{batch.id==='demo-quota'?'Older demo history':operationName(batch)+' · '+batch.items.length+' tracks'}</h2><p class="small">{new Date(batch.createdAt).toLocaleString()} · {batch.status}</p></div><span class="small">{bytes(batch.snapshotBytes)}</span></div>
       <p class="result-counts"><span class="success">{count(batch,'applied')} applied</span><span class="error">{count(batch,'failed')} failed</span><span>{count(batch,'skipped')} skipped</span>{#if count(batch,'undone')}<span>{count(batch,'undone')} undone</span>{/if}</p>
-      {#if batch.items.length}<details><summary>Results per track</summary><ul class="file-results">{#each batch.items as item}<li><span>{item.before.tags.title||item.before.path.split('/').at(-1)}</span><strong class:success={batch.results[item.id]==='applied'} class:error={batch.results[item.id]==='failed'}>{batch.results[item.id]}</strong>{#if batch.errors[item.id]}<p class="small error">{batch.errors[item.id]}</p>{/if}</li>{/each}</ul></details>{/if}
-      <div class="history-actions">{#if batch.id===undoId}<button onclick={onUndo} disabled={!!pendingBatch||pendingSearch?.status==='running'}><Icon name="reset" size={16}/>Undo last operation</button>{/if}{#if count(batch,'failed')}<button onclick={()=>onRetry(batch)} disabled={!!pendingBatch||pendingSearch?.status==='running'}>Review failed files</button>{/if}{#if batch.status==='undone'}<span class="small">Original tags, covers and paths restored.</span>{/if}</div>
+      {#if batch.items.length}<details><summary>Results per track</summary><ul class="file-results">{#each batch.items as item}<li><span>{item.before.tags.title||item.before.path.split('/').at(-1)}</span><strong class:success={batch.results[item.id]==='applied'} class:error={batch.results[item.id]==='failed'}>{batch.results[item.id]}</strong>{#if batch.errors[item.id]}<p class="small error">{batch.errors[item.id]}</p>{/if}
+      {#if batch.results[item.id] === 'failed'}
+        {#if tracks.some(track=>track.id===item.id)}
+          <button class="text-button" disabled={!!pendingBatch} onclick={()=>onOpenFile(item.id)}>Open track</button>
+        {:else}<span class="small">Track unavailable</span>{/if}
+      {/if}</li>{/each}</ul></details>{/if}
+      <div class="history-actions">{#if batch.id===undoId}<button onclick={onUndo} disabled={!!pendingBatch||pendingSearch?.status==='running'}><Icon name="reset" size={16}/>Undo last operation</button>{/if}{#if count(batch,'failed')}
+        {@const retries = retryOptions(batch)}
+        {#each retries as scope}
+          <button onclick={()=>onRetry(batch,scope.operation)} disabled={!!pendingBatch||pendingSearch?.status==='running'}>
+            {retries.length > 1 ? (scope.operation === 'move' ? 'Retry failed moves' : 'Retry failed edits') : 'Review failed files'} · {scope.ids.length}
+          </button>
+        {:else}<span class="small">The failed files are no longer eligible for this operation.</span>{/each}
+      {/if}{#if batch.status==='undone'}<span class="small">Original tags, covers and paths restored.</span>{/if}</div>
     </article>
   {/each}</div>
 </section>
