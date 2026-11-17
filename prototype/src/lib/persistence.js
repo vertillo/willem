@@ -38,11 +38,16 @@ function candidate(c){
 }
 function batch(b,ids){
   return object(b)&&text(b.id,100)&&text(b.createdAt,100)&&statuses.includes(b.status)&&
+    (b.operation === undefined || ['move', 'library-edit'].includes(b.operation)) &&
     Array.isArray(b.items)&&b.items.length<=64&&unique(b.items.map(i=>i?.id))&&
     integer(b.cursor,0,b.items.length)&&object(b.results)&&object(b.errors)&&
     integer(b.snapshotBytes,0,Number.MAX_SAFE_INTEGER)&&
     b.items.every(i=>object(i)&&ids.has(i.id)&&track(i.before)&&track(i.after)&&i.before.id===i.id&&i.after.id===i.id&&
       integer(i.expectedRevision,1,Number.MAX_SAFE_INTEGER)&&i.expectedRevision===i.before.revision&&
+      (b.operation === 'move' ? validDraft(i.approvedDraft, i.id) && i.approvedDraft.approvedRevision === i.expectedRevision &&
+        i.before.location === 'incoming' && i.after.location === 'destination' && timestamp(i.after.finalizedAt) :
+        i.approvedDraft === undefined && (b.operation !== 'library-edit' ||
+          i.before.location === 'destination' && i.after.location === 'destination' && i.before.finalizedAt === i.after.finalizedAt))&&
       Array.isArray(i.errors)&&i.errors.length===0&&Array.isArray(i.warnings)&&
       ['pending','applied','failed','skipped','undone'].includes(b.results[i.id]))&&
     Object.keys(b.results).length===b.items.length&&Object.keys(b.errors).every(id=>ids.has(id)&&text(b.errors[id]))&&
@@ -86,6 +91,14 @@ function migratePages(state) {
   return { ...state, page, pages };
 }
 
+function validDraft(d, id) {
+  return object(d) && d.trackId === id && object(d.overrides) &&
+    Object.entries(d.overrides).every(([k, v]) => fields.includes(k) && (k === 'compilation' ? typeof v === 'boolean' : text(v, 2000))) &&
+    unique(d.cleared) && d.cleared.every(k => fields.includes(k)) && (d.candidate === null || candidate(d.candidate)) &&
+    (d.cover === undefined || cover(d.cover)) && (d.filenameOverride === undefined || text(d.filenameOverride, 220)) &&
+    (d.approvedRevision === undefined || integer(d.approvedRevision, 1, Number.MAX_SAFE_INTEGER));
+}
+
 function valid(state, legacy = false){
   if(!object(state)||'password' in state||typeof state.authenticated!=='boolean'||!['light','dark'].includes(state.theme)||
     !Array.isArray(state.tracks)||state.tracks.length<1||state.tracks.length>64||!state.tracks.every(track)||!unique(state.tracks.map(t=>t.id)))return false;
@@ -99,10 +112,7 @@ function valid(state, legacy = false){
     !unique(state.settings.providers)||!state.settings.providers.every(p=>providers.includes(p))||
     !Array.isArray(state.history)||state.history.length>1000||!state.history.every(b=>batch(b,ids))||!unique(state.history.map(b=>b.id))||
     !['normal','no match','provider unavailable','load error','partial failure','name conflict','near undo quota','expired undo','external change'].includes(state.scenario))return false;
-  if(!Object.entries(state.drafts).every(([id,d])=>ids.has(id)&&object(d)&&d.trackId===id&&object(d.overrides)&&
-    Object.entries(d.overrides).every(([k,v])=>fields.includes(k)&&(k==='compilation'?typeof v==='boolean':text(v,2000)))&&
-    unique(d.cleared)&&d.cleared.every(k=>fields.includes(k))&&(d.candidate===null||candidate(d.candidate))&&
-    (d.cover===undefined||cover(d.cover))&&(d.filenameOverride===undefined||text(d.filenameOverride,220))))return false;
+  if (!Object.entries(state.drafts).every(([id, draft]) => ids.has(id) && validDraft(draft, id))) return false;
   if(state.pendingBatch!==null&&!batch(state.pendingBatch,ids))return false;
   const search=state.pendingSearch;
   if(search!==null&&(!object(search)||!scope(search.ids,ids)||!integer(search.cursor,0,search.ids.length)||

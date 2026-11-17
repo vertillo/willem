@@ -3,14 +3,41 @@ export function createDraft(track) {
   return { trackId: track.id, candidate: null, overrides: {}, cleared: [], mode: 'single', groupId: null };
 }
 export function chooseCandidate(draft,candidate) {
-  return { ...draft, candidate };
+  const next = { ...draft, candidate };
+  delete next.approvedRevision;
+  return next;
 }
 export function updateDraft(draft,{ field,value,clear=false }) {
+  const next = { ...draft };
+  delete next.approvedRevision;
+  if (field === 'cover') return { ...next, cover: value };
   const overrides={...draft.overrides};
   const cleared=draft.cleared.filter(key=>key!==field);
   if(clear){ delete overrides[field];cleared.push(field); } else overrides[field]=value;
-  return { ...draft,overrides,cleared };
+  return { ...next,overrides,cleared };
 }
+export function matchNeedsReview(track, candidate) {
+  return !!candidate && Math.abs(candidate.duration - track.duration) > 15;
+}
+
+export function approveDraft(track, draft = createDraft(track)) {
+  return { ...draft, approvedRevision: track.revision };
+}
+
+export function approvalSummary(tracks, drafts, ids, { individual = false } = {}) {
+  const eligibleIds = [];
+  const skipped = {};
+  for (const id of new Set(ids)) {
+    const track = tracks.find(item => item.id === id);
+    const candidate = drafts[id]?.candidate;
+    if (track?.location !== 'incoming') skipped[id] = 'File is outside Inbox.';
+    else if (!individual && !candidate) skipped[id] = 'Review this file individually.';
+    else if (!individual && matchNeedsReview(track, candidate)) skipped[id] = 'Review the proposed version individually.';
+    else eligibleIds.push(id);
+  }
+  return { eligibleIds, skipped };
+}
+
 export function effectiveTrack(track,draft=createDraft(track)) {
   const next=JSON.parse(JSON.stringify(track));
   for(const [field,value] of Object.entries(draft.candidate?.tags||{}))

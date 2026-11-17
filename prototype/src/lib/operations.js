@@ -3,6 +3,7 @@ const content=({revision,...track})=>JSON.stringify(track);
 export function createBatch(preview,{id,createdAt}) {
   const items=copy(preview.items.filter(i=>preview.applicableIds.includes(i.id)&&!i.errors.length));
   const batch={id,createdAt,status:items.length?'running':'complete',items,cursor:0,results:Object.fromEntries(items.map(i=>[i.id,'pending'])),errors:{},snapshotBytes:0};
+  if (preview.operation) batch.operation = preview.operation;
   batch.snapshotBytes=new TextEncoder().encode(JSON.stringify(batch)).length;
   return batch;
 }
@@ -60,5 +61,8 @@ export function undoLatest(tracks,history) {
     const item=items.find(i=>i.id===t.id);return item?{...copy(item.before),revision:t.revision+1}:t;
   });
   const updated=history.map(b=>b.id===batch.id?{...b,status:'undone',results:Object.fromEntries(Object.entries(b.results).map(([id,status])=>[id,status==='applied'?'undone':status]))}:b);
-  return {ok:true,tracks:restored,history:updated};
+  const restoredById = new Map(restored.map(track => [track.id, track]));
+  const restoredDrafts = Object.fromEntries(items.filter(item => item.approvedDraft)
+    .map(item => [item.id, { ...item.approvedDraft, approvedRevision: restoredById.get(item.id).revision }]));
+  return {ok:true,tracks:restored,history:updated,restoredDrafts};
 }
