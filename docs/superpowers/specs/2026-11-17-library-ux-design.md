@@ -1,6 +1,6 @@
 # willem — revisione della libreria e del flusso metadati
 
-Stato: proposta da approvare. Il layout A e la palette Argento sono stati scelti dall’utente; il documento complessivo non è ancora approvato.
+Stato: approvato dall’utente il 17 novembre 2026 per il prototipo completo. Layout A e palette Argento confermati. L’utente ha richiesto il piano prima dell’implementazione.
 
 ## Intento e perimetro
 

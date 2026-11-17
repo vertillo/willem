@@ -1,5 +1,7 @@
 # Audio Tagger Prototype Implementation Plan
 
+**Superseded for future execution:** proseguire con `2026-11-17-complete-library-prototype.md`, basato sulla revisione UX approvata. Questo documento conserva la cronologia del task 1 completato; paginazione, palette e login qui descritti sono superati.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Costruire un prototipo Svelte interattivo e responsive, in inglese, con cui correggere le specifiche prima del motore reale.
