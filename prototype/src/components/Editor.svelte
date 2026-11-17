@@ -2,8 +2,8 @@
   import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import Artwork from './Artwork.svelte';
-  import { effectiveTrack,bulkValues,groupSelection } from '../lib/editing.js';
-  let { tracks, drafts, editor, search, scenario, onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onCover = ()=>{} } = $props();
+  import { effectiveTrack,bulkValues,groupSelection,matchNeedsReview } from '../lib/editing.js';
+  let { tracks, drafts, editor, search, scenario, inbox = false, review, onApprove, onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onCover = ()=>{} } = $props();
   let tab=$state(untrack(()=>search?.status==='running'?'matches':'edit')),query=$state(''),bulk=$state(untrack(()=>editor.ids.length>1));
   let selected=$derived(tracks.filter(t=>editor.ids.includes(t.id)));
   let track=$derived(tracks.find(t=>t.id===editor.activeId)||selected[0]);
@@ -22,7 +22,7 @@
 </script>
 <aside class="editor-panel" aria-label="Metadata editor">
   <div class="panel-heading"><h2 id="editor-heading" tabindex="-1">{bulk?'Edit '+selected.length+' tracks':'Edit metadata'}</h2><button class="icon-button" aria-label="Close editor" onclick={onClose}><Icon name="close"/></button></div>
-  <div class="editor-track"><Artwork {track} cover={effective.cover} large/><div><h3>{track.tags.title||track.path.split('/').at(-1)}</h3><p>{track.tags.artist||'Unknown artist'} · {track.format}</p></div></div>
+  <div class="editor-track"><Artwork {track} cover={effective.cover} label="Proposed cover" large/><div><h3>{track.tags.title||track.path.split('/').at(-1)}</h3><p>{track.tags.artist||'Unknown artist'} · {track.format}</p></div></div>
   {#if editor.ids.length>1}<div class="editor-scope"><label><input type="checkbox" bind:checked={bulk}/> Edit all {selected.length} selected tracks</label><label for="active-track">Review one track</label><select id="active-track" value={track.id} onchange={e=>{bulk=false;onActive(e.currentTarget.value);}}>{#each selected as t}<option value={t.id}>{t.tags.title||t.path.split('/').at(-1)}</option>{/each}</select><label for="group-mode">Match grouping</label><select id="group-mode" value={editor.mode} onchange={e=>onMode(e.currentTarget.value)}><option value="single">Individual tracks</option><option value="album">Albums</option></select>
   {#if editor.mode==='album'}{#each groups as group}<p class="small">{group.id} · {group.trackIds.length} files{#if group.missingPositions.length} · Missing positions: {group.missingPositions.join(', ')}{/if}</p><details><summary>Review album mapping</summary><ul class="file-results">{#each selected.filter(t=>group.trackIds.includes(t.id)) as member}<li><span>{member.tags.title||'Untitled'}</span><span>{drafts[member.id]?.candidate?.tags.title||'Unmatched'}</span></li>{/each}</ul></details>{/each}{/if}</div>{/if}
   <div class="editor-tabs" aria-label="Editor section"><button class:active={tab==='matches'} aria-pressed={tab==='matches'} onclick={()=>tab='matches'}>Matches</button><button class:active={tab==='edit'} aria-pressed={tab==='edit'} onclick={()=>tab='edit'}>Edit tags</button></div>
@@ -36,7 +36,7 @@
     <div class="candidates">{#each candidates as candidate}
       <button class="candidate" class:chosen={draft?.candidate?.id===candidate.id} aria-pressed={draft?.candidate?.id===candidate.id} onclick={()=>onPick(track.id,candidate)}>
         <span class="candidate-top"><strong>{candidate.tags.title}</strong><span>Similarity {candidate.score}/100</span></span><span>{candidate.tags.artist} · {candidate.tags.album}</span><span class="small">{candidate.provider} · {candidate.version} · {Math.floor(candidate.duration/60)}:{String(candidate.duration%60).padStart(2,'0')}</span>
-        {#if Math.abs(candidate.duration-track.duration)>15}<span class="warning">Different duration · review this version</span>{/if}
+        {#if matchNeedsReview(track,candidate)}<span class="warning">Different duration · review this version</span>{/if}
         <span class="candidate-state">{draft?.candidate?.id===candidate.id?'Selected proposal':'Use this match'}</span>
       </button>
     {/each}</div>
@@ -50,7 +50,22 @@
       {#each advanced as [field,label]}<div class="field"><div class="field-label"><label for={'tag-'+field}>{label}{#if values[field]?.mixed}<span class="mixed">Mixed</span>{/if}</label><button class="text-button" aria-label={'Clear '+label} onclick={()=>change(field,undefined,true)}>Clear</button></div><input id={'tag-'+field} value={labelValue(field)} placeholder={values[field]?.mixed?'Mixed values · leave unchanged':''} oninput={e=>change(field,e.currentTarget.value)} maxlength="2000"/></div>{/each}
       <label class="checkbox-line"><input type="checkbox" checked={!!labelValue('compilation')} onchange={e=>change('compilation',e.currentTarget.checked)}/>Compilation{#if values.compilation?.mixed}<span class="mixed">Mixed</span>{/if}</label><p class="small path">{track.path}</p><p class="small">Source IDs: {JSON.stringify(effective.tags.sourceIds||{})}</p>
     </details>
-    <div class="cover-editor"><h3>Embedded cover</h3><div class="cover-pair"><div><Artwork {track} large/><span class="small">Current</span></div><div><Artwork {track} cover={effective.cover} large/><span class="small">Proposed</span></div></div><label for="cover-upload">Upload a cover</label><input id="cover-upload" type="file" accept="image/png,image/jpeg,image/webp" onchange={async e=>{uploadError='';try{await onCover(e.currentTarget.files?.[0],bulk?editor.ids:[track.id]);}catch(error){uploadError=error.message;}}}/><button class="text-button" onclick={()=>onCover(null,bulk?editor.ids:[track.id])}>Remove cover</button>{#if uploadError}<p class="error" role="alert">{uploadError}</p>{/if}</div>
+    <div class="cover-editor"><h3>Embedded cover</h3><div class="cover-pair"><div><Artwork {track} label="Current cover" large/><span class="small">Current</span></div><div><Artwork {track} cover={effective.cover} label="Proposed cover" large/><span class="small">Proposed</span></div></div><label for="cover-upload">Upload a cover</label><input id="cover-upload" type="file" accept="image/png,image/jpeg,image/webp" onchange={async e=>{uploadError='';try{await onCover(e.currentTarget.files?.[0],bulk?editor.ids:[track.id]);}catch(error){uploadError=error.message;}}}/><button class="text-button" onclick={()=>onCover(null,bulk?editor.ids:[track.id])}>Remove cover</button>{#if uploadError}<p class="error" role="alert">{uploadError}</p>{/if}</div>
   {/if}
-  <div class="editor-footer"><span class="small">Nothing applied yet</span><button class="primary" onclick={()=>onPreview(editor.ids)} disabled={searching}>Preview changes <Icon name="arrow" size={16}/></button></div>
+  {#if inbox && review?.reason}<p class="message warning">{review.reason}</p>{/if}
+  {#if inbox && matchNeedsReview(track, draft?.candidate) && draft?.approvedRevision !== track.revision}
+    <p class="message warning">The proposed version has a different duration. Compare it before approving.</p>
+  {/if}
+  <div class="editor-footer">
+    {#if inbox}
+      {#if !bulk}
+        <button class:primary={draft?.approvedRevision !== track.revision} disabled={searching || draft?.approvedRevision === track.revision} onclick={onApprove}>
+          {draft?.approvedRevision === track.revision ? 'Metadata approved' : 'Approve metadata'}
+        </button>
+      {/if}
+      <button class:primary={draft?.approvedRevision === track.revision} onclick={()=>onPreview(bulk?editor.ids:[track.id])} disabled={searching}>Move to Music library</button>
+    {:else}
+      <button class="primary" onclick={()=>onPreview(bulk?editor.ids:[track.id])} disabled={searching}>Preview changes <Icon name="arrow" size={16}/></button>
+    {/if}
+  </div>
 </aside>

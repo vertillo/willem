@@ -56,6 +56,11 @@ export function applyScenario(state,scenario) {
   const next=JSON.parse(JSON.stringify(state));next.scenario=scenario;
   next.tracks=next.tracks.filter(t=>t.id!=='demo-conflict');
   next.selection.ids=next.selection.ids.filter(id=>id!=='demo-conflict');
+  for (const context of Object.values(next.pages || {})) {
+    context.selection.ids = context.selection.ids.filter(id => id !== 'demo-conflict');
+    if (context.list.anchorId === 'demo-conflict') context.list.anchorId = null;
+  }
+  if (next.previewScope) next.previewScope.ids = next.previewScope.ids.filter(id => id !== 'demo-conflict');
   if(next.pendingSearch?.ids.includes('demo-conflict'))next.pendingSearch=null;
   delete next.drafts['demo-conflict'];next.editor.ids=next.editor.ids.filter(id=>id!=='demo-conflict');
   if(next.editor.activeId==='demo-conflict')next.editor.activeId=null;

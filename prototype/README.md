@@ -20,11 +20,11 @@ npm run preview
 
 ## Try the workflow
 
-1. Open a title in **Music library** to edit one track, or use the checkboxes and **Edit tags** or **Find matches** to work with a selection.
-2. Try the Warehouse Edit of **City Lights**. Set a custom title, find matches, and choose another version. The manual title stays in place. The match list shows its simulated source, similarity and duration.
-3. Compare the current and proposed cover, try uploading a PNG, JPEG or WebP, and choose **Preview changes**. Review tags, exclusions, the proposed filename, and the path before confirming.
-4. Confirm to apply the simulated changes. **History** shows the results and lets you undo the latest retained operation. A refresh pauses work in progress. Resume it from History.
-5. In **Settings → Demo scenarios**, try no match, unavailable source, list loading failure, partial application, name conflict, quota, expired undo or an external edit. **Review failed files** prepares a new preview for the failed items.
+1. Open a title in **Inbox** to edit one track. Use the checkboxes with **Find matches** or **Edit tags** to work on a group. **Select all results** includes unloaded matches for the current filters.
+2. Approve manually from the editor, or review the scope under **Accept all proposals**. The bulk action uses the assigned match and skips candidates with version warnings. Approval saves the draft.
+3. Choose **Move to Music library**, review the tags, cover, filename and exclusions, then confirm the move. Click any actual cover to view it at a larger size.
+4. Open **Music library** to find finalized files and edit their tags or covers. Enter an optional filename in the preview to rename a file.
+5. Use **History** to view results, resume operations paused by a refresh or undo the latest retained operation. **Settings → Demo scenarios** includes partial failure, name conflict, expired undo and simulated external changes.
 
 `/?scale=100000` is a read-only test of the continuous table with generated rows and a bounded cache. The regular demo has 48 editable fixture tracks. Editing eligibility in the demo is MP3, FLAC and M4A.
 

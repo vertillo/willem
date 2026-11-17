@@ -3,98 +3,221 @@
   import { getWindow } from '../lib/window.js';
   import Artwork from './Artwork.svelte';
   import Icon from './Icon.svelte';
-  let { readRange, filters, selection, list, onFilters, onSelection, onList, onOpenTrack, onEditSelection, onFindMatches, allIds = [], scale = false, scenario = 'normal', refreshKey = 0 } = $props();
-  let box = $state(), height = $state(470), rowHeight = $state(64), total = $state(0);
+  let { readRange, page, filters, sort, filterOptions, reviewById, selection, list, onFilters, onSelection, onList, onOpenTrack, onEditSelection, onFindMatches, allIds = [], scale = false, scenario = 'normal', refreshKey = 0, busy, onAccept, onMove, approval, approvalIds,
+    onConfirmApproval, onCancelApproval } = $props();
+  let box = $state(), height = $state(470), rowHeight = $state(matchMedia('(max-width:760px)').matches ? 80 : 64);
+  let total = $derived(scale ? 100000 : allIds.length);
+  let inbox = $derived(page === 'inbox' && !scale);
+  let title = $derived(inbox ? 'Inbox' : 'Music library');
+  let columns = $derived(inbox ? 5 : 4);
   let scrollTop = $state(untrack(()=>list.scrollTop || 0)), loaded = $state(untrack(()=>list.loadedCount || 12));
   let cache = $state([]), cacheOffset = $state(0), loading = $state(false), error = $state('');
   let request = 0, retry = $state(0), lastFilter = '';
+  let priorIds = [], restoring = false, visibleBox = true;
+  const providers = ['MusicBrainz', 'Spotify', 'Deezer', 'Discogs'];
+  const extraLabels = { folder: 'Source folder', artist: 'Artist', album: 'Album', year: 'Year', genre: 'Genre', provider: 'Match source' };
   let count = $derived(scale ? total : Math.min(total, loaded));
   let windowRange = $derived(getWindow({ scrollTop, viewportHeight: height, rowHeight, count }));
   let visible = $derived(cache.map((track,i)=>({ track, index: cacheOffset+i })).filter(row=>row.index>=windowRange.start && row.index<windowRange.end));
   let hidden = $derived(selection.ids.filter(id=>!allIds.includes(id)).length);
-  const labels = { review:'Needs review', missing:'Missing tags', processed:'Processed' };
+  const labels = { review:'Needs review', ready:'Ready to move', blocked:'Blocked' };
   function duration(n) { return Math.floor(n/60)+':'+String(n%60).padStart(2,'0'); }
   function toggle(id) { onSelection(selection.ids.includes(id) ? selection.ids.filter(x=>x!==id) : [...selection.ids,id]); }
-  async function fetchRows(offset, limit, reset = false) {
-    const token = ++request; loading = true; error = '';
-    try {
-      await new Promise(resolve=>setTimeout(resolve,120));
-      if (scenario === 'load error' && retry === 0) throw new Error('The next tracks could not be loaded. Try again.');
-      const result = await readRange({ ...filters, offset, limit });
-      if (token !== request) return;
-      total = result.total; cache = result.items; cacheOffset = offset;
-      if (reset) {
-        await tick();
-        if (token === request && box && box.clientHeight) box.scrollTop = scrollTop;
-      }
-    } catch (e) { if (token === request) error = e.message; }
-    finally { if (token === request) loading = false; }
+  function recordPosition() {
+    onList({ scrollTop, loadedCount: loaded, anchorId: allIds[Math.floor(scrollTop / rowHeight)] ?? null,
+      anchorOffset: Math.round(scrollTop % rowHeight) });
   }
-  $effect(() => {
-    const filterKey = JSON.stringify(filters); refreshKey; scenario; retry;
-    untrack(() => {
-      if (lastFilter && lastFilter !== filterKey) {
-        scrollTop = 0;
-        loaded = 12;
-        total = 0;
-        cache = [];
-        if (box) box.scrollTop = 0;
+
+  function positionFor(ids, previous, filterChanged) {
+    if (filterChanged) return 0;
+    const anchor = list.anchorId;
+    let index = ids.indexOf(anchor);
+    if (index < 0 && previous.includes(anchor)) {
+      const oldIndex = previous.indexOf(anchor);
+      const neighbor = previous.slice(oldIndex + 1).find(id => ids.includes(id)) ??
+        previous.slice(0, oldIndex).reverse().find(id => ids.includes(id));
+      index = ids.indexOf(neighbor);
+    }
+    return index < 0 ? Math.min(scrollTop, Math.max(0, (ids.length - 1) * rowHeight))
+      : index * rowHeight + (list.anchorOffset || 0);
+  }
+
+  async function fetchRows(offset, limit, restore = false) {
+    const token = ++request;
+    loading = true;
+    error = '';
+    try {
+      await new Promise(resolve => setTimeout(resolve, 120));
+      if (scenario === 'load error' && retry === 0) throw new Error('The next tracks could not be loaded. Try again.');
+      const result = await readRange({ offset, limit });
+      if (token !== request) return;
+      cache = result.items;
+      cacheOffset = offset;
+      if (restore && box?.clientHeight) {
+        await tick();
+        if (token === request && box?.clientHeight) {
+          box.scrollTop = scrollTop;
+          scrollTop = box.scrollTop;
+          recordPosition();
+        }
       }
-      lastFilter=filterKey;
-      const offset = Math.max(0,Math.floor(scrollTop/rowHeight)-6);
-      fetchRows(offset,Math.min(96,Math.max(12,Math.ceil(height/rowHeight)+12)),true);
+    } catch (e) {
+      if (token === request) error = e.message;
+    } finally {
+      if (token === request) { restoring = false; loading = false; }
+    }
+  }
+
+  function fetchAtPosition(restore) {
+    const offset = Math.max(0, Math.floor(scrollTop / rowHeight) - 6);
+    fetchRows(offset, Math.min(96, Math.max(12, Math.ceil(height / rowHeight) + 12)), restore);
+  }
+
+  $effect(() => {
+    const filterKey = JSON.stringify([filters, sort]); refreshKey; scenario; retry;
+    const currentIds = allIds;
+    untrack(() => {
+      const reset = lastFilter && lastFilter !== filterKey;
+      if (reset) {
+        loaded = 12;
+        cache = [];
+      }
+      if (!scale) {
+        scrollTop = positionFor(currentIds, priorIds, reset);
+        loaded = Math.min(Math.max(12, currentIds.length), Math.max(loaded, Math.ceil((scrollTop + height) / rowHeight) + 1));
+      }
+      priorIds = [...currentIds];
+      lastFilter = filterKey;
+      restoring = true;
+      fetchAtPosition(true);
     });
   });
+
   $effect(() => {
-    const {start,end}=windowRange;
-    if (total && !loading && !error && (start<cacheOffset || end>cacheOffset+cache.length))
-      untrack(()=>fetchRows(start,Math.max(12,end-start)));
+    const { start, end } = windowRange;
+    if (total && !loading && !error && (start < cacheOffset || end > cacheOffset + cache.length))
+      untrack(() => fetchRows(start, Math.max(12, end - start)));
   });
+
   function scrolled(event) {
+    if (restoring || !event.currentTarget.clientHeight) return;
     scrollTop = event.currentTarget.scrollTop;
-    if (!scale && scrollTop+height >= loaded*rowHeight-100 && loaded<total) loaded=Math.min(total,loaded+12);
-    onList({scrollTop,loadedCount:loaded});
+    if (!scale && scrollTop + height >= loaded * rowHeight - 100 && loaded < total) loaded = Math.min(total, loaded + 12);
+    recordPosition();
   }
+
   function more() {
-    if(scale) { box.scrollTop=Math.min((total-1)*rowHeight,scrollTop+height); return; }
-    loaded=Math.min(total,loaded+12); onList({scrollTop,loadedCount:loaded});
+    if (scale) { box.scrollTop = Math.min((total - 1) * rowHeight, scrollTop + height); return; }
+    loaded = Math.min(total, loaded + 12);
+    recordPosition();
   }
-  onMount(()=>{
-    const measure=()=>{height=box.clientHeight;rowHeight=matchMedia('(max-width:760px)').matches?80:64;};
-    const observer=new ResizeObserver(measure);observer.observe(box);measure();box.scrollTop=scrollTop;
-    return ()=>{observer.disconnect();request++;};
+
+  onMount(() => {
+    const observer = new ResizeObserver(() => {
+      const size = box.clientHeight;
+      if (!size) { visibleBox = false; return; }
+      const next = matchMedia('(max-width:760px)').matches ? 80 : 64;
+      const restore = !visibleBox || next !== rowHeight;
+      visibleBox = true;
+      height = size;
+      if (!scale && restore) {
+        restoring = true;
+        rowHeight = next;
+        scrollTop = positionFor(allIds, priorIds, false);
+        loaded = Math.min(Math.max(12, total), Math.max(loaded, Math.ceil((scrollTop + size) / rowHeight) + 1));
+        fetchAtPosition(true);
+      } else rowHeight = next;
+    });
+    observer.observe(box);
+    return () => { observer.disconnect(); request++; };
   });
 </script>
-<section class="library" aria-label="Music library">
-  <div class="library-heading"><div class="library-symbol"><Icon name="folder" size={32}/></div><div><h1 tabindex="-1">Music library</h1><p>{total.toLocaleString()} tracks · Your whole collection</p></div></div>
-  {#if scale}<p class="message">Scale preview · 100,000 synthetic rows generated on demand. Read-only; return to the regular demo to edit tracks.</p>{/if}
-  <div class="filter-tabs" aria-label="Track status">
-    {#each [['all','All music'],['review','Needs review'],['missing','Missing tags'],['processed','Processed']] as [value,label]}
-      <button class:active={filters.status===value} aria-pressed={filters.status===value} onclick={()=>onFilters('status',value)} disabled={scale}>{label}</button>
-    {/each}
-  </div>
-  <div class="filters">
-    <div class="search-field"><Icon name="search" size={18}/><input id="library-search" name="query" aria-label="Search music" type="search" placeholder="Search title, artist, album or filename" maxlength="500" value={filters.query} oninput={e=>onFilters('query',e.currentTarget.value)} disabled={scale}/></div>
-    <select id="library-format" name="format" aria-label="Format" value={filters.format} onchange={e=>onFilters('format',e.currentTarget.value)} disabled={scale}><option value="all">All formats</option>{#each ['MP3','FLAC','M4A','OGG','OPUS','WAV','AIFF'] as f}<option>{f}</option>{/each}</select>
-    <select id="library-location" name="location" aria-label="Location" value={filters.location} onchange={e=>onFilters('location',e.currentTarget.value)} disabled={scale}><option value="all">All locations</option><option value="incoming">Inbox</option><option value="destination">Processed</option></select>
-  </div>
-  <div class="selection-bar"><div aria-live="polite"><strong>{selection.ids.length ? selection.ids.length+' selected' : 'Select tracks to get started'}</strong>{#if hidden}<span class="muted"> · {hidden} outside this filter</span>{/if}</div>
-    <div class="selection-options"><button class="text-button" disabled={scale||loading||!!error||!count} onclick={()=>onSelection([...new Set([...selection.ids,...allIds.slice(0,count)])])}>Select loaded</button><button class="text-button" disabled={scale||!allIds.length} onclick={()=>onSelection([...new Set([...selection.ids,...allIds])])}>Select all {allIds.length}</button>{#if selection.ids.length}<button class="text-button" onclick={()=>onSelection([])}>Clear</button>{/if}</div>
-  </div>
-  {#if selection.ids.length}<div class="bulk-actions"><button class="primary" onclick={onFindMatches}><Icon name="search" size={16}/>Find matches</button><button onclick={onEditSelection}>Edit tags</button></div>{/if}
+{#snippet facet(key, values)}
+  <label class="facet"><span>{extraLabels[key]}</span>
+    <select value={filters[key]} onchange={e=>onFilters(key,e.currentTarget.value)}>
+      <option value="">Any</option>
+      {#each values as value}<option {value}>{value}</option>{/each}
+    </select>
+  </label>
+{/snippet}
+<section class="library" aria-label={title}>
+  <div class="library-heading"><div class="library-symbol"><Icon name={inbox ? 'inbox' : 'folder'} size={32}/></div><div><h1 tabindex="-1">{title}</h1><p>{total.toLocaleString()} tracks</p></div></div>
+  {#if scale}
+    <p class="message">Scale preview · 100,000 synthetic rows generated on demand. Read-only.</p>
+  {:else}
+    {#if inbox}
+      <div class="filter-tabs" aria-label="Track status">
+        {#each [['all','All'],...Object.entries(labels)] as [value,label]}
+          <button class:active={filters.status===value} aria-pressed={filters.status===value} onclick={()=>onFilters('status',value)}>{label}</button>
+        {/each}
+      </div>
+    {/if}
+    <div class="filters">
+      <div class="search-field"><Icon name="search" size={18}/><input id="library-search" name="query" aria-label="Search tracks" type="search" placeholder="Search title, artist, album or filename" maxlength="500" value={filters.query} oninput={e=>onFilters('query',e.currentTarget.value)}/></div>
+      {#if !inbox}{@render facet('artist', filterOptions.artist)}{/if}
+      <select aria-label="Format" value={filters.format} onchange={e=>onFilters('format',e.currentTarget.value)}><option value="all">All formats</option>{#each ['MP3','FLAC','M4A','OGG','OPUS','WAV','AIFF'] as f}<option>{f}</option>{/each}</select>
+      <select aria-label="Sort" value={sort} onchange={e=>onFilters('sort',e.currentTarget.value)}>
+        {#each inbox ? [['arrival','Newest arrivals'],['review','Review first']] : [['title','Title'],['artist','Artist'],['year','Year'],['finalized','Recently finalized']] as [value,label]}
+          <option {value}>Sort: {label}</option>
+        {/each}
+      </select>
+    </div>
+    <details class="filter-details">
+      <summary>More filters</summary>
+      <div class="filter-grid">
+        {#if inbox}
+          {@render facet('folder', filterOptions.folder)}
+          {@render facet('provider', providers)}
+          <label class="facet">Min. similarity<input type="number" min="0" max="100" step="1" value={filters.minScore} oninput={e=>{if(e.currentTarget.validity.valid)onFilters('minScore',e.currentTarget.value);}}/></label>
+          <label class="facet">Max. similarity<input type="number" min="0" max="100" step="1" value={filters.maxScore} oninput={e=>{if(e.currentTarget.validity.valid)onFilters('maxScore',e.currentTarget.value);}}/></label>
+          <label class="checkbox-line"><input type="checkbox" checked={filters.missingTags} onchange={e=>onFilters('missingTags',e.currentTarget.checked)}/>Missing tags</label>
+          <label class="checkbox-line"><input type="checkbox" checked={filters.moveIssues} onchange={e=>onFilters('moveIssues',e.currentTarget.checked)}/>Move issues</label>
+        {:else}
+          {#each ['album','year','genre'] as key}{@render facet(key, filterOptions[key])}{/each}
+          <label class="facet">Finalized from<input type="date" value={filters.finalizedFrom} onchange={e=>onFilters('finalizedFrom',e.currentTarget.value)}/></label>
+          <label class="facet">Finalized to<input type="date" value={filters.finalizedTo} onchange={e=>onFilters('finalizedTo',e.currentTarget.value)}/></label>
+        {/if}
+        <label class="checkbox-line"><input type="checkbox" checked={filters.missingCover} onchange={e=>onFilters('missingCover',e.currentTarget.checked)}/>Missing cover</label>
+        <button onclick={()=>onFilters('reset','')}>Clear filters</button>
+      </div>
+    </details>
+    <div class="selection-bar"><div aria-live="polite"><strong>{selection.ids.length ? selection.ids.length+' selected' : 'Select tracks to get started'}</strong>{#if hidden}<span class="muted"> · {hidden} outside this filter</span>{/if}</div>
+      <div class="selection-options"><button class="text-button" disabled={loading||!!error||!count} onclick={()=>onSelection([...new Set([...selection.ids,...allIds.slice(0,count)])])}>Select loaded</button><button class="text-button" disabled={!allIds.length} onclick={()=>onSelection([...allIds])}>Select all {allIds.length} results</button>{#if selection.ids.length}<button class="text-button" onclick={()=>onSelection([])}>Clear</button>{/if}</div>
+    </div>
+    <div class="bulk-actions">
+      {#if inbox}
+        <button disabled={busy || !selection.ids.length} onclick={onAccept}>Accept all proposals</button>
+        <button class="primary" disabled={busy || !selection.ids.length} onclick={onMove}>Move to Music library</button>
+      {/if}
+      {#if selection.ids.length}
+        <button disabled={busy} onclick={onFindMatches}><Icon name="search" size={16}/>Find matches</button><button disabled={busy} onclick={onEditSelection}>Edit tags</button>
+      {/if}
+    </div>
+    {#if approval}
+      <div class="approval-summary surface" aria-label="Approval summary">
+        <strong>Approve {approval.eligibleIds.length} of {approvalIds.length} selected tracks</strong>
+        {#if approvalIds.some(id=>!allIds.includes(id))}<p class="small">{approvalIds.filter(id=>!allIds.includes(id)).length} outside this filter.</p>{/if}
+        <details><summary>{approval.eligibleIds.length} to approve · {Object.keys(approval.skipped).length} skipped</summary>
+          <ul>{#each approval.eligibleIds as id}<li>{filterOptions.trackNames[id]}</li>{/each}
+          {#each Object.entries(approval.skipped) as [id,reason]}<li>{filterOptions.trackNames[id]} · {reason}</li>{/each}</ul>
+        </details>
+        <div class="button-row"><button onclick={onCancelApproval}>Cancel</button><button class="primary" disabled={busy||!approval.eligibleIds.length} onclick={onConfirmApproval}>Confirm approval</button></div>
+      </div>
+    {/if}
+  {/if}
   <div class="track-scroll" role="region" bind:this={box} onscroll={scrolled} data-cache-size={cache.length} aria-label="Track list">
     <table aria-rowcount={total+1}><caption class="sr-only">Music tracks. Open a title to edit or select checkboxes for bulk actions.</caption>
-      <thead><tr><th class="check-col"><span class="sr-only">Select</span></th><th class="title-col">Title</th><th class="album-col">Album</th><th class="time-col">Time</th><th class="status-col">Status</th></tr></thead>
+      <thead><tr><th class="check-col"><span class="sr-only">Select</span></th><th class="title-col">Title</th><th class="album-col">Album</th><th class="time-col">Time</th>{#if inbox}<th class="status-col">Status</th>{/if}</tr></thead>
       <tbody>
-        {#if windowRange.paddingTop}<tr aria-hidden="true" class="spacer"><td colspan="5" style:height={windowRange.paddingTop+'px'}></td></tr>{/if}
+        {#if windowRange.paddingTop}<tr aria-hidden="true" class="spacer"><td colspan={columns} style:height={windowRange.paddingTop+'px'}></td></tr>{/if}
         {#each visible as {track,index} (track.id)}
           <tr data-track-id={track.id} class:selected={selection.ids.includes(track.id)} aria-rowindex={index+2}>
             <td class="check-col"><label class="check-target"><input type="checkbox" aria-label={'Select '+(track.tags.title||track.path.split('/').at(-1))} checked={selection.ids.includes(track.id)} onchange={()=>toggle(track.id)} disabled={scale}/></label></td>
             <td><div class="track-info"><Artwork {track}/><div class="track-copy"><button id={'track-link-'+track.id} class="track-link" title={track.tags.title||track.path} onclick={()=>onOpenTrack(track.id)} disabled={scale}>{track.tags.title||track.path.split('/').at(-1)}</button><span>{track.tags.artist||'Unknown artist'}<span class="phone-meta"> · {track.format}</span></span></div></div></td>
-            <td class="album-col"><span title={track.tags.album}>{track.tags.album||'No album'}</span></td><td class="time-col">{duration(track.duration)}</td><td class="status-col"><span class={'status '+track.status}>{labels[track.status]}</span></td>
+            <td class="album-col"><span title={track.tags.album}>{track.tags.album||'No album'}</span></td><td class="time-col">{duration(track.duration)}</td>{#if inbox}<td class="status-col"><span class={'status '+reviewById[track.id]?.status}>{labels[reviewById[track.id]?.status]}</span>{#if reviewById[track.id]?.reason}<span class="status-reason" title={reviewById[track.id].reason}>{reviewById[track.id].reason}</span>{/if}</td>{/if}
           </tr>
         {/each}
-        {#if windowRange.paddingBottom}<tr aria-hidden="true" class="spacer"><td colspan="5" style:height={windowRange.paddingBottom+'px'}></td></tr>{/if}
+        {#if windowRange.paddingBottom}<tr aria-hidden="true" class="spacer"><td colspan={columns} style:height={windowRange.paddingBottom+'px'}></td></tr>{/if}
       </tbody>
     </table>
     {#if !total&&!loading&&!error}<div class="empty"><Icon name="search" size={26}/><h2>No tracks found</h2><p>Try a different search or clear your filters.</p><button onclick={()=>onFilters('reset','')}>Clear filters</button></div>{/if}

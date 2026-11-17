@@ -61,3 +61,24 @@ test('library edits preserve path and date unless the filename is explicitly set
   const renamed = preview.buildPreview(tracks, { [track.id]: { ...draft, filenameOverride: 'new-file' } }, options);
   assert.equal(renamed.items[0].after.path, '/music/new-file.flac');
 });
+
+test('a move can resume partway and persists a failed file without reapplying successful ones', async () => {
+  const { saveDemo, loadDemo } = await import('../src/lib/persistence.js');
+  const state = createDemoState();
+  const ids = ['track-01', 'track-02'];
+  state.drafts = Object.fromEntries(state.tracks.slice(0, 2).map(track => [track.id, editing.approveDraft(track)]));
+  const finalizedAt = '2026-01-02T00:00:00.000Z';
+  const plan = preview.buildPreview(state.tracks, state.drafts, { ids, pattern: state.settings.pattern, operation: 'move', finalizedAt });
+  const batch = createBatch(plan, { id: 'move', createdAt: finalizedAt });
+  const first = stepBatch(state.tracks, batch);
+  let raw;
+  const storage = { setItem: (key, value) => { raw = value; }, getItem: () => raw };
+  assert.equal(saveDemo(storage, { ...state, tracks: first.tracks, pendingBatch: first.batch }).ok, true);
+  const restored = loadDemo(storage);
+  assert.equal(restored.pendingBatch.status, 'paused');
+  const next = stepBatch(restored.tracks, { ...restored.pendingBatch, status: 'running' }, { failIds: [ids[1]] });
+  assert.equal(next.batch.status, 'partial');
+  assert.deepEqual(next.batch.results, { [ids[0]]: 'applied', [ids[1]]: 'failed' });
+  assert.equal(next.tracks[0].revision, 2);
+  assert.equal(next.tracks[1].location, 'incoming');
+});

@@ -74,7 +74,9 @@ function pageContext(value, page, ids) {
 }
 
 function migratePages(state) {
-  const page = state.filters.location === 'incoming' ? 'inbox' : 'library';
+  const active = state.tracks.find(track => track.id === state.editor.activeId);
+  const page = active ? (active.location === 'incoming' ? 'inbox' : 'library')
+    : state.filters.location === 'destination' ? 'library' : 'inbox';
   const pages = Object.fromEntries(Object.keys(pageLocations).map(key => {
     const context = createPageState(key);
     const ids = new Set(state.tracks.filter(track => track.location === pageLocations[key]).map(track => track.id));
@@ -113,6 +115,8 @@ function valid(state, legacy = false){
     !Array.isArray(state.history)||state.history.length>1000||!state.history.every(b=>batch(b,ids))||!unique(state.history.map(b=>b.id))||
     !['normal','no match','provider unavailable','load error','partial failure','name conflict','near undo quota','expired undo','external change'].includes(state.scenario))return false;
   if (!Object.entries(state.drafts).every(([id, draft]) => ids.has(id) && validDraft(draft, id))) return false;
+  if (state.previewScope !== undefined && (!object(state.previewScope) ||
+    !['move', 'library-edit'].includes(state.previewScope.operation) || !scope(state.previewScope.ids, ids))) return false;
   if(state.pendingBatch!==null&&!batch(state.pendingBatch,ids))return false;
   const search=state.pendingSearch;
   if(search!==null&&(!object(search)||!scope(search.ids,ids)||!integer(search.cursor,0,search.ids.length)||
