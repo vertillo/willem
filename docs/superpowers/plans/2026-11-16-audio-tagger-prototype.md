@@ -55,6 +55,8 @@ Il modello usa oggetti serializzabili: `Track` con id stabile, percorso, formato
 
 ## Task 1: Demo navigabile, dataset e selezione
 
+**Stato:** completato. Verifiche e revisione in `docs/superpowers/reports/2026-11-17-task1-completion.md`. Task 2–5 non eseguiti.
+
 **Files:** configurazione in `prototype/`, `src/main.js`, `src/App.svelte`, `src/lib/library.js`, `src/lib/persistence.js`, `tests/library.test.js`, `tests/persistence.test.js`.
 
 **Interfaces:**
@@ -63,12 +65,12 @@ Il modello usa oggetti serializzabili: `Track` con id stabile, percorso, formato
 - `resolveSelection(tracks, selection): string[]`: selezione esplicita o snapshot dei risultati filtrati; non dipende dalla pagina visualizzata.
 - `loadDemo(storage): object | null`, `saveDemo(storage, state): { ok, error? }`, `resetDemo(storage): void`, usando la chiave versionata `audio-tagger-demo:v1`.
 
-- [ ] Scrivere i test: `page_contains_12_of_48_tracks`, `selection_survives_pagination`, `select_all_freezes_current_filter_results`, `clear_selection_affects_no_tracks`, `invalid_saved_state_falls_back_safely`, `storage_failure_does_not_claim_persistence`. Asserire esattamente gli ID selezionati prima e dopo il cambio filtro.
-- [ ] Avviare la configurazione minima npm per eseguire `node --test`; eseguire i test e osservare errori per implementazioni mancanti.
-- [ ] Implementare fixture, filtri e selezione senza servizi o librerie aggiuntive; persistere solo stato serializzabile e versione, gestendo JSON corrotto e localStorage indisponibile.
-- [ ] Aggiungere Svelte/Vite, entry e schermata dimostrativa essenziale. Login con `demo` / `demo`, avviso permanente `Prototype — simulated data. No real files are changed.` Logout conserva i dati della demo; reset li ripristina. Nessuna pretesa di protezione reale.
-- [ ] Eseguire `npm test` e `npm run build` dentro `prototype/`; tutti i test devono passare e il build produrre `dist/`.
-- [ ] Commit dei soli file del task, dopo verifica del diff.
+- [x] Scrivere i test: `page_contains_12_of_48_tracks`, `selection_survives_pagination`, `select_all_freezes_current_filter_results`, `clear_selection_affects_no_tracks`, `invalid_saved_state_falls_back_safely`, `storage_failure_does_not_claim_persistence`. Asserire esattamente gli ID selezionati prima e dopo il cambio filtro.
+- [x] Avviare la configurazione minima npm per eseguire `node --test`; eseguire i test e osservare errori per implementazioni mancanti.
+- [x] Implementare fixture, filtri e selezione senza servizi o librerie aggiuntive; persistere solo stato serializzabile e versione, gestendo JSON corrotto e localStorage indisponibile.
+- [x] Aggiungere Svelte/Vite, entry e schermata dimostrativa essenziale. Login con `demo` / `demo`, avviso permanente `Prototype — simulated data. No real files are changed.` Logout conserva i dati della demo; reset li ripristina. Nessuna pretesa di protezione reale.
+- [x] Eseguire `npm test` e `npm run build` dentro `prototype/`; tutti i test devono passare e il build produrre `dist/`.
+- [x] Commit dei soli file del task, dopo verifica del diff.
 
 ## Task 2: Candidati, editor e anteprima di tag/percorsi
 

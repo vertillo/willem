@@ -30,6 +30,8 @@ The sample data includes complete albums and the incomplete release Neon Routes 
 
 Browser storage is local to this origin and browser. Blocked or full storage displays a warning; corrupt saved state falls back to a fresh demo. Passwords are never stored.
 
+Changes are not synchronized between open tabs; the last saved tab can replace the previous demo state.
+
 ## Not included yet
 
 Matching, tag editing, cover updates, applying changes, moving audio, undo, real login, Go/SQLite, Docker Compose and scale benchmarks. These belong to later tasks. Do not expose this demonstrative login as protection for a public service.
