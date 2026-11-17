@@ -11,7 +11,8 @@ Il prototipo implementa la libreria continua, l’editor, l’anteprima, l’app
 - Il browser-tester ha confermato che Select loaded seleziona 12 righe quando ne sono dichiarate 12 e che il focus entra nell’editor e torna al titolo all’uscita.
 
 - Il browser-tester ha verificato il recupero di un batch dopo refresh al quarto file su otto. La ripresa ha prodotto sette esiti riusciti e un fallimento simulato. La nuova anteprima includeva solo il file fallito.
-- A 390 e 768 px il browser-tester ha verificato l’editor in entrambi i temi senza scorrimento orizzontale.
+- Nessuno scorrimento orizzontale a 360, 390, 768 e 1440 px in entrambi i temi. Il browser-tester ha verificato la leggibilità dell’editor aperto a 390 e 768 px. A 360 px in tema scuro, la lista ha confermato assenza di overflow, checkbox di 44 × 44 px e titoli di almeno 85 × 44 px.
+- Nell’anteprima statica Chrome ha confermato che Retry loading ripristina la libreria dopo un errore simulato e che un nuovo batch rimuove la voce storica più vecchia quando la quota virtuale è quasi piena.
 - Sviluppo e anteprima della build verificati su 127.0.0.1:1846. Entrambi rifiutano un secondo avvio se la porta è occupata.
 
 ## Limiti
