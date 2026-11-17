@@ -23,7 +23,7 @@ export function createDemoLibrary() {
       id: 'track-' + number, path, location, format, duration: 181 + (index * 17) % 156,
       status: location === 'destination' ? 'processed' : title && artist ? 'review' : 'missing',
       revision: 1, cover: null,
-      tags: { title, artist, album: album.album, albumartist: album.artist, year: album.year,
+      tags: { title, artist, album: album.album, albumartist: album.artist, year: album.year, date: '', sourceIds: {},
         genre: album.genre, track: String(position + 1), tracktotal: group === 4 ? '' : String(album.total ?? album.titles.length),
         disc: '1', disctotal: '1', composer: '', comment: index === 8 ? 'Unreleased bootleg edit' : '',
         compilation: group === 3 }
@@ -48,4 +48,21 @@ export function queryPage(tracks, { query = '', location = 'all', format = 'all'
 export function resolveSelection(tracks, selection) {
   const validIds = new Set(tracks.map(track => track.id));
   return [...new Set(Array.isArray(selection?.ids) ? selection.ids : [])].filter(id => validIds.has(id));
+}
+
+function matches(track, { query = '', location = 'all', format = 'all', status = 'all' }) {
+  const text = query.trim().normalize('NFKC').toLowerCase();
+  return (location === 'all' || track.location === location) &&
+    (format === 'all' || track.format === format) && (status === 'all' || track.status === status) &&
+    (!text || [track.path, ...Object.values(track.tags)].join(' ').normalize('NFKC').toLowerCase().includes(text));
+}
+export function matchingIds(tracks, filters = {}) {
+  return tracks.filter(track => matches(track, filters)).map(track => track.id);
+}
+export function queryRange(tracks, { offset = 0, limit = 12, ...filters } = {}) {
+  const found = tracks.filter(track => matches(track, filters));
+  const start = Math.max(0, Number.isInteger(offset) ? offset : 0);
+  const size = Math.max(1, Math.min(96, Number.isInteger(limit) ? limit : 12));
+  return { items: found.slice(start, start + size), total: found.length,
+    nextOffset: start + size < found.length ? start + size : null };
 }
