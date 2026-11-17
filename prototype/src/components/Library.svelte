@@ -33,7 +33,13 @@
   $effect(() => {
     const filterKey = JSON.stringify(filters); refreshKey; scenario; retry;
     untrack(() => {
-      if (lastFilter && lastFilter !== filterKey) { scrollTop=0; loaded=12; if(box) box.scrollTop=0; }
+      if (lastFilter && lastFilter !== filterKey) {
+        scrollTop = 0;
+        loaded = 12;
+        total = 0;
+        cache = [];
+        if (box) box.scrollTop = 0;
+      }
       lastFilter=filterKey;
       const offset = Math.max(0,Math.floor(scrollTop/rowHeight)-6);
       fetchRows(offset,Math.min(96,Math.max(12,Math.ceil(height/rowHeight)+12)),true);

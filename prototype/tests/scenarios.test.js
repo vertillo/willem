@@ -29,3 +29,15 @@ test('external change scenario makes undo refuse to overwrite simulated external
  const changed=demo.applyScenario(state,'external change').state;
  assert.equal(undoLatest(changed.tracks,changed.history).ok,false);
 });
+
+test('collision fixture reserves a path without becoming a writable track',()=>{
+ const state=demo.applyScenario(demo.createDemoState(),'name conflict').state;
+ const preview=buildPreview(state.tracks,{}, {ids:['demo-conflict'],pattern:state.settings.pattern});
+ assert.deepEqual(preview.excludedIds,['demo-conflict']);
+});
+
+test('leaving the collision scenario drops search state referring to the removed fixture',()=>{
+ const state=demo.applyScenario(demo.createDemoState(),'name conflict').state;
+ state.pendingSearch={ids:['demo-conflict'],status:'complete'};
+ assert.equal(demo.applyScenario(state,'normal').state.pendingSearch,null);
+});

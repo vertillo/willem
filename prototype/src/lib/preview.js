@@ -17,6 +17,7 @@ export function buildPreview(tracks,drafts,{ids,pattern}) {
     if(!track)return null;
     const draft=drafts[id],after=effectiveTrack(track,draft);
     const errors=[],warnings=[];
+    if(id==='demo-conflict')errors.push({code:'READ_ONLY',message:'This demo fixture reserves a destination and cannot be edited.'});
     if(!patternResult.ok)errors.push({code:'INVALID_PATTERN',message:patternResult.error});
     let name=draft?.filenameOverride;
     if(name!==undefined){
