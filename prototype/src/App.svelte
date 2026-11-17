@@ -10,17 +10,19 @@
   import { readCover } from './lib/covers.js';
   import { createDemoState,readScaleRange,demoCandidates,applyScenario } from './lib/demo.js';
   import { createDraft,updateDraft,chooseCandidate,approvalSummary,approveDraft,groupSelection,mapAlbum } from './lib/editing.js';
-  import { queryRange,matchingIds,defaultFilters,pageSorts,parentFolder,nextReviewId,captureView,reviewGroup,duplicateCandidates } from './lib/library.js';
+  import { queryRange,matchingIds,defaultFilters,pageSorts,parentFolder,reconcilePageSelections,nearestTrackId,nextReviewId,captureView,reviewGroup,duplicateCandidates } from './lib/library.js';
   import { loadDemo,saveDemo,resetDemo } from './lib/persistence.js';
   import { createBatch,reserveHistory,stepBatch,cancelBatch,undoLatest,retryScope } from './lib/operations.js';
   let storage;try { storage=localStorage; } catch { storage=null; }
   const initialTheme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
   const loadWarnings=[];
   const saved=loadDemo(storage,message=>loadWarnings.push(message));
-  let state=$state(saved?.tracks?saved:createDemoState(saved?.theme||initialTheme));
+  const scale=new URLSearchParams(location.search).get('scale')==='100000';
+  const freshDemo = createDemoState(saved?.theme || initialTheme);
+  let state = $state(scale ? { ...freshDemo, authenticated: saved?.authenticated ?? false, page: 'library' } : saved ?? freshDemo);
   let password=$state(''),loginError=$state(''),storageError=$state(''),notice=$state(loadWarnings.join(' '));
   let heading=$state(), editorSession=$state(0);
-  const scale=new URLSearchParams(location.search).get('scale')==='100000';
+  let reviewOrder = [];
   let context = $derived(state.pages[state.page]);
   let inbox = $derived(state.page === 'inbox');
   let busy = $derived(!!state.pendingBatch || state.pendingSearch?.status === 'running');
@@ -54,7 +56,7 @@
   let outsidePreview = $derived(previewScope.ids.filter(id => !ids.includes(id)).length);
   let approval = $derived(approvalIds ? approvalSummary(state.tracks, state.drafts, approvalIds) : null);
   $effect(()=>{document.documentElement.dataset.theme=state.theme;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',state.theme==='dark'?'#354653':'#465564');});
-  $effect(()=>{const result=saveDemo(storage,$state.snapshot(state));storageError=result.ok?'':result.error;});
+  $effect(()=>{if(scale)return;const result=saveDemo(storage,$state.snapshot(state));storageError=result.ok?'':result.error;});
   async function signIn(event){event.preventDefault();if(password==='demo'){state.authenticated=true;password='';loginError='';await tick();heading?.focus();}else loginError='Incorrect password. Use demo for this prototype.';}
   function resetPosition() {
     context.list = { scrollTop: 0, loadedCount: 12, anchorId: null };
@@ -66,6 +68,7 @@
     } else if (key === 'sort') context.sort = value;
     else context.filters[key] = value;
     resetPosition();
+    reviewOrder = [...ids];
   }
   function ensureDrafts(ids){for(const id of ids){const track=state.tracks.find(t=>t.id===id);if(track&&!state.drafts[id])state.drafts[id]=createDraft(track);}}
   async function navigate(view) {
@@ -91,6 +94,7 @@
     ensureDrafts(ids);
     state.editor = { ids: [...ids], activeId: ids[0], mode };
     editorSession++;
+    reviewOrder = [...ids];
     state.view = 'library';
     focusEditor();
   }
@@ -98,7 +102,7 @@
   function editSelection() { editTracks(context.selection.ids); }
   function saveAndNext() {
     if (busy || !activeTrack || !checkpoint($state.snapshot(state))) return;
-    const next = nextReviewId(ids, activeTrack.id, reviewById);
+    const next = nextReviewId(ids, activeTrack.id, reviewById, reviewOrder.length ? reviewOrder : ids);
     if (next) {
       notice = '';
       editTracks([next]);
@@ -130,6 +134,7 @@
     context.filters = { ...view.filters };
     context.sort = view.sort;
     resetPosition();
+    reviewOrder = [...ids];
   }
   function changeView(id, name) {
     const next = $state.snapshot(state);
@@ -168,6 +173,14 @@
     if(!result.ok){storageError=result.error;notice='Checkpoint could not be saved. No next file was changed.';return false;}
     state=next;return true;
   }
+  function reanchorAfterChange(next, page) {
+    const { filters, sort, list } = next.pages[page];
+    if (!list.anchorId) return;
+    const options = { page, filters, sort, reviewById };
+    const before = matchingIds(state.tracks, options);
+    const after = matchingIds(next.tracks, options);
+    list.anchorId = nearestTrackId(before, after, list.anchorId);
+  }
   function applyChanges(){
     if(state.pendingBatch||state.pendingSearch?.status==='running'){notice='Finish or cancel the current operation first.';return;}
     const finalizedAt = new Date().toISOString();
@@ -200,6 +213,9 @@
     if(!result.ok){notice=result.error;return;}
     const next=$state.snapshot(state);next.tracks=result.tracks;next.history=result.history;
     Object.assign(next.drafts, result.restoredDrafts);
+    reconcilePageSelections(next.pages, next.tracks);
+    reanchorAfterChange(next, 'inbox');
+    reanchorAfterChange(next, 'library');
     if(checkpoint(next))notice='Operation undone. Original metadata, covers and paths restored.';
   }
   function retryFiles(batch, operation) {
@@ -259,8 +275,10 @@
       const item = batch.items[cursor];
       if (item && result.batch.results[item.id] === 'applied') {
         delete next.drafts[item.id];
-        if (item.before.location === 'incoming' && item.after.location === 'destination')
-          next.pages.inbox.selection.ids = next.pages.inbox.selection.ids.filter(id => id !== item.id);
+        if (item.before.location === 'incoming' && item.after.location === 'destination') {
+          reconcilePageSelections(next.pages, next.tracks);
+          reanchorAfterChange(next, 'inbox');
+        } else reanchorAfterChange(next, 'library');
       }
       if(result.batch.status!=='running'){
         next.history.push(result.batch);next.pendingBatch=null;
@@ -283,12 +301,13 @@
   </main>
 {:else}
   <div class="app-shell">
-    <aside class="sidebar"><a class="brand" href="/"><Icon name="audio" size={27}/><span>willem</span></a><nav aria-label="Main navigation">
-      <button class:active={inbox && ['library','preview'].includes(state.view)} aria-label="Inbox" onclick={()=>openPage('inbox')}><Icon name="inbox"/>Inbox</button>
-      <button class:active={!inbox && ['library','preview'].includes(state.view)} aria-label="Music library" onclick={()=>openPage('library')}><Icon name="folder"/>Music library</button>
+    <aside class="sidebar"><a class="brand" href="/"><Icon name="audio" size={27}/><span>willem</span></a>
+    {#if scale}<a class="back-to-demo" href="/">Back to demo</a>{:else}<nav aria-label="Main navigation">
+      <button class:active={inbox && ['library','preview'].includes(state.view)} aria-current={inbox && state.view === 'library' ? 'page' : undefined} class="collection-nav" aria-label="Inbox" onclick={()=>openPage('inbox')}><Icon name="inbox"/><span>Inbox</span></button>
+      <button class:active={!inbox && ['library','preview'].includes(state.view)} aria-current={!inbox && state.view === 'library' ? 'page' : undefined} class="collection-nav" aria-label="Music library" onclick={()=>openPage('library')}><Icon name="folder"/><span>Music library</span><span class="short-label" aria-hidden="true">Library</span></button>
       <button class:active={state.view==='history'} aria-label="History" onclick={()=>navigate('history')}><Icon name="reset"/>History</button>
       <button class:active={state.view==='settings'} aria-label="Settings" onclick={()=>navigate('settings')}><Icon name="settings"/>Settings</button>
-    </nav><div class="sidebar-bottom"><span>Made for your collection.</span><button onclick={signOut}><Icon name="logout" size={17}/>Lock library</button></div></aside>
+    </nav><div class="sidebar-bottom"><span>Made for your collection.</span><button onclick={signOut}><Icon name="logout" size={17}/>Lock library</button></div>{/if}</aside>
     <div class="main-column"><header class="topbar"><strong tabindex="-1" bind:this={heading}>Your music, in order.</strong><div><span class="demo-pill">Interactive demo</span><button class="icon-button" aria-label={state.theme==='light'?'Switch to dark mode':'Switch to light mode'} onclick={()=>state.theme=state.theme==='light'?'dark':'light'}><Icon name={state.theme==='light'?'moon':'sun'}/></button><button class="mobile-lock icon-button" aria-label="Lock library" onclick={signOut}><Icon name="logout"/></button></div></header>
     <main id="main" class="workspace">
       {#if storageError}<p class="message error" role="alert">{storageError}</p>{/if}{#if notice}<p class="message" role="status">{notice}<button class="text-button" onclick={()=>notice=''}>Dismiss</button></p>{/if}
@@ -321,7 +340,7 @@
       {:else if state.view==='history'}<History tracks={state.tracks} onOpenFile={openFile} history={state.history} pendingBatch={state.pendingBatch} pendingSearch={state.pendingSearch} scenario={state.scenario} onResume={resume} onCancel={cancel} onUndo={undo} onRetry={retryFiles}/>
       {:else if state.view==='settings'}<Settings settings={state.settings} scenario={state.scenario} onSave={settings=>{state.settings=settings;notice='Settings updated in this demo.';}} onScenario={scenario} onReset={reset}/>
       {:else if state.view==='preview'&&preview}<Preview {preview} outsideCount={outsidePreview} drafts={state.drafts} onFilename={filename} onBack={()=>{navigate('library');if(activeTrack)focusEditor();}} onApply={applyChanges} {busy}/>{/if}
-    </main><footer class="demo-footer"><Icon name="info" size={16}/><span>Prototype · Synthetic data. No real music files are changed.</span><button class="text-button" onclick={reset}>Reset demo</button></footer>
+    </main><footer class="demo-footer"><Icon name="info" size={16}/><span>Prototype · Synthetic data. No real music files are changed.</span>{#if !scale}<button class="text-button" onclick={reset}>Reset demo</button>{/if}</footer>
     </div>
   </div>
 {/if}

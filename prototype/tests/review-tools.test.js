@@ -40,3 +40,9 @@ test('source grouping uses the full directory and duplicates cross the finalizat
   assert.deepEqual(library.duplicateCandidates(tracks,track).map(t=>t.id), ['d']);
   assert.deepEqual(library.duplicateCandidates(tracks,missing), []);
 });
+
+test('save and next continues past a track that just left the active review filter', () => {
+  const reviews = { a: { status: 'review' }, b: { status: 'blocked' }, c: { status: 'review' } };
+  assert.equal(library.nextReviewId(['a','c'], 'b', reviews, ['a','b','c']), 'c');
+  assert.equal(library.nextReviewId(['a'], 'b', reviews, ['a','b']), null);
+});

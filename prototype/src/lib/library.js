@@ -11,14 +11,14 @@ const albums = [
 const formats = ['FLAC', 'FLAC', 'M4A', 'MP3', 'OGG', 'OPUS', 'WAV', 'AIFF'];
 const compilationArtists = ['Marin Wells', 'Kite Society', 'Owen Reed', 'Alma North', 'June Atlas', 'Pale Current', 'Lena Stone', 'Nico Gray'];
 
-export function createDemoLibrary() {
+export function createDemoLibrary({ legacy = false } = {}) {
   return albums.flatMap((album, group) => album.titles.map((title, position) => {
     const index = group * 8 + position;
     const number = String(index + 1).padStart(2, '0');
     const format = formats[index % formats.length];
-    const artist = index === 35 ? 'The Small Hours' : group === 3 ? compilationArtists[position] : album.artist;
-    const trackTitle = index === 35 ? 'Sunday Morning' : title;
-    const cover = [0, 42].includes(index)
+    const artist = !legacy && index === 35 ? 'The Small Hours' : group === 3 ? compilationArtists[position] : album.artist;
+    const trackTitle = !legacy && index === 35 ? 'Sunday Morning' : title;
+    const cover = !legacy && [0, 42].includes(index)
       ? { dataUrl: '/covers/' + (index === 0 ? 0 : 2) + '.svg', mime: 'image/svg+xml', width: 256, height: 256, bytes: 700 }
       : null;
     const location = index < 36 ? 'incoming' : 'destination';
@@ -29,7 +29,7 @@ export function createDemoLibrary() {
       id: 'track-' + number, path, location, format, duration: 181 + (index * 17) % 156,
       status: location === 'destination' ? 'processed' : trackTitle && artist ? 'review' : 'missing',
       revision: 1, cover,
-      ...(location === 'incoming' ? { arrivedAt: new Date(Date.UTC(2026, 0, index + 1)).toISOString() }
+      ...(legacy ? {} : location === 'incoming' ? { arrivedAt: new Date(Date.UTC(2026, 0, index + 1)).toISOString() }
         : { finalizedAt: new Date(Date.UTC(2026, 2, index + 1)).toISOString() }),
       tags: { title: trackTitle, artist, album: album.album, albumartist: album.artist, year: album.year, date: '', sourceIds: {},
         genre: album.genre, track: String(position + 1), tracktotal: group === 4 ? '' : String(album.total ?? album.titles.length),
@@ -53,6 +53,12 @@ function matches(track, { query = '', location = 'all', format = 'all', status =
 export const pageLocations = { inbox: 'incoming', library: 'destination' };
 export const pageSorts = { inbox: ['arrival', 'review'], library: ['title', 'artist', 'year', 'finalized'] };
 export const parentFolder = path => path.slice(0, path.lastIndexOf('/'));
+
+export function reconcilePageSelections(pages, tracks) {
+  const locations = new Map(tracks.map(track => [track.id, track.location]));
+  for (const [page, location] of Object.entries(pageLocations))
+    pages[page].selection.ids = pages[page].selection.ids.filter(id => locations.get(id) === location);
+}
 
 export function defaultFilters(page) {
   const common = { query: '', format: 'all', missingCover: false };
@@ -109,8 +115,20 @@ export function queryRange(tracks, { offset = 0, limit = 12, ...options } = {}) 
     nextOffset: start + size < found.length ? start + size : null };
 }
 
-export function nextReviewId(orderedIds, currentId, reviewById) {
-  return orderedIds.slice(orderedIds.indexOf(currentId) + 1).find(id => reviewById[id]?.status === 'review') ?? null;
+export function nearestTrackId(previous, current, anchor) {
+  if (current.includes(anchor)) return anchor;
+  const index = previous.indexOf(anchor);
+  if (index < 0) return null;
+  const visible = new Set(current);
+  return previous.slice(index + 1).find(id => visible.has(id)) ??
+    previous.slice(0, index).reverse().find(id => visible.has(id)) ?? null;
+}
+
+export function nextReviewId(orderedIds, currentId, reviewById, previousIds = orderedIds) {
+  const order = orderedIds.includes(currentId) ? orderedIds : previousIds;
+  const visible = new Set(orderedIds);
+  return order.slice(order.indexOf(currentId) + 1)
+    .find(id => visible.has(id) && reviewById[id]?.status === 'review') ?? null;
 }
 
 export function captureView(page, id, name) {

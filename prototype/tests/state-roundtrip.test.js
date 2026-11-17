@@ -7,5 +7,5 @@ test('new library state saves without obsolete page and restores selection',()=>
  const state=createDemoState('dark');state.selection.ids=['track-01','track-25'];
  assert.equal(saveDemo(storage,state).ok,true);
  assert.deepEqual(loadDemo(storage),state);
- assert.ok(data.has('audio-tagger-demo:v2'));
+ assert.ok(data.has('audio-tagger-demo:v3'));
 });

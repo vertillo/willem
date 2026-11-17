@@ -1,7 +1,7 @@
 import { createDemoState, createPageState, providers } from './demo.js';
 import { editableFields as fields } from './editing.js';
-import { defaultFilters, pageLocations, pageSorts } from './library.js';
-const KEY='audio-tagger-demo:v2', OLD='audio-tagger-demo:v1';
+import { createDemoLibrary, defaultFilters, pageLocations, pageSorts } from './library.js';
+const KEY='audio-tagger-demo:v3', PREVIOUS='audio-tagger-demo:v2', OLD='audio-tagger-demo:v1';
 const options={location:['all','incoming','destination'],status:['all','review','missing','processed'],format:['all','MP3','FLAC','M4A','OGG','OPUS','WAV','AIFF']};
 const statuses=['running','paused','complete','partial','cancelled','undone','blocked'];
 const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value)&&!Object.keys(value).some(k=>['__proto__','constructor','prototype'].includes(k));
@@ -134,7 +134,7 @@ function valid(state, legacy = false){
 }
 export function loadDemo(storage,onWarning=()=>{}) {
   try {
-    const raw=storage.getItem(KEY);
+    const raw=storage.getItem(KEY) ?? storage.getItem(PREVIOUS);
     if(raw!==null){
       const saved=JSON.parse(raw);
       if(![2, 3].includes(saved?.version)||!valid(saved.state, saved.version === 2)){onWarning('Saved demo data was invalid. A fresh demo has been loaded.');return null;}
@@ -148,7 +148,7 @@ export function loadDemo(storage,onWarning=()=>{}) {
     const s=old?.state;
     if(old.version!==1||typeof s?.authenticated!=='boolean'||!integer(s.page,1,4)||!filters(s.filters)||!Array.isArray(s.selection?.ids))throw new Error('Invalid legacy state');
     const state=createDemoState(['light','dark'].includes(s.theme)?s.theme:'light');
-    state.authenticated=s.authenticated;state.filters=s.filters;
+    state.tracks=createDemoLibrary({legacy:true});state.authenticated=s.authenticated;state.filters=s.filters;
     const ids=new Set(state.tracks.map(t=>t.id));state.selection.ids=[...new Set(s.selection.ids.filter(id=>ids.has(id)))];
     state.list={scrollTop:(s.page-1)*12*64,loadedCount:s.page*12};return migratePages(state);
   } catch {onWarning('Saved demo data could not be read. Using a fresh demo; browser storage may be unavailable.');return null;}
@@ -160,5 +160,5 @@ export function saveDemo(storage,state) {
   } catch {return {ok:false,error:'Browser storage is unavailable or full. Changes will not survive refresh; applying is paused.'};}
 }
 export function resetDemo(storage) {
-  try {storage.removeItem(KEY);storage.removeItem(OLD);}catch { /* The next save reports unavailable storage. */ }
+  try {storage.removeItem(KEY);storage.removeItem(PREVIOUS);storage.removeItem(OLD);}catch { /* The next save reports unavailable storage. */ }
 }

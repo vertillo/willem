@@ -48,3 +48,48 @@ test('page queries compose filters and use one stable order for ranges and selec
   assert.deepEqual(ranged, matchingIds(tracks, options));
   assert.deepEqual(matchingIds(tracks, { page: 'library', sort: 'finalized' }), ['c', 'd']);
 });
+
+test('migrating then saving keeps legacy storage separate from v3', async () => {
+  const { saveDemo } = await import('../src/lib/persistence.js');
+  const state = createDemoState();
+  delete state.page;
+  delete state.pages;
+  const legacy = JSON.stringify({ version: 2, state });
+  const values = new Map([['audio-tagger-demo:v2', legacy]]);
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,value) };
+  const migrated = loadDemo(storage);
+  migrated.pages.inbox.filters.query = 'Keep';
+  assert.equal(saveDemo(storage,migrated).ok,true);
+  assert.equal(values.get('audio-tagger-demo:v2'), legacy);
+  assert.equal(JSON.parse(values.get('audio-tagger-demo:v3')).version,3);
+  assert.equal(loadDemo(storage).pages.inbox.filters.query,'Keep');
+});
+
+test('v1 import leaves reconstructed file dates unknown', () => {
+  const legacy = JSON.stringify({ version: 1, state: { authenticated: true, theme:'light', page:1, selection:{ids:[]},
+    filters:{ query:'', format:'all', location:'all', status:'all' } } });
+  const migrated = loadDemo({ getItem: key => key.endsWith(':v1') ? legacy : null });
+  assert.equal(migrated.tracks.some(track=>track.arrivedAt || track.finalizedAt),false);
+  assert.deepEqual(matchingIds(migrated.tracks, { page:'library', filters:{ finalizedFrom:'2020-01-01' } }),[]);
+});
+
+test('undo removes a restored Inbox file from the finalized page selection', async () => {
+  const { reconcilePageSelections } = await import('../src/lib/library.js');
+  const state = createDemoState();
+  const plan = buildPreview(state.tracks,{}, { ids:['track-01'], pattern:state.settings.pattern });
+  const batch = createBatch(plan,{id:'legacy-move',createdAt:'2026-01-01'});
+  const moved = stepBatch(state.tracks,batch);
+  state.pages.library.selection.ids = ['track-01', 'track-37'];
+  const undone = undoLatest(moved.tracks,[moved.batch]);
+  reconcilePageSelections(state.pages,undone.tracks);
+  assert.deepEqual(state.pages.library.selection.ids,['track-37']);
+});
+
+test('a disappearing list anchor follows the nearest surviving successor, then predecessor', async () => {
+  const { nearestTrackId } = await import('../src/lib/library.js');
+  const prior = ['a','b','c','d','e'];
+  assert.equal(nearestTrackId(prior,['a','d','e'],'c'),'d');
+  assert.equal(nearestTrackId(prior,['a','b'],'c'),'b');
+  assert.equal(nearestTrackId(prior,['a','c'],'c'),'c');
+  assert.equal(nearestTrackId(prior,[],'c'),null);
+});

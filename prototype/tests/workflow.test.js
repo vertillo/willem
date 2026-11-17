@@ -61,9 +61,9 @@ test('search resume state is retained and concurrent apply is rejected',()=>{
  state.pendingBatch=createBatch(preview,{id:'b',createdAt:'now'});
  assert.equal(saveDemo(s,state).ok,false);
 });
-test('reset removes both versions without touching other applications',()=>{
- const s=storage();s.setItem('other-app','keep');saveDemo(s,createDemoState());s.setItem('audio-tagger-demo:v1','old');
- resetDemo(s);assert.equal(s.getItem('audio-tagger-demo:v1'),null);assert.equal(s.getItem('audio-tagger-demo:v2'),null);assert.equal(s.getItem('other-app'),'keep');
+test('reset removes all versions without touching other applications',()=>{
+ const s=storage();s.setItem('other-app','keep');saveDemo(s,createDemoState());s.setItem('audio-tagger-demo:v1','old');s.setItem('audio-tagger-demo:v2','old');
+ resetDemo(s);assert.equal(s.getItem('audio-tagger-demo:v1'),null);assert.equal(s.getItem('audio-tagger-demo:v2'),null);assert.equal(s.getItem('audio-tagger-demo:v3'),null);assert.equal(s.getItem('other-app'),'keep');
 });
 test('invalid checkpoint cursor cannot skip a still-pending file on resume',()=>{
  const state=createDemoState(),s=storage();

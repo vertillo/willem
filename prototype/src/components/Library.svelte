@@ -1,5 +1,6 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
+  import { nearestTrackId } from '../lib/library.js';
   import { getWindow } from '../lib/window.js';
   import Artwork from './Artwork.svelte';
   import Icon from './Icon.svelte';
@@ -8,8 +9,7 @@
   let box = $state(), height = $state(470), rowHeight = $state(matchMedia('(max-width:760px)').matches ? 80 : 64);
   let total = $derived(scale ? 100000 : allIds.length);
   let inbox = $derived(page === 'inbox' && !scale);
-  let title = $derived(inbox ? 'Inbox' : 'Music library');
-  let columns = $derived(inbox ? 5 : 4);
+  let title = $derived(scale ? 'Scale preview' : inbox ? 'Inbox' : 'Music library');
   let scrollTop = $state(untrack(()=>list.scrollTop || 0)), loaded = $state(untrack(()=>list.loadedCount || 12));
   let cache = $state([]), cacheOffset = $state(0), loading = $state(false), error = $state('');
   let request = 0, retry = $state(0), lastFilter = '';
@@ -31,14 +31,7 @@
 
   function positionFor(ids, previous, filterChanged) {
     if (filterChanged) return 0;
-    const anchor = list.anchorId;
-    let index = ids.indexOf(anchor);
-    if (index < 0 && previous.includes(anchor)) {
-      const oldIndex = previous.indexOf(anchor);
-      const neighbor = previous.slice(oldIndex + 1).find(id => ids.includes(id)) ??
-        previous.slice(0, oldIndex).reverse().find(id => ids.includes(id));
-      index = ids.indexOf(neighbor);
-    }
+    const index = ids.indexOf(nearestTrackId(previous, ids, list.anchorId));
     return index < 0 ? Math.min(scrollTop, Math.max(0, (ids.length - 1) * rowHeight))
       : index * rowHeight + (list.anchorOffset || 0);
   }
@@ -54,9 +47,9 @@
       if (token !== request) return;
       cache = result.items;
       cacheOffset = offset;
-      if (restore && box?.clientHeight) {
+      if (restore && restoring && box?.clientHeight) {
         await tick();
-        if (token === request && box?.clientHeight) {
+        if (token === request && restoring && box?.clientHeight) {
           box.scrollTop = scrollTop;
           scrollTop = box.scrollTop;
           recordPosition();
@@ -99,6 +92,8 @@
     if (total && !loading && !error && (start < cacheOffset || end > cacheOffset + cache.length))
       untrack(() => fetchRows(start, Math.max(12, end - start)));
   });
+
+  function stopRestore() { restoring = false; }
 
   function scrolled(event) {
     if (restoring || !event.currentTarget.clientHeight) return;
@@ -183,7 +178,7 @@
       </div>
     </details>
     <details class="saved-views filter-details">
-      <summary>Saved views{#if savedViews.length} ({savedViews.length}){/if}</summary>
+      <summary>Saved views{savedViews.length ? ` (${savedViews.length})` : ''}</summary>
       <form class="saved-view-row" onsubmit={event=>{event.preventDefault();if(onSaveView(viewName))viewName='';}}>
         <label class="facet">View name<input maxlength="80" required bind:value={viewName} placeholder="Name these filters"/></label>
         <button disabled={!viewName.trim() || savedViews.length >= 64}>Save view</button>
@@ -202,8 +197,8 @@
     </div>
     <div class="bulk-actions">
       {#if inbox}
-        <button disabled={busy || !selection.ids.length} onclick={onAccept}>Accept all proposals</button>
-        <button class="primary" disabled={busy || !selection.ids.length} onclick={onMove}>Move to Music library</button>
+        <button class="inbox-workflow-action" disabled={busy || !selection.ids.length} onclick={onAccept}>Accept all proposals</button>
+        <button class="primary inbox-workflow-action" disabled={busy || !selection.ids.length} onclick={onMove}>Move to Music library</button>
       {/if}
       {#if selection.ids.length}
         <button disabled={busy} onclick={onFindMatches}><Icon name="search" size={16}/>Find matches</button><button disabled={busy} onclick={onEditSelection}>Edit tags</button>
@@ -221,11 +216,15 @@
       </div>
     {/if}
   {/if}
-  <div class="track-scroll" role="region" bind:this={box} onscroll={scrolled} data-cache-size={cache.length} aria-label="Track list">
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (Scrollable region supports native keyboard scrolling.) -->
+  <div class="track-scroll" role="region" bind:this={box} tabindex="0" onscroll={scrolled} onwheel={stopRestore} ontouchmove={stopRestore}
+    onpointerdown={e=>{if(e.target===box)stopRestore();}}
+    onkeydown={e=>{if(e.target===box && ['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(e.key))stopRestore();}}
+    data-cache-size={cache.length} aria-label="Track list">
     <table aria-rowcount={total+1}><caption class="sr-only">Music tracks. Open a title to edit or select checkboxes for bulk actions.</caption>
       <thead><tr><th class="check-col"><span class="sr-only">Select</span></th><th class="title-col">Title</th><th class="album-col">Album</th><th class="time-col">Time</th>{#if inbox}<th class="status-col">Status</th>{/if}</tr></thead>
       <tbody>
-        {#if windowRange.paddingTop}<tr aria-hidden="true" class="spacer"><td colspan={columns} style:height={windowRange.paddingTop+'px'}></td></tr>{/if}
+        {#if windowRange.paddingTop}<tr aria-hidden="true" class="spacer"><td style:height={windowRange.paddingTop+'px'}></td></tr>{/if}
         {#each visible as {track,index} (track.id)}
           <tr data-track-id={track.id} class:selected={selection.ids.includes(track.id)} aria-rowindex={index+2}>
             <td class="check-col"><label class="check-target"><input type="checkbox" aria-label={'Select '+(track.tags.title||track.path.split('/').at(-1))} checked={selection.ids.includes(track.id)} onchange={()=>toggle(track.id)} disabled={scale}/></label></td>
@@ -233,7 +232,7 @@
             <td class="album-col"><span title={track.tags.album}>{track.tags.album||'No album'}</span></td><td class="time-col">{duration(track.duration)}</td>{#if inbox}<td class="status-col"><span class={'status '+reviewById[track.id]?.status}>{labels[reviewById[track.id]?.status]}</span>{#if reviewById[track.id]?.reason}<span class="status-reason" title={reviewById[track.id].reason}>{reviewById[track.id].reason}</span>{/if}</td>{/if}
           </tr>
         {/each}
-        {#if windowRange.paddingBottom}<tr aria-hidden="true" class="spacer"><td colspan={columns} style:height={windowRange.paddingBottom+'px'}></td></tr>{/if}
+        {#if windowRange.paddingBottom}<tr aria-hidden="true" class="spacer"><td style:height={windowRange.paddingBottom+'px'}></td></tr>{/if}
       </tbody>
     </table>
     {#if !total&&!loading&&!error}<div class="empty"><Icon name="search" size={26}/><h2>No tracks found</h2><p>Try a different search or clear your filters.</p><button onclick={()=>onFilters('reset','')}>Clear filters</button></div>{/if}

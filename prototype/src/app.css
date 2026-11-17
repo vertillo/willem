@@ -56,3 +56,16 @@ button.artwork:hover img { opacity: .85; }
 .review-group { margin: 8px 0; overflow-wrap: anywhere; }
 .review-group .file-results { margin: 6px 0; }
 .review-group > button { margin-top: 4px; }
+.sidebar nav .short-label { display: none; }
+@media(max-width: 760px) {
+  .sidebar nav .collection-nav { flex-direction: column; justify-content: center; gap: 1px; padding: 3px 7px; font-size: 10px; }
+  .sidebar nav .collection-nav svg { height: 16px; width: 16px; }
+  .sidebar nav [aria-label="Music library"] span:not(.short-label) { display: none; }
+  .sidebar nav .short-label { display: inline; }
+}
+@media(max-width: 420px) {
+  .filter-tabs { gap: 5px; }
+  .filter-tabs button { padding-inline: 8px; }
+  .bulk-actions .inbox-workflow-action { padding-inline: 8px; font-size: 12px; }
+}
+.back-to-demo { color: var(--rail-text); padding: 12px; }
