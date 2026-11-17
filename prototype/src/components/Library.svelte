@@ -4,7 +4,7 @@
   import Artwork from './Artwork.svelte';
   import Icon from './Icon.svelte';
   let { readRange, page, filters, sort, filterOptions, reviewById, selection, list, onFilters, onSelection, onList, onOpenTrack, onEditSelection, onFindMatches, allIds = [], scale = false, scenario = 'normal', refreshKey = 0, busy, onAccept, onMove, approval, approvalIds,
-    onConfirmApproval, onCancelApproval } = $props();
+    onConfirmApproval, onCancelApproval, savedViews, onSaveView, onRestoreView, onChangeView } = $props();
   let box = $state(), height = $state(470), rowHeight = $state(matchMedia('(max-width:760px)').matches ? 80 : 64);
   let total = $derived(scale ? 100000 : allIds.length);
   let inbox = $derived(page === 'inbox' && !scale);
@@ -14,6 +14,7 @@
   let cache = $state([]), cacheOffset = $state(0), loading = $state(false), error = $state('');
   let request = 0, retry = $state(0), lastFilter = '';
   let priorIds = [], restoring = false, visibleBox = true;
+  let viewName = $state('');
   const providers = ['MusicBrainz', 'Spotify', 'Deezer', 'Discogs'];
   const extraLabels = { folder: 'Source folder', artist: 'Artist', album: 'Album', year: 'Year', genre: 'Genre', provider: 'Match source' };
   let count = $derived(scale ? total : Math.min(total, loaded));
@@ -180,6 +181,21 @@
         <label class="checkbox-line"><input type="checkbox" checked={filters.missingCover} onchange={e=>onFilters('missingCover',e.currentTarget.checked)}/>Missing cover</label>
         <button onclick={()=>onFilters('reset','')}>Clear filters</button>
       </div>
+    </details>
+    <details class="saved-views filter-details">
+      <summary>Saved views{#if savedViews.length} ({savedViews.length}){/if}</summary>
+      <form class="saved-view-row" onsubmit={event=>{event.preventDefault();if(onSaveView(viewName))viewName='';}}>
+        <label class="facet">View name<input maxlength="80" required bind:value={viewName} placeholder="Name these filters"/></label>
+        <button disabled={!viewName.trim() || savedViews.length >= 64}>Save view</button>
+      </form>
+      {#each savedViews as view (view.id)}
+        <form class="saved-view-row" onsubmit={event=>{event.preventDefault();onChangeView(view.id,new FormData(event.currentTarget).get('name'));}}>
+          <label class="facet">Name<input name="name" required maxlength="80" value={view.name}/></label>
+          <button type="button" onclick={()=>onRestoreView(view)}>Open view</button>
+          <button>Rename</button>
+          <button type="button" onclick={()=>onChangeView(view.id)}>Delete view</button>
+        </form>
+      {/each}
     </details>
     <div class="selection-bar"><div aria-live="polite"><strong>{selection.ids.length ? selection.ids.length+' selected' : 'Select tracks to get started'}</strong>{#if hidden}<span class="muted"> · {hidden} outside this filter</span>{/if}</div>
       <div class="selection-options"><button class="text-button" disabled={loading||!!error||!count} onclick={()=>onSelection([...new Set([...selection.ids,...allIds.slice(0,count)])])}>Select loaded</button><button class="text-button" disabled={!allIds.length} onclick={()=>onSelection([...allIds])}>Select all {allIds.length} results</button>{#if selection.ids.length}<button class="text-button" onclick={()=>onSelection([])}>Clear</button>{/if}</div>

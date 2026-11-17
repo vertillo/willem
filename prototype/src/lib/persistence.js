@@ -65,8 +65,15 @@ function pageFilters(value, page) {
     : ['finalizedFrom', 'finalizedTo'].every(key => value[key] === '' || (value[key].length === 10 && timestamp(value[key]))));
 }
 
+function validSavedViews(views, page) {
+  return views === undefined || Array.isArray(views) && views.length <= 64 &&
+    unique(views.map(view => view?.id)) && views.every(view => object(view) && text(view.id, 64) &&
+      text(view.name, 80) && !!view.name.trim() && pageFilters(view.filters, page) && pageSorts[page].includes(view.sort));
+}
+
 function pageContext(value, page, ids) {
   return object(value) && pageFilters(value.filters, page) && pageSorts[page].includes(value.sort) &&
+    validSavedViews(value.savedViews, page) &&
     scope(value.selection?.ids, ids) && object(value.list) &&
     Number.isFinite(value.list.scrollTop) && value.list.scrollTop >= 0 &&
     integer(value.list.loadedCount, 1, 100000) && (value.list.anchorId === null || ids.has(value.list.anchorId)) &&

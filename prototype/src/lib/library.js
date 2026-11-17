@@ -1,3 +1,5 @@
+import { groupSelection } from './editing.js';
+
 const albums = [
   { artist: 'Nina Vale', album: 'Blue Hours', year: '2023', genre: 'Indie pop', titles: ['After the Rain', 'Slow Motion', 'Tidepool', 'Half Awake', 'Between Stations', 'Paper Satellites', 'Still Here', 'Blue Hours'] },
   { artist: 'Harbor Echo', album: 'Neon Routes', year: '2024', genre: 'Electronic', total: 10, titles: ['City Lights (Warehouse Edit)', 'Night Drive', 'Soft Signal', 'Parallel Lines', 'Last Train', 'Underpass', 'Passing Through', 'Dawn Sequence'] },
@@ -14,18 +16,22 @@ export function createDemoLibrary() {
     const index = group * 8 + position;
     const number = String(index + 1).padStart(2, '0');
     const format = formats[index % formats.length];
-    const artist = group === 3 ? compilationArtists[position] : album.artist;
+    const artist = index === 35 ? 'The Small Hours' : group === 3 ? compilationArtists[position] : album.artist;
+    const trackTitle = index === 35 ? 'Sunday Morning' : title;
+    const cover = [0, 42].includes(index)
+      ? { dataUrl: '/covers/' + (index === 0 ? 0 : 2) + '.svg', mime: 'image/svg+xml', width: 256, height: 256, bytes: 700 }
+      : null;
     const location = index < 36 ? 'incoming' : 'destination';
-    const filename = title ? artist ? artist + ' - ' + title.replaceAll('/', '–') : title.replaceAll('/', '–') : 'untitled_' + number;
+    const filename = trackTitle ? artist ? artist + ' - ' + trackTitle.replaceAll('/', '–') : trackTitle.replaceAll('/', '–') : 'untitled_' + number;
     const path = location === 'destination' ? '/music/' + filename + '.' + format.toLowerCase()
       : (group === 4 ? '/incoming/' : '/incoming/' + album.artist + '/' + album.album + '/') + filename + '.' + format.toLowerCase();
     return {
       id: 'track-' + number, path, location, format, duration: 181 + (index * 17) % 156,
-      status: location === 'destination' ? 'processed' : title && artist ? 'review' : 'missing',
-      revision: 1, cover: null,
+      status: location === 'destination' ? 'processed' : trackTitle && artist ? 'review' : 'missing',
+      revision: 1, cover,
       ...(location === 'incoming' ? { arrivedAt: new Date(Date.UTC(2026, 0, index + 1)).toISOString() }
         : { finalizedAt: new Date(Date.UTC(2026, 2, index + 1)).toISOString() }),
-      tags: { title, artist, album: album.album, albumartist: album.artist, year: album.year, date: '', sourceIds: {},
+      tags: { title: trackTitle, artist, album: album.album, albumartist: album.artist, year: album.year, date: '', sourceIds: {},
         genre: album.genre, track: String(position + 1), tracktotal: group === 4 ? '' : String(album.total ?? album.titles.length),
         disc: '1', disctotal: '1', composer: '', comment: index === 8 ? 'Unreleased bootleg edit' : '',
         compilation: group === 3 }
@@ -101,4 +107,29 @@ export function queryRange(tracks, { offset = 0, limit = 12, ...options } = {}) 
   const size = Math.max(1, Math.min(96, Number.isInteger(limit) ? limit : 12));
   return { items: found.slice(start, start + size), total: found.length,
     nextOffset: start + size < found.length ? start + size : null };
+}
+
+export function nextReviewId(orderedIds, currentId, reviewById) {
+  return orderedIds.slice(orderedIds.indexOf(currentId) + 1).find(id => reviewById[id]?.status === 'review') ?? null;
+}
+
+export function captureView(page, id, name) {
+  page.savedViews ??= [];
+  page.savedViews.push({ id, name, filters: { ...page.filters }, sort: page.sort });
+}
+
+export function reviewGroup(tracks, track, kind) {
+  const inbox = tracks.filter(item => item.location === 'incoming');
+  if (kind === 'folder') return inbox.filter(item => parentFolder(item.path) === parentFolder(track.path));
+  const group = groupSelection(inbox, 'album').find(item => item.trackIds.includes(track.id));
+  return group ? inbox.filter(item => group.trackIds.includes(item.id)) : [];
+}
+
+export function duplicateCandidates(tracks, track) {
+  const normalized = value => String(value ?? '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+  const title = normalized(track.tags.title);
+  const artist = normalized(track.tags.artist);
+  if (!title || !artist) return [];
+  return tracks.filter(item => item.id !== track.id &&
+    normalized(item.tags.title) === title && normalized(item.tags.artist) === artist);
 }

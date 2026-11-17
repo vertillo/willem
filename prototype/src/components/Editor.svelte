@@ -3,7 +3,7 @@
   import Icon from './Icon.svelte';
   import Artwork from './Artwork.svelte';
   import { effectiveTrack,bulkValues,groupSelection,matchNeedsReview } from '../lib/editing.js';
-  let { tracks, drafts, editor, search, scenario, inbox = false, review, onApprove, onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onCover = ()=>{} } = $props();
+  let { tracks, drafts, editor, search, scenario, inbox = false, review, onApprove, onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onNext, albumGroup, folderGroup, onGroup, duplicates, onOpenFile, onCover = ()=>{} } = $props();
   let tab=$state(untrack(()=>search?.status==='running'?'matches':'edit')),query=$state(''),bulk=$state(untrack(()=>editor.ids.length>1));
   let selected=$derived(tracks.filter(t=>editor.ids.includes(t.id)));
   let track=$derived(tracks.find(t=>t.id===editor.activeId)||selected[0]);
@@ -15,6 +15,7 @@
   let groups=$derived(groupSelection(selected,editor.mode));
   const mainFields=[['title','Title'],['artist','Artist'],['album','Album'],['year','Year'],['genre','Genre']];
   const advanced=[['albumartist','Album artist'],['date','Release date'],['track','Track number'],['tracktotal','Total tracks'],['disc','Disc number'],['disctotal','Total discs'],['composer','Composer'],['comment','Comment']];
+  function duration(seconds) { return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'); }
   function change(field,value,clear=false){onChange({ids:bulk?editor.ids:[track.id],field,value,clear});}
   function find(){tab='matches';onSearch(bulk?editor.ids:[track.id],query);}
   function labelValue(field){return values[field]?.mixed?'':(values[field]?.value??'');}
@@ -25,6 +26,29 @@
   <div class="editor-track"><Artwork {track} cover={effective.cover} label="Proposed cover" large/><div><h3>{track.tags.title||track.path.split('/').at(-1)}</h3><p>{track.tags.artist||'Unknown artist'} · {track.format}</p></div></div>
   {#if editor.ids.length>1}<div class="editor-scope"><label><input type="checkbox" bind:checked={bulk}/> Edit all {selected.length} selected tracks</label><label for="active-track">Review one track</label><select id="active-track" value={track.id} onchange={e=>{bulk=false;onActive(e.currentTarget.value);}}>{#each selected as t}<option value={t.id}>{t.tags.title||t.path.split('/').at(-1)}</option>{/each}</select><label for="group-mode">Match grouping</label><select id="group-mode" value={editor.mode} onchange={e=>onMode(e.currentTarget.value)}><option value="single">Individual tracks</option><option value="album">Albums</option></select>
   {#if editor.mode==='album'}{#each groups as group}<p class="small">{group.id} · {group.trackIds.length} files{#if group.missingPositions.length} · Missing positions: {group.missingPositions.join(', ')}{/if}</p><details><summary>Review album mapping</summary><ul class="file-results">{#each selected.filter(t=>group.trackIds.includes(t.id)) as member}<li><span>{member.tags.title||'Untitled'}</span><span>{drafts[member.id]?.candidate?.tags.title||'Unmatched'}</span></li>{/each}</ul></details>{/each}{/if}</div>{/if}
+  {#if inbox}
+    {#each [['album', 'Review album', albumGroup], ['folder', 'Review source folder', folderGroup]] as [kind, label, members]}
+      {#if members.length > 1}
+        <details class="review-group">
+          <summary>{label} · {members.length} tracks</summary>
+          <ul class="file-results">{#each members as member (member.id)}
+            <li><span>{member.tags.title || member.path.split('/').at(-1)}</span></li>
+          {/each}</ul>
+          <button disabled={searching} onclick={()=>onGroup(kind)}>Edit group tags</button>
+        </details>
+      {/if}
+    {/each}
+  {/if}
+  {#if duplicates.length}
+    <details class="review-group">
+      <summary>Possible duplicates · {duplicates.length}</summary>
+      <p class="small path">{track.format} · {duration(track.duration)} · {track.path}</p>
+      <ul class="file-results">{#each duplicates as match (match.id)}
+        <li><button class="text-button" onclick={()=>onOpenFile(match.id)}>{match.tags.title}</button>
+          <p class="small path">{match.format} · {duration(match.duration)} · {match.path}</p></li>
+      {/each}</ul>
+    </details>
+  {/if}
   <div class="editor-tabs" aria-label="Editor section"><button class:active={tab==='matches'} aria-pressed={tab==='matches'} onclick={()=>tab='matches'}>Matches</button><button class:active={tab==='edit'} aria-pressed={tab==='edit'} onclick={()=>tab='edit'}>Edit tags</button></div>
   {#if searching}<div class="search-progress" role="status"><p>Finding matches · {search.cursor} of {search.ids.length}</p><progress max={search.ids.length} value={search.cursor}></progress><button class="text-button" onclick={onCancelSearch}>Cancel search</button></div>{/if}
   {#if search?.status==='paused'}<p class="message">Search paused after reload. Resume it from History.</p>{/if}
@@ -59,6 +83,7 @@
   <div class="editor-footer">
     {#if inbox}
       {#if !bulk}
+        <button disabled={searching} onclick={onNext}>Save &amp; next</button>
         <button class:primary={draft?.approvedRevision !== track.revision} disabled={searching || draft?.approvedRevision === track.revision} onclick={onApprove}>
           {draft?.approvedRevision === track.revision ? 'Metadata approved' : 'Approve metadata'}
         </button>

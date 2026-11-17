@@ -5,7 +5,7 @@ export const providers = ['MusicBrainz', 'Spotify', 'Deezer', 'Discogs'];
 export function createPageState(page) {
   return {
     filters: defaultFilters(page), sort: pageSorts[page][0], selection: { ids: [] },
-    list: { scrollTop: 0, loadedCount: 12, anchorId: null }
+    list: { scrollTop: 0, loadedCount: 12, anchorId: null }, savedViews: []
   };
 }
 

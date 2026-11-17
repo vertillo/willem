@@ -10,7 +10,7 @@
   import { readCover } from './lib/covers.js';
   import { createDemoState,readScaleRange,demoCandidates,applyScenario } from './lib/demo.js';
   import { createDraft,updateDraft,chooseCandidate,approvalSummary,approveDraft,editableFields,groupSelection,mapAlbum } from './lib/editing.js';
-  import { queryRange,matchingIds,defaultFilters,pageSorts,parentFolder } from './lib/library.js';
+  import { queryRange,matchingIds,defaultFilters,pageSorts,parentFolder,nextReviewId,captureView,reviewGroup,duplicateCandidates } from './lib/library.js';
   import { loadDemo,saveDemo,resetDemo } from './lib/persistence.js';
   import { createBatch,reserveHistory,stepBatch,cancelBatch,undoLatest } from './lib/operations.js';
   let storage;try { storage=localStorage; } catch { storage=null; }
@@ -19,7 +19,7 @@
   const saved=loadDemo(storage,message=>loadWarnings.push(message));
   let state=$state(saved?.tracks?saved:createDemoState(saved?.theme||initialTheme));
   let password=$state(''),loginError=$state(''),storageError=$state(''),notice=$state(loadWarnings.join(' '));
-  let heading=$state();
+  let heading=$state(), editorSession=$state(0);
   const scale=new URLSearchParams(location.search).get('scale')==='100000';
   let context = $derived(state.pages[state.page]);
   let inbox = $derived(state.page === 'inbox');
@@ -90,11 +90,57 @@
     if (state.pendingBatch || !ids.length) return;
     ensureDrafts(ids);
     state.editor = { ids: [...ids], activeId: ids[0], mode };
+    editorSession++;
     state.view = 'library';
     focusEditor();
   }
   function openTrack(id) { editTracks([id]); }
   function editSelection() { editTracks(context.selection.ids); }
+  function saveAndNext() {
+    if (busy || !activeTrack || !checkpoint($state.snapshot(state))) return;
+    const next = nextReviewId(ids, activeTrack.id, reviewById);
+    if (next) {
+      notice = '';
+      editTracks([next]);
+    } else notice = 'Draft saved. No more tracks to review in this view.';
+  }
+  function editGroup(kind) {
+    if (!activeTrack || !inbox || busy) return;
+    const group = reviewGroup(state.tracks, activeTrack, kind);
+    const members = [activeTrack.id, ...group.map(track => track.id).filter(id => id !== activeTrack.id)];
+    context.selection.ids = members;
+    editTracks(members, kind === 'album' ? 'album' : 'single');
+  }
+  function openFile(id) {
+    const track = state.tracks.find(item => item.id === id);
+    if (!track || state.pendingBatch) return;
+    const page = track.location === 'incoming' ? 'inbox' : 'library';
+    state.page = page;
+    notice = '';
+    editTracks([id]);
+  }
+  function saveView(name) {
+    const title = name.trim();
+    if (!title || (context.savedViews?.length ?? 0) >= 64) return false;
+    const next = $state.snapshot(state);
+    captureView(next.pages[state.page], crypto.randomUUID(), title);
+    return checkpoint(next);
+  }
+  function restoreView(view) {
+    context.filters = { ...view.filters };
+    context.sort = view.sort;
+    resetPosition();
+  }
+  function changeView(id, name) {
+    const next = $state.snapshot(state);
+    const page = next.pages[state.page];
+    if (name === undefined) page.savedViews = page.savedViews.filter(view => view.id !== id);
+    else if (name.trim()) {
+      const view = page.savedViews.find(view => view.id === id);
+      if (view) view.name = name.trim();
+    }
+    checkpoint(next);
+  }
   function openPreview(ids, operation = inbox ? 'move' : 'library-edit') {
     if (busy || !ids.length) return;
     state.previewScope = { ids: [...ids], operation };
@@ -256,13 +302,17 @@
               onList={value=>{if(!scale)context.list=value;}} onOpenTrack={openTrack} onEditSelection={editSelection}
               onFindMatches={findSelection} {busy}
               onAccept={()=>approvalIds=[...context.selection.ids]} onMove={()=>openPreview(context.selection.ids)}
+              savedViews={context.savedViews ?? []} onSaveView={saveView} onRestoreView={restoreView} onChangeView={changeView}
               {approval} {approvalIds} onConfirmApproval={()=>approve(approvalIds)} onCancelApproval={()=>approvalIds=null}/>
           {/key}
-          {#if activeTrack&&!state.pendingBatch}<Editor tracks={state.tracks} drafts={state.drafts} editor={state.editor} search={state.pendingSearch}
+          {#if activeTrack&&!state.pendingBatch}{#key editorSession}<Editor tracks={state.tracks} drafts={state.drafts} editor={state.editor} search={state.pendingSearch}
             scenario={state.scenario} {inbox} review={reviewById[activeTrack.id]} onApprove={()=>approve([activeTrack.id],true)}
             onChange={changeTags} onPick={pick} onSearch={beginSearch} onCancelSearch={()=>cancel('search')}
             onActive={id=>state.editor.activeId=id} onMode={mode=>state.editor.mode=mode} onClose={closeEditor}
-            onPreview={openPreview} onCover={changeCover}/>{/if}
+            onPreview={openPreview} onCover={changeCover} onNext={saveAndNext}
+            albumGroup={inbox ? reviewGroup(state.tracks, activeTrack, 'album') : []}
+            folderGroup={inbox ? reviewGroup(state.tracks, activeTrack, 'folder') : []}
+            onGroup={editGroup} duplicates={duplicateCandidates(state.tracks, activeTrack)} onOpenFile={openFile}/>{/key}{/if}
 
         </div>
       {:else if state.view==='history'}<History history={state.history} pendingBatch={state.pendingBatch} pendingSearch={state.pendingSearch} scenario={state.scenario} onResume={resume} onCancel={cancel} onUndo={undo} onRetry={retryFiles}/>

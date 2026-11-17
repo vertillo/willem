@@ -51,3 +51,8 @@ button.artwork:hover img { opacity: .85; }
   .filters > select { flex: 1; }
   .track-info button.artwork { width: 44px; height: 44px; }
 }
+.saved-view-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding: 8px 0; }
+.saved-view-row .facet { flex: 1 1 160px; }
+.review-group { margin: 8px 0; overflow-wrap: anywhere; }
+.review-group .file-results { margin: 6px 0; }
+.review-group > button { margin-top: 4px; }
