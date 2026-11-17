@@ -1,5 +1,5 @@
 <script>
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { getWindow } from '../lib/window.js';
   import Artwork from './Artwork.svelte';
   import Icon from './Icon.svelte';
@@ -23,7 +23,10 @@
       const result = await readRange({ ...filters, offset, limit });
       if (token !== request) return;
       total = result.total; cache = result.items; cacheOffset = offset;
-      if (reset && box) box.scrollTop = scrollTop;
+      if (reset) {
+        await tick();
+        if (token === request && box && box.clientHeight) box.scrollTop = scrollTop;
+      }
     } catch (e) { if (token === request) error = e.message; }
     finally { if (token === request) loading = false; }
   }
@@ -57,7 +60,7 @@
   });
 </script>
 <section class="library" aria-label="Music library">
-  <div class="library-heading"><div class="library-symbol"><Icon name="folder" size={32}/></div><div><h1>Music library</h1><p>{total.toLocaleString()} tracks · Your whole collection</p></div></div>
+  <div class="library-heading"><div class="library-symbol"><Icon name="folder" size={32}/></div><div><h1 tabindex="-1">Music library</h1><p>{total.toLocaleString()} tracks · Your whole collection</p></div></div>
   {#if scale}<p class="message">Scale preview · 100,000 synthetic rows generated on demand. Read-only; return to the regular demo to edit tracks.</p>{/if}
   <div class="filter-tabs" aria-label="Track status">
     {#each [['all','All music'],['review','Needs review'],['missing','Missing tags'],['processed','Processed']] as [value,label]}
@@ -65,12 +68,12 @@
     {/each}
   </div>
   <div class="filters">
-    <div class="search-field"><Icon name="search" size={18}/><input aria-label="Search music" type="search" placeholder="Search title, artist, album or filename" maxlength="500" value={filters.query} oninput={e=>onFilters('query',e.currentTarget.value)} disabled={scale}/></div>
-    <select aria-label="Format" value={filters.format} onchange={e=>onFilters('format',e.currentTarget.value)} disabled={scale}><option value="all">All formats</option>{#each ['MP3','FLAC','M4A','OGG','OPUS','WAV','AIFF'] as f}<option>{f}</option>{/each}</select>
-    <select aria-label="Location" value={filters.location} onchange={e=>onFilters('location',e.currentTarget.value)} disabled={scale}><option value="all">All locations</option><option value="incoming">Inbox</option><option value="destination">Processed</option></select>
+    <div class="search-field"><Icon name="search" size={18}/><input id="library-search" name="query" aria-label="Search music" type="search" placeholder="Search title, artist, album or filename" maxlength="500" value={filters.query} oninput={e=>onFilters('query',e.currentTarget.value)} disabled={scale}/></div>
+    <select id="library-format" name="format" aria-label="Format" value={filters.format} onchange={e=>onFilters('format',e.currentTarget.value)} disabled={scale}><option value="all">All formats</option>{#each ['MP3','FLAC','M4A','OGG','OPUS','WAV','AIFF'] as f}<option>{f}</option>{/each}</select>
+    <select id="library-location" name="location" aria-label="Location" value={filters.location} onchange={e=>onFilters('location',e.currentTarget.value)} disabled={scale}><option value="all">All locations</option><option value="incoming">Inbox</option><option value="destination">Processed</option></select>
   </div>
   <div class="selection-bar"><div aria-live="polite"><strong>{selection.ids.length ? selection.ids.length+' selected' : 'Select tracks to get started'}</strong>{#if hidden}<span class="muted"> · {hidden} outside this filter</span>{/if}</div>
-    <div class="selection-options"><button class="text-button" disabled={scale||!cache.length} onclick={()=>onSelection([...new Set([...selection.ids,...cache.map(t=>t.id)])])}>Select loaded</button><button class="text-button" disabled={scale||!allIds.length} onclick={()=>onSelection([...new Set([...selection.ids,...allIds])])}>Select all {allIds.length}</button>{#if selection.ids.length}<button class="text-button" onclick={()=>onSelection([])}>Clear</button>{/if}</div>
+    <div class="selection-options"><button class="text-button" disabled={scale||loading||!!error||!count} onclick={()=>onSelection([...new Set([...selection.ids,...allIds.slice(0,count)])])}>Select loaded</button><button class="text-button" disabled={scale||!allIds.length} onclick={()=>onSelection([...new Set([...selection.ids,...allIds])])}>Select all {allIds.length}</button>{#if selection.ids.length}<button class="text-button" onclick={()=>onSelection([])}>Clear</button>{/if}</div>
   </div>
   {#if selection.ids.length}<div class="bulk-actions"><button class="primary" onclick={onFindMatches}><Icon name="search" size={16}/>Find matches</button><button onclick={onEditSelection}>Edit tags</button></div>{/if}
   <div class="track-scroll" role="region" bind:this={box} onscroll={scrolled} data-cache-size={cache.length} aria-label="Track list">
@@ -81,7 +84,7 @@
         {#each visible as {track,index} (track.id)}
           <tr data-track-id={track.id} class:selected={selection.ids.includes(track.id)} aria-rowindex={index+2}>
             <td class="check-col"><label class="check-target"><input type="checkbox" aria-label={'Select '+(track.tags.title||track.path.split('/').at(-1))} checked={selection.ids.includes(track.id)} onchange={()=>toggle(track.id)} disabled={scale}/></label></td>
-            <td><div class="track-info"><Artwork {track}/><div class="track-copy"><button class="track-link" title={track.tags.title||track.path} onclick={()=>onOpenTrack(track.id)} disabled={scale}>{track.tags.title||track.path.split('/').at(-1)}</button><span>{track.tags.artist||'Unknown artist'}<span class="phone-meta"> · {track.format}</span></span></div></div></td>
+            <td><div class="track-info"><Artwork {track}/><div class="track-copy"><button id={'track-link-'+track.id} class="track-link" title={track.tags.title||track.path} onclick={()=>onOpenTrack(track.id)} disabled={scale}>{track.tags.title||track.path.split('/').at(-1)}</button><span>{track.tags.artist||'Unknown artist'}<span class="phone-meta"> · {track.format}</span></span></div></div></td>
             <td class="album-col"><span title={track.tags.album}>{track.tags.album||'No album'}</span></td><td class="time-col">{duration(track.duration)}</td><td class="status-col"><span class={'status '+track.status}>{labels[track.status]}</span></td>
           </tr>
         {/each}

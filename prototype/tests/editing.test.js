@@ -55,3 +55,8 @@ test('album mapping keeps eight of ten and identifies duplicate extra tracks',()
  assert.deepEqual(edit.mapAlbum([...album,duplicate],candidates).extraIds,['duplicate']);
  assert.equal(edit.groupSelection(album,'single').length,8);
 });
+
+test('album grouping tolerates an imported track total outside the supported range', () => {
+  const track = { ...bootleg, tags: { ...bootleg.tags, tracktotal: '999999999999999999' } };
+  assert.deepEqual(edit.groupSelection([track], 'album')[0].missingPositions, []);
+});

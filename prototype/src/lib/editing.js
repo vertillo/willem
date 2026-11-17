@@ -1,3 +1,4 @@
+export const editableFields=['title','artist','albumartist','album','genre','date','year','track','tracktotal','disc','disctotal','composer','comment','compilation'];
 export function createDraft(track) {
   return { trackId: track.id, candidate: null, overrides: {}, cleared: [], mode: 'single', groupId: null };
 }
@@ -27,6 +28,10 @@ export function bulkValues(tracks) {
     return [field,{value,mixed:tracks.some(t=>JSON.stringify(t.tags[field]??'')!==JSON.stringify(value))}];
   }));
 }
+export function releasePosition(value, fallback = 0) {
+  const number = Number(value);
+  return Number.isInteger(number) && number >= 1 && number <= 10000 ? number : fallback;
+}
 export function groupSelection(tracks,mode) {
   const groups=new Map();
   for(const track of tracks){
@@ -35,7 +40,7 @@ export function groupSelection(tracks,mode) {
     groups.get(id).push(track);
   }
   return [...groups].map(([id,members])=>{
-    const total=Math.max(0,...members.map(t=>Number(t.tags.tracktotal)||0));
+    const total=Math.max(0,...members.map(t=>releasePosition(t.tags.tracktotal)));
     const positions=new Set(members.map(t=>Number(t.tags.track)));
     return {id,trackIds:members.map(t=>t.id),missingPositions:mode==='album'?Array.from({length:total},(_,i)=>i+1).filter(i=>!positions.has(i)):[],extraIds:[]};
   });
@@ -47,7 +52,7 @@ export function mapAlbum(tracks,candidates) {
     const candidate=candidates.find(c=>c.releaseId===release&&Number(c.position)===Number(track.tags.track)&&!used.has(c.id));
     if(candidate){used.add(candidate.id);assignments.push({trackId:track.id,candidateId:candidate.id});}else extraIds.push(track.id);
   }
-  const total=Math.max(0,...candidates.map(c=>Number(c.total)||0));
+  const total=Math.max(0,...candidates.map(c=>releasePosition(c.total)));
   const present=new Set(assignments.map(a=>Number(candidates.find(c=>c.id===a.candidateId).position)));
   return { assignments,missingPositions:Array.from({length:total},(_,i)=>i+1).filter(i=>!present.has(i)),extraIds };
 }

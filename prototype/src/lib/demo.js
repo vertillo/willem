@@ -1,4 +1,5 @@
 import { createDemoLibrary } from './library.js';
+import { releasePosition } from './editing.js';
 
 export const providers = ['MusicBrainz', 'Spotify', 'Deezer', 'Discogs'];
 export function createDemoState(theme = 'light') {
@@ -13,7 +14,7 @@ export function createDemoState(theme = 'light') {
 }
 
 const templates = createDemoLibrary();
-export function demoCandidates(track,{query='',providers:enabled=providers,scenario='normal'}={}) {
+export function demoCandidates(track,{query='',providers:enabled=providers,scenario='normal',fingerprint=false}={}) {
   if(scenario==='no match')return [];
   const title=track.tags.title?.replace(/\s*\([^)]*\)/g,'')||'Found in the Static';
   const artist=track.tags.artist||'Harbor Echo';
@@ -25,8 +26,8 @@ export function demoCandidates(track,{query='',providers:enabled=providers,scena
       sourceIds:{[provider]:provider.toLowerCase()+'-'+track.id}},
     cover:{dataUrl:'/covers/'+(index%3)+'.svg',mime:'image/svg+xml',width:256,height:256,bytes:700},
     duration:index===1?track.duration:Math.max(1,track.duration-(track.id==='track-09'?75:2)),
-    version:index===1?'Extended mix':'Studio recording',score:Math.max(48,94-index*9),
-    releaseId:(track.tags.album||'Signal Archive')+'-'+provider,position:Number(track.tags.track)||1,total:Number(track.tags.tracktotal)||1
+    version:(index===1?'Extended mix':'Studio recording')+(fingerprint?' · Fingerprint suggestion':''),score:Math.max(48,94-index*9),
+    releaseId:(track.tags.album||'Signal Archive')+'-'+provider,position:releasePosition(track.tags.track,1),total:releasePosition(track.tags.tracktotal,1)
   }));
 }
 export function readScaleRange({ offset = 0, limit = 12, count = 100000 }) {

@@ -1,8 +1,8 @@
 import { createDemoState,providers } from './demo.js';
+import { editableFields as fields } from './editing.js';
 const KEY='audio-tagger-demo:v2', OLD='audio-tagger-demo:v1';
 const options={location:['all','incoming','destination'],status:['all','review','missing','processed'],format:['all','MP3','FLAC','M4A','OGG','OPUS','WAV','AIFF']};
 const statuses=['running','paused','complete','partial','cancelled','undone','blocked'];
-const fields=['title','artist','albumartist','album','genre','date','year','track','tracktotal','disc','disctotal','composer','comment','compilation'];
 const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value)&&!Object.keys(value).some(k=>['__proto__','constructor','prototype'].includes(k));
 const text=(value,max=10000)=>typeof value==='string'&&value.length<=max;
 const integer=(value,min,max)=>Number.isInteger(value)&&value>=min&&value<=max;

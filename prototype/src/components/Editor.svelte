@@ -4,7 +4,7 @@
   import Artwork from './Artwork.svelte';
   import { effectiveTrack,bulkValues,groupSelection } from '../lib/editing.js';
   let { tracks, drafts, editor, search, scenario, onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onCover = ()=>{} } = $props();
-  let tab=$state('edit'),query=$state(''),bulk=$state(untrack(()=>editor.ids.length>1));
+  let tab=$state(untrack(()=>search?.status==='running'?'matches':'edit')),query=$state(''),bulk=$state(untrack(()=>editor.ids.length>1));
   let selected=$derived(tracks.filter(t=>editor.ids.includes(t.id)));
   let track=$derived(tracks.find(t=>t.id===editor.activeId)||selected[0]);
   let draft=$derived(drafts[track.id]);
@@ -21,16 +21,16 @@
   let uploadError=$state('');
 </script>
 <aside class="editor-panel" aria-label="Metadata editor">
-  <div class="panel-heading"><h2>{bulk?'Edit '+selected.length+' tracks':'Edit metadata'}</h2><button class="icon-button" aria-label="Close editor" onclick={onClose}><Icon name="close"/></button></div>
+  <div class="panel-heading"><h2 id="editor-heading" tabindex="-1">{bulk?'Edit '+selected.length+' tracks':'Edit metadata'}</h2><button class="icon-button" aria-label="Close editor" onclick={onClose}><Icon name="close"/></button></div>
   <div class="editor-track"><Artwork {track} cover={effective.cover} large/><div><h3>{track.tags.title||track.path.split('/').at(-1)}</h3><p>{track.tags.artist||'Unknown artist'} · {track.format}</p></div></div>
   {#if editor.ids.length>1}<div class="editor-scope"><label><input type="checkbox" bind:checked={bulk}/> Edit all {selected.length} selected tracks</label><label for="active-track">Review one track</label><select id="active-track" value={track.id} onchange={e=>{bulk=false;onActive(e.currentTarget.value);}}>{#each selected as t}<option value={t.id}>{t.tags.title||t.path.split('/').at(-1)}</option>{/each}</select><label for="group-mode">Match grouping</label><select id="group-mode" value={editor.mode} onchange={e=>onMode(e.currentTarget.value)}><option value="single">Individual tracks</option><option value="album">Albums</option></select>
-  {#if editor.mode==='album'}{#each groups as group}<p class="small">{group.id} · {group.trackIds.length} files{#if group.missingPositions.length} · Missing positions: {group.missingPositions.join(', ')}{/if}</p>{/each}{/if}</div>{/if}
+  {#if editor.mode==='album'}{#each groups as group}<p class="small">{group.id} · {group.trackIds.length} files{#if group.missingPositions.length} · Missing positions: {group.missingPositions.join(', ')}{/if}</p><details><summary>Review album mapping</summary><ul class="file-results">{#each selected.filter(t=>group.trackIds.includes(t.id)) as member}<li><span>{member.tags.title||'Untitled'}</span><span>{drafts[member.id]?.candidate?.tags.title||'Unmatched'}</span></li>{/each}</ul></details>{/each}{/if}</div>{/if}
   <div class="editor-tabs" aria-label="Editor section"><button class:active={tab==='matches'} aria-pressed={tab==='matches'} onclick={()=>tab='matches'}>Matches</button><button class:active={tab==='edit'} aria-pressed={tab==='edit'} onclick={()=>tab='edit'}>Edit tags</button></div>
   {#if searching}<div class="search-progress" role="status"><p>Finding matches · {search.cursor} of {search.ids.length}</p><progress max={search.ids.length} value={search.cursor}></progress><button class="text-button" onclick={onCancelSearch}>Cancel search</button></div>{/if}
   {#if search?.status==='paused'}<p class="message">Search paused after reload. Resume it from History.</p>{/if}
   {#if tab==='matches'}
     <p class="small">Simulated suggestions. Compare version and duration before choosing.</p>
-    <form class="candidate-search" onsubmit={e=>{e.preventDefault();find();}}><label for="candidate-query">Search another match</label><input id="candidate-query" bind:value={query} placeholder="Title or artist" maxlength="500"/><div class="button-row"><button class="primary" disabled={searching}>Find matches</button><button type="button" disabled={searching} onclick={()=>{query='';find();}}>Fingerprint demo</button></div></form>
+    <form class="candidate-search" onsubmit={e=>{e.preventDefault();find();}}><label for="candidate-query">Search another match</label><input id="candidate-query" bind:value={query} placeholder="Title or artist" maxlength="500"/><div class="button-row"><button class="primary" disabled={searching}>Find matches</button><button type="button" disabled={searching} onclick={()=>{tab='matches';onSearch(bulk?editor.ids:[track.id],'',true);}}>Fingerprint demo</button></div></form>
     {#if scenario==='provider unavailable'}<p class="message">Spotify is unavailable in this scenario. Other enabled sources are used.</p>{/if}
     {#if !searching&&search&&candidates.length===0}<div class="empty compact"><h3>No matches found</h3><p>You can try another search or edit tags manually.</p><button onclick={()=>tab='edit'}>Edit manually</button></div>{/if}
     <div class="candidates">{#each candidates as candidate}

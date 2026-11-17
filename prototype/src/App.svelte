@@ -9,7 +9,7 @@
   import { buildPreview } from './lib/preview.js';
   import { readCover } from './lib/covers.js';
   import { createDemoState,readScaleRange,demoCandidates,applyScenario } from './lib/demo.js';
-  import { createDraft,updateDraft,chooseCandidate } from './lib/editing.js';
+  import { createDraft,updateDraft,chooseCandidate,editableFields,groupSelection,mapAlbum } from './lib/editing.js';
   import { queryRange,matchingIds } from './lib/library.js';
   import { loadDemo,saveDemo,resetDemo } from './lib/persistence.js';
   import { createBatch,reserveHistory,stepBatch,cancelBatch,undoLatest } from './lib/operations.js';
@@ -29,11 +29,14 @@
   async function signIn(event){event.preventDefault();if(password==='demo'){state.authenticated=true;password='';loginError='';await tick();heading?.focus();}else loginError='Incorrect password. Use demo for this prototype.';}
   function setFilter(key,value){if(key==='reset')state.filters={query:'',location:'all',format:'all',status:'all'};else state.filters[key]=value;state.list={scrollTop:0,loadedCount:12};}
   function ensureDrafts(ids){for(const id of ids){const track=state.tracks.find(t=>t.id===id);if(track&&!state.drafts[id])state.drafts[id]=createDraft(track);}}
-  function openTrack(id){if(state.pendingBatch){notice='Finish or cancel the current operation before editing.';return;}ensureDrafts([id]);state.editor={ids:[id],activeId:id,mode:'single'};state.view='library';}
-  function editSelection(){if(state.pendingBatch){notice='Finish or cancel the current operation before editing.';return;}if(state.selection.ids.length){ensureDrafts(state.selection.ids);state.editor={ids:[...state.selection.ids],activeId:state.selection.ids[0],mode:'single'};state.view='library';}}
+  async function navigate(view){state.view=view;await tick();const h=document.querySelector('#main h1');if(h){h.tabIndex=-1;h.focus();}}
+  async function focusEditor(){await tick();document.getElementById('editor-heading')?.focus();}
+  async function closeEditor(){const id=state.editor.activeId;state.editor.activeId=null;await tick();(document.getElementById('track-link-'+id)||document.querySelector('#main h1'))?.focus();}
+  function openTrack(id){if(state.pendingBatch){notice='Finish or cancel the current operation before editing.';return;}ensureDrafts([id]);state.editor={ids:[id],activeId:id,mode:'single'};state.view='library';focusEditor();}
+  function editSelection(){if(state.pendingBatch){notice='Finish or cancel the current operation before editing.';return;}if(state.selection.ids.length){ensureDrafts(state.selection.ids);state.editor={ids:[...state.selection.ids],activeId:state.selection.ids[0],mode:'single'};state.view='library';focusEditor();}}
   function changeTags({ids,field,value,clear}){ensureDrafts(ids);for(const id of ids)state.drafts[id]=updateDraft(state.drafts[id],{field,value,clear});}
   function pick(id,candidate){ensureDrafts([id]);state.drafts[id]=chooseCandidate(state.drafts[id],candidate);}
-  function beginSearch(ids,query=''){if(state.pendingBatch||!ids.length){notice='Finish or cancel the current operation first.';return;}ensureDrafts(ids);state.pendingSearch={ids:[...ids],cursor:0,status:'running',query,providers:[...state.settings.providers],candidatesById:{}};}
+  function beginSearch(ids,query='',fingerprint=false){if(state.pendingBatch||!ids.length){notice='Finish or cancel the current operation first.';return;}ensureDrafts(ids);state.pendingSearch={ids:[...ids],cursor:0,status:'running',query,fingerprint,mode:state.editor.mode,providers:[...state.settings.providers],candidatesById:{}};}
   function findSelection(){editSelection();if(!state.pendingBatch)beginSearch(state.selection.ids);}
   async function changeCover(file,ids){if(file===undefined)return;const cover=file===null?null:await readCover(file);ensureDrafts(ids);for(const id of ids)state.drafts[id]={...state.drafts[id],cover};}
   function filename(id,value){ensureDrafts([id]);const draft={...state.drafts[id]};if(value==='')delete draft.filenameOverride;else draft.filenameOverride=value;state.drafts[id]=draft;}
@@ -51,7 +54,9 @@
     if(!reservation.ok){notice=reservation.error;return;}
     const next=$state.snapshot(state);next.history=reservation.history;next.pendingBatch=batch;next.view='history';
     if(next.pendingSearch?.status==='paused')next.pendingSearch.status='cancelled';
-    if(checkpoint(next)&&reservation.prunedIds.length)notice=reservation.prunedIds.length+' older batches were removed to reserve undo history. Their undo is no longer available.';
+    if(!checkpoint(next))return;
+    navigate('history');
+    if(reservation.prunedIds.length)notice=reservation.prunedIds.length+' older batches were removed to reserve undo history. Their undo is no longer available.';
   }
   function resume(kind){
     if(kind==='batch'&&state.pendingSearch?.status==='running'||kind==='search'&&state.pendingBatch){notice='Only one operation can run at a time.';return;}
@@ -74,10 +79,10 @@
     const ids=Object.keys(batch.results).filter(id=>batch.results[id]==='failed');
     ensureDrafts(ids);
     for(const item of batch.items.filter(i=>ids.includes(i.id))){
-      const draft=createDraft(state.tracks.find(t=>t.id===item.id));draft.overrides={...item.after.tags};delete draft.overrides.sourceIds;
+      const draft={...state.drafts[item.id]};draft.overrides=Object.fromEntries(Object.entries(item.after.tags).filter(([field])=>editableFields.includes(field)));draft.cleared=[];
       draft.cover=item.after.cover;draft.filenameOverride=item.after.path.split('/').at(-1).replace(/\.[^.]+$/,'');state.drafts[item.id]=draft;
     }
-    state.editor={ids,activeId:ids[0]||null,mode:'single'};state.scenario='normal';state.view='preview';
+    state.editor={ids,activeId:ids[0]||null,mode:'single'};state.scenario='normal';navigate('preview');
   }
   function scenario(value){
     if(state.pendingBatch||state.pendingSearch?.status==='running'){notice='Finish or cancel the current operation before changing scenarios.';return;}
@@ -90,8 +95,23 @@
     const timer=setTimeout(()=>{
       const next=$state.snapshot(state),pending=next.pendingSearch;
       const id=pending.ids[cursor],track=next.tracks.find(t=>t.id===id);
-      if(track){const candidates=demoCandidates(track,{query:pending.query,providers:pending.providers,scenario:next.scenario});pending.candidatesById[id]=candidates;if(candidates[0])next.drafts[id]=chooseCandidate(next.drafts[id],candidates[0]);}
-      pending.cursor=cursor+1;if(pending.cursor>=pending.ids.length)pending.status='complete';
+      if(track){const candidates=demoCandidates(track,{query:pending.query,providers:pending.providers,scenario:next.scenario,fingerprint:pending.fingerprint});pending.candidatesById[id]=candidates;if(candidates[0]&&pending.mode!=='album')next.drafts[id]=chooseCandidate(next.drafts[id],candidates[0]);}
+      pending.cursor=cursor+1;
+      if(pending.cursor>=pending.ids.length){
+        pending.status='complete';
+        if(pending.mode==='album'){
+          const members=next.tracks.filter(track=>pending.ids.includes(track.id));
+          for(const group of groupSelection(members,'album')){
+            const groupTracks=members.filter(track=>group.trackIds.includes(track.id));
+            const candidates=groupTracks.flatMap(track=>(pending.candidatesById[track.id]||[]).slice(0,1));
+            const mapping=mapAlbum(groupTracks,candidates);
+            for(const {trackId,candidateId} of mapping.assignments){
+              const candidate=candidates.find(item=>item.id===candidateId);
+              next.drafts[trackId]={...chooseCandidate(next.drafts[trackId],candidate),mode:'album',groupId:group.id};
+            }
+          }
+        }
+      }
       if(!checkpoint(next)&&state.pendingSearch)state.pendingSearch.status='paused';
     },450);
     return ()=>clearTimeout(timer);
@@ -129,9 +149,9 @@
 {:else}
   <div class="app-shell">
     <aside class="sidebar"><a class="brand" href="/"><Icon name="audio" size={27}/><span>willem</span></a><nav aria-label="Main navigation">
-      <button class:active={state.view==='library'||state.view==='preview'} onclick={()=>state.view='library'}><Icon name="folder"/>Music library</button>
-      <button class:active={state.view==='history'} onclick={()=>state.view='history'}><Icon name="reset"/>History</button>
-      <button class:active={state.view==='settings'} onclick={()=>state.view='settings'}><Icon name="settings"/>Settings</button>
+      <button class:active={state.view==='library'||state.view==='preview'} onclick={()=>navigate('library')}><Icon name="folder"/>Music library</button>
+      <button class:active={state.view==='history'} onclick={()=>navigate('history')}><Icon name="reset"/>History</button>
+      <button class:active={state.view==='settings'} onclick={()=>navigate('settings')}><Icon name="settings"/>Settings</button>
     </nav><div class="sidebar-bottom"><span>Made for your collection.</span><button onclick={signOut}><Icon name="logout" size={17}/>Lock library</button></div></aside>
     <div class="main-column"><header class="topbar"><strong tabindex="-1" bind:this={heading}>Your music, in order.</strong><div><span class="demo-pill">Interactive demo</span><button class="icon-button" aria-label={state.theme==='light'?'Switch to dark mode':'Switch to light mode'} onclick={()=>state.theme=state.theme==='light'?'dark':'light'}><Icon name={state.theme==='light'?'moon':'sun'}/></button><button class="mobile-lock icon-button" aria-label="Lock library" onclick={signOut}><Icon name="logout"/></button></div></header>
     <main id="main" class="workspace">
@@ -141,11 +161,11 @@
       {#if state.view==='library'}
         <div class="library-layout" class:editing={!!activeTrack&&!state.pendingBatch}>
           <Library readRange={async options=>scale?readScaleRange(options):queryRange(state.tracks,options)} filters={state.filters} selection={state.selection} list={state.list} allIds={ids} {scale} scenario={state.scenario} refreshKey={state.tracks.map(t=>t.revision).join(',')} onFilters={setFilter} onSelection={ids=>state.selection.ids=ids} onList={value=>{if(!scale)state.list=value;}} onOpenTrack={openTrack} onEditSelection={editSelection} onFindMatches={findSelection}/>
-          {#if activeTrack&&!state.pendingBatch}<Editor tracks={state.tracks} drafts={state.drafts} editor={state.editor} search={state.pendingSearch} scenario={state.scenario} onChange={changeTags} onPick={pick} onSearch={beginSearch} onCancelSearch={()=>cancel('search')} onActive={id=>state.editor.activeId=id} onMode={mode=>state.editor.mode=mode} onClose={()=>state.editor.activeId=null} onPreview={()=>state.view='preview'} onCover={changeCover}/>{/if}
+          {#if activeTrack&&!state.pendingBatch}<Editor tracks={state.tracks} drafts={state.drafts} editor={state.editor} search={state.pendingSearch} scenario={state.scenario} onChange={changeTags} onPick={pick} onSearch={beginSearch} onCancelSearch={()=>cancel('search')} onActive={id=>state.editor.activeId=id} onMode={mode=>state.editor.mode=mode} onClose={closeEditor} onPreview={()=>navigate('preview')} onCover={changeCover}/>{/if}
         </div>
       {:else if state.view==='history'}<History history={state.history} pendingBatch={state.pendingBatch} pendingSearch={state.pendingSearch} scenario={state.scenario} onResume={resume} onCancel={cancel} onUndo={undo} onRetry={retryFiles}/>
       {:else if state.view==='settings'}<Settings settings={state.settings} scenario={state.scenario} onSave={settings=>{state.settings=settings;notice='Settings updated in this demo.';}} onScenario={scenario} onReset={reset}/>
-      {:else if state.view==='preview'&&preview}<Preview {preview} drafts={state.drafts} onFilename={filename} onBack={()=>state.view='library'} onApply={applyChanges} busy={!!state.pendingBatch||state.pendingSearch?.status==='running'}/>{/if}
+      {:else if state.view==='preview'&&preview}<Preview {preview} drafts={state.drafts} onFilename={filename} onBack={()=>{state.view='library';focusEditor();}} onApply={applyChanges} busy={!!state.pendingBatch||state.pendingSearch?.status==='running'}/>{/if}
     </main><footer class="demo-footer"><Icon name="info" size={16}/><span>Prototype · Synthetic data. No real music files are changed.</span><button class="text-button" onclick={reset}>Reset demo</button></footer>
     </div>
   </div>
