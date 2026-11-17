@@ -26,6 +26,8 @@ npm run preview
 
 Selections stay selected when filters change. “Select all results” adds the current matching files to the selection. The toolbar reports selected files outside the current page.
 
+The sample data includes complete albums and the incomplete release Neon Routes (8 of 10 tracks), plus compilation tracks, bootlegs and files with missing tags.
+
 Browser storage is local to this origin and browser. Blocked or full storage displays a warning; corrupt saved state falls back to a fresh demo. Passwords are never stored.
 
 ## Not included yet

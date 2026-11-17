@@ -1,6 +1,6 @@
 const albums = [
   { artist: 'Nina Vale', album: 'Blue Hours', year: '2023', genre: 'Indie pop', titles: ['After the Rain', 'Slow Motion', 'Tidepool', 'Half Awake', 'Between Stations', 'Paper Satellites', 'Still Here', 'Blue Hours'] },
-  { artist: 'Harbor Echo', album: 'Neon Routes', year: '2024', genre: 'Electronic', titles: ['City Lights (Warehouse Edit)', 'Night Drive', 'Soft Signal', 'Parallel Lines', 'Last Train', 'Underpass', 'Passing Through', 'Dawn Sequence'] },
+  { artist: 'Harbor Echo', album: 'Neon Routes', year: '2024', genre: 'Electronic', total: 10, titles: ['City Lights (Warehouse Edit)', 'Night Drive', 'Soft Signal', 'Parallel Lines', 'Last Train', 'Underpass', 'Passing Through', 'Dawn Sequence'] },
   { artist: 'Sora Aki', album: '夜の記憶', year: '2022', genre: 'Ambient', titles: ['遠い光', '雨のあと', '静かな街', '夜の記憶', '白い朝', '水面', '風の声', '帰り道'] },
   { artist: 'Various Artists', album: 'Late Night Radio', year: '2021', genre: 'Alternative', titles: ['Long Way Home', 'Silver Lining', 'Windows Open', 'Small Talk', 'Everything in Its Place', 'The Other Side', 'New Weather', 'Somewhere Familiar'] },
   { artist: '', album: '', year: '', genre: '', titles: ['', '', '', '', 'A Very Long Title for a Very Late Night (Unreleased Extended Warehouse Session)', 'Signal / Noise', 'Déjà Vu', 'First Light'] },
@@ -24,7 +24,7 @@ export function createDemoLibrary() {
       status: location === 'destination' ? 'processed' : title && artist ? 'review' : 'missing',
       revision: 1, cover: null,
       tags: { title, artist, album: album.album, albumartist: album.artist, year: album.year,
-        genre: album.genre, track: String(position + 1), tracktotal: group === 4 ? '' : '8',
+        genre: album.genre, track: String(position + 1), tracktotal: group === 4 ? '' : String(album.total ?? album.titles.length),
         disc: '1', disctotal: '1', composer: '', comment: index === 8 ? 'Unreleased bootleg edit' : '',
         compilation: group === 3 }
     };

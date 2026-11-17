@@ -43,3 +43,16 @@ test('out_of_range_pages_clamp_without_losing_results', () => {
   assert.equal(queryPage(tracks, { page: 99, pageSize: 12 }).items[0].id, 'track-37');
   assert.equal(queryPage(tracks, { page: -1, pageSize: 12 }).items[0].id, 'track-01');
 });
+
+test('incomplete_album_keeps_release_track_total_without_inventing_files', () => {
+  const tracks = createDemoLibrary();
+  const incomplete = tracks.filter(track => track.tags.album === 'Neon Routes');
+  const complete = tracks.filter(track => track.tags.album === 'Blue Hours');
+  assert.equal(tracks.length, 48);
+  assert.equal(incomplete.length, 8);
+  assert.ok(incomplete.every(track => track.tags.tracktotal === '10'));
+  assert.deepEqual(incomplete.map(track => track.tags.track), ['1', '2', '3', '4', '5', '6', '7', '8']);
+  assert.deepEqual(incomplete.map(track => track.id), ['track-09', 'track-10', 'track-11', 'track-12', 'track-13', 'track-14', 'track-15', 'track-16']);
+  assert.equal(complete.length, 8);
+  assert.ok(complete.every(track => track.tags.tracktotal === '8'));
+});
