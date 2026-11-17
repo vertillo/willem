@@ -1,0 +1,53 @@
+export function createDraft(track) {
+  return { trackId: track.id, candidate: null, overrides: {}, cleared: [], mode: 'single', groupId: null };
+}
+export function chooseCandidate(draft,candidate) {
+  return { ...draft, candidate };
+}
+export function updateDraft(draft,{ field,value,clear=false }) {
+  const overrides={...draft.overrides};
+  const cleared=draft.cleared.filter(key=>key!==field);
+  if(clear){ delete overrides[field];cleared.push(field); } else overrides[field]=value;
+  return { ...draft,overrides,cleared };
+}
+export function effectiveTrack(track,draft=createDraft(track)) {
+  const next=JSON.parse(JSON.stringify(track));
+  for(const [field,value] of Object.entries(draft.candidate?.tags||{}))
+    if(value!==''&&value!==null&&value!==undefined) next.tags[field]=value;
+  Object.assign(next.tags,draft.overrides);
+  for(const field of draft.cleared) next.tags[field]=field==='compilation'?false:'';
+  if(draft.candidate?.cover) next.cover=draft.candidate.cover;
+  if(draft.cover!==undefined) next.cover=draft.cover;
+  return next;
+}
+export function bulkValues(tracks) {
+  const fields=new Set(tracks.flatMap(t=>Object.keys(t.tags)));
+  return Object.fromEntries([...fields].map(field=>{
+    const value=tracks[0]?.tags[field]??'';
+    return [field,{value,mixed:tracks.some(t=>JSON.stringify(t.tags[field]??'')!==JSON.stringify(value))}];
+  }));
+}
+export function groupSelection(tracks,mode) {
+  const groups=new Map();
+  for(const track of tracks){
+    const id=mode==='album'&&track.tags.album ? (track.tags.albumartist||track.tags.artist)+' / '+track.tags.album : track.id;
+    if(!groups.has(id))groups.set(id,[]);
+    groups.get(id).push(track);
+  }
+  return [...groups].map(([id,members])=>{
+    const total=Math.max(0,...members.map(t=>Number(t.tags.tracktotal)||0));
+    const positions=new Set(members.map(t=>Number(t.tags.track)));
+    return {id,trackIds:members.map(t=>t.id),missingPositions:mode==='album'?Array.from({length:total},(_,i)=>i+1).filter(i=>!positions.has(i)):[],extraIds:[]};
+  });
+}
+export function mapAlbum(tracks,candidates) {
+  const used=new Set(),assignments=[],extraIds=[];
+  const release=candidates[0]?.releaseId;
+  for(const track of tracks){
+    const candidate=candidates.find(c=>c.releaseId===release&&Number(c.position)===Number(track.tags.track)&&!used.has(c.id));
+    if(candidate){used.add(candidate.id);assignments.push({trackId:track.id,candidateId:candidate.id});}else extraIds.push(track.id);
+  }
+  const total=Math.max(0,...candidates.map(c=>Number(c.total)||0));
+  const present=new Set(assignments.map(a=>Number(candidates.find(c=>c.id===a.candidateId).position)));
+  return { assignments,missingPositions:Array.from({length:total},(_,i)=>i+1).filter(i=>!present.has(i)),extraIds };
+}

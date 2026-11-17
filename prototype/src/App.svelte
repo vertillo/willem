@@ -2,7 +2,9 @@
   import { tick } from 'svelte';
   import Icon from './components/Icon.svelte';
   import Library from './components/Library.svelte';
-  import { createDemoState,readScaleRange } from './lib/demo.js';
+  import Editor from './components/Editor.svelte';
+  import { createDemoState,readScaleRange,demoCandidates } from './lib/demo.js';
+  import { createDraft,updateDraft,chooseCandidate } from './lib/editing.js';
   import { queryRange,matchingIds } from './lib/library.js';
   import { loadDemo,saveDemo,resetDemo } from './lib/persistence.js';
   let storage;try { storage=localStorage; } catch { storage=null; }
@@ -18,8 +20,24 @@
   $effect(()=>{const result=saveDemo(storage,$state.snapshot(state));storageError=result.ok?'':result.error;});
   async function signIn(event){event.preventDefault();if(password==='demo'){state.authenticated=true;password='';loginError='';await tick();heading?.focus();}else loginError='Incorrect password. Use demo for this prototype.';}
   function setFilter(key,value){if(key==='reset')state.filters={query:'',location:'all',format:'all',status:'all'};else state.filters[key]=value;state.list={scrollTop:0,loadedCount:12};}
-  function openTrack(id){state.editor={ids:[id],activeId:id,mode:'single'};state.view='library';}
-  function editSelection(){if(state.selection.ids.length)state.editor={ids:[...state.selection.ids],activeId:state.selection.ids[0],mode:'single'};}
+  function ensureDrafts(ids){for(const id of ids){const track=state.tracks.find(t=>t.id===id);if(track&&!state.drafts[id])state.drafts[id]=createDraft(track);}}
+  function openTrack(id){ensureDrafts([id]);state.editor={ids:[id],activeId:id,mode:'single'};state.view='library';}
+  function editSelection(){if(state.selection.ids.length){ensureDrafts(state.selection.ids);state.editor={ids:[...state.selection.ids],activeId:state.selection.ids[0],mode:'single'};state.view='library';}}
+  function changeTags({ids,field,value,clear}){ensureDrafts(ids);for(const id of ids)state.drafts[id]=updateDraft(state.drafts[id],{field,value,clear});}
+  function pick(id,candidate){ensureDrafts([id]);state.drafts[id]=chooseCandidate(state.drafts[id],candidate);}
+  function beginSearch(ids,query=''){if(state.pendingBatch?.status==='running'){notice='Wait for the current operation to finish.';return;}ensureDrafts(ids);state.pendingSearch={ids:[...ids],cursor:0,status:'running',query,providers:[...state.settings.providers],candidatesById:{}};}
+  function findSelection(){editSelection();beginSearch(state.selection.ids);}
+  $effect(()=>{
+    const search=state.pendingSearch;
+    if(!state.authenticated||search?.status!=='running')return;
+    const cursor=search.cursor;
+    const timer=setTimeout(()=>{
+      const id=search.ids[cursor],track=state.tracks.find(t=>t.id===id);
+      if(track){const candidates=demoCandidates(track,{query:search.query,providers:search.providers,scenario:state.scenario});search.candidatesById[id]=candidates;if(candidates[0])pick(id,candidates[0]);}
+      search.cursor=cursor+1;if(search.cursor>=search.ids.length)search.status='complete';
+    },450);
+    return ()=>clearTimeout(timer);
+  });
   function reset(){if(!confirm('Reset the demo? All drafts, changes and history will be removed.'))return;const theme=state.theme;resetDemo(storage);state={...createDemoState(theme),authenticated:true};notice='Demo reset. All sample tracks are back to their original state.';}
   function signOut(){state.authenticated=false;password='';loginError='';}
 </script>
@@ -43,8 +61,8 @@
       {#if storageError}<p class="message error" role="alert">{storageError}</p>{/if}{#if notice}<p class="message" role="status">{notice}<button class="text-button" onclick={()=>notice=''}>Dismiss</button></p>{/if}
       {#if state.view==='library'}
         <div class="library-layout" class:editing={!!activeTrack}>
-          <Library readRange={async options=>scale?readScaleRange(options):queryRange(state.tracks,options)} filters={state.filters} selection={state.selection} list={state.list} allIds={ids} {scale} scenario={state.scenario} refreshKey={state.tracks.map(t=>t.revision).join(',')} onFilters={setFilter} onSelection={ids=>state.selection.ids=ids} onList={value=>state.list=value} onOpenTrack={openTrack} onEditSelection={editSelection} onFindMatches={editSelection}/>
-          {#if activeTrack}<aside class="editor-panel"><div class="panel-heading"><h2>Track details</h2><button class="icon-button" aria-label="Close track details" onclick={()=>state.editor.activeId=null}><Icon name="close"/></button></div><h3>{activeTrack.tags.title||'Untitled'}</h3><p>{activeTrack.tags.artist||'Unknown artist'}</p><p class="small path">{activeTrack.path}</p><p class="small">{activeTrack.format} · Revision {activeTrack.revision}</p></aside>{/if}
+          <Library readRange={async options=>scale?readScaleRange(options):queryRange(state.tracks,options)} filters={state.filters} selection={state.selection} list={state.list} allIds={ids} {scale} scenario={state.scenario} refreshKey={state.tracks.map(t=>t.revision).join(',')} onFilters={setFilter} onSelection={ids=>state.selection.ids=ids} onList={value=>state.list=value} onOpenTrack={openTrack} onEditSelection={editSelection} onFindMatches={findSelection}/>
+          {#if activeTrack}<Editor tracks={state.tracks} drafts={state.drafts} editor={state.editor} search={state.pendingSearch} scenario={state.scenario} onChange={changeTags} onPick={pick} onSearch={beginSearch} onCancelSearch={()=>state.pendingSearch.status='cancelled'} onActive={id=>state.editor.activeId=id} onMode={mode=>state.editor.mode=mode} onClose={()=>state.editor.activeId=null} onPreview={()=>notice='Your drafts are saved. Change preview is being connected.'}/>{/if}
         </div>
       {:else if state.view==='history'}<section class="surface"><h1>History</h1><p>Your applied changes and undo will appear here.</p></section>
       {:else if state.view==='settings'}<section class="surface"><h1>Settings</h1><p>This prototype uses synthetic tracks and simulated operations.</p><button onclick={reset}>Reset demo</button></section>{/if}
