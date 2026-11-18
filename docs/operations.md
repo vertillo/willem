@@ -1,0 +1,37 @@
+# Installazione e gestione di Willem
+
+## Primo avvio
+
+Su Ubuntu LTS, usa Docker con il plugin Compose. Scegli tre directory locali distinte. Il container scrive nella Inbox, nella Music library e nello stato di Willem. Crea le directory di prova con il proprietario indicato da `WILLEM_UID` e `WILLEM_GID` e verifica i permessi con lo stesso utente prima di collegare una raccolta esistente. Usa come directory di stato una cartella dedicata a Willem.
+
+Crea `.env` dalla [configurazione di esempio](../.env.example) se il file non esiste. Se hai già configurato le chiavi, aggiungi le variabili mancanti al file esistente. Limita l'accesso con `chmod 600 .env`. Imposta i percorsi assoluti `INBOX_DIR`, `MUSIC_LIBRARY_DIR` e `WILLEM_DATA_DIR`. I campi provider sono facoltativi e sono descritti nel [README](../README.md).
+
+Costruisci l'immagine con `docker build -t willem:local .`. Per un'installazione riproducibile, usa come tag il commit e assegna il medesimo tag a `WILLEM_IMAGE`. Per generare l'hash della password, esegui in Bash:
+
+```bash
+read -rsp 'Willem password: ' willem_password
+printf '\n'
+printf '%s\n' "$willem_password" | docker run --rm -i willem:local hash-password
+unset willem_password
+```
+
+Copia l'hash Argon2id in `WILLEM_PASSWORD_HASH='…'`, con gli apici singoli per conservare i caratteri `$`. Configura `WILLEM_ORIGIN` con l'origine HTTPS esatta, porta inclusa quando diversa da 443. Avvia con `docker compose config --quiet` e `docker compose up -d --no-build --wait`.
+
+Il servizio HTTP ascolta sulla porta host `127.0.0.1:1847`. Inoltra dal reverse proxy sullo stesso host, con TLS, verso questa porta. La sessione usa un cookie Secure e le richieste di scrittura verificano origine e token anti-CSRF. Prova `/healthz`, login, una modifica su una copia e Lock dall'origine configurata. Senza endpoint HTTPS puoi usare lo smoke test da riga di comando sui suoi mount temporanei.
+
+## Backup e ripristino
+
+1. Ferma le nuove lavorazioni. Lascia finire applicazioni e undo oppure usa **Stop before next file** e attendi uno stato terminale. Se un batch resta sospeso per conflitto, risolvilo o conserva l'intero stato insieme ai due mount audio.
+2. Verifica spazio disponibile per stato, audio ed eventuali file temporanei. Usa `docker compose stop` e controlla in `docker compose ps -a` che il servizio sia fermo.
+3. Copia l'intera directory di stato preservando proprietario e permessi. Include `willem.db`, eventuali file SQLite WAL/SHM, `undo/` e `covers/`. Conserva configurazione e versione dell'immagine con accesso ristretto. Esegui il backup separato di Inbox e Music library nello stesso intervallo di arresto. Gli snapshot di undo contengono metadati e copertine.
+4. Su una copia del backup di stato, verifica `sqlite3 willem.db 'PRAGMA integrity_check; PRAGMA foreign_key_check; PRAGMA user_version;'`. Attendi `ok`, nessuna riga di violazione e la revisione dello schema. Confronta conteggi e inventario con il backup audio.
+5. Per aggiornare, testa nuova immagine e migrazione con copie del backup, poi cambia `WILLEM_IMAGE` e avvia. Per tornare alla versione precedente, ferma il servizio, conserva una copia dello stato aggiornato e ripristina su directory separate lo stato **e l'audio dello stesso backup**. Imposta nel file di configurazione i tre percorsi ripristinati e il tag precedente. Avvia, verifica login, viste, bozze, storico ed eventualmente prova undo su una copia.
+6. Per ruotare password o chiavi aggiorna `.env` e ricrea il servizio con `docker compose up -d --force-recreate --wait`. I riavvii invalidano le sessioni esistenti.
+
+`bash tests/release/restore.sh` esercita questa procedura su volumi usa e getta e confronta l'audio ripristinato byte per byte.
+
+## Log e misure
+
+`docker compose logs --no-log-prefix willem` mostra i log JSON con `timestamp`, `level` ed `event`. Gli eventi di scrittura, recupero e provider includono identificativi, stato e codice di errore quando disponibili. In Grafana Alloy raccogli il servizio con `discovery.docker` e `loki.source.docker`, inoltra con `loki.write` e filtra per nome servizio. Mantieni ID file e batch come campi JSON del messaggio per limitarne la cardinalità. Cerca `{service="willem"} | json | outcome="failed"` dopo aver impostato l'etichetta `service` nel collector.
+
+Esegui `bash tests/release/measure.sh` con l'immagine candidata. Registra architettura, filesystem, durata e campioni di RAM del cgroup, CPU e I/O. Gli obiettivi sono 256 MiB a riposo e 512 MiB al picco con una lavorazione alla volta. Per il via libera servono misure sul mini PC e il collaudo HTTPS quando l'endpoint è disponibile.

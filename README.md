@@ -2,7 +2,11 @@
 
 Willem è un’app personale per rivedere i metadati di una raccolta musicale, incorporare copertine e spostare le tracce dall’Inbox alla Music library dopo aver verificato le modifiche.
 
-Il prototipo interattivo è disponibile e usa dati sintetici. L’app reale è in fase di pianificazione. Sarà eseguita su un mini PC Linux con Docker Compose, con un servizio Go, SQLite e l’interfaccia Svelte del prototipo nel tema **On Air Acid Mint**.
+Willem usa un servizio Go, SQLite e l’interfaccia Svelte del prototipo nel tema **On Air Acid Mint**. Il servizio si distribuisce con Docker Compose su Linux. La demo interattiva resta disponibile con dati sintetici.
+
+## Avvio di Willem
+
+La [guida operativa](docs/operations.md) descrive avvio, password, tre directory, backup e ripristino. Parti da [`.env.example`](.env.example) oppure integra le variabili mancanti nel tuo `.env`. Il [collaudo di rilascio](docs/releases/first-production-check.md) distingue le verifiche locali da quelle sul mini PC.
 
 ## Avvio del prototipo
 
@@ -18,12 +22,12 @@ Apri [la demo locale](http://127.0.0.1:1846) e accedi con la password `demo`. Pe
 
 - Metti copie dei file audio di prova in `.local/audio-samples/`. Usa MP3, FLAC e M4A, più un WAV se disponibile. Puoi mantenere le sottocartelle degli album.
 - Compila `.env` nella radice del progetto. Usa ID e secret di un’app [Spotify Web API](https://developer.spotify.com/documentation/web-api/tutorials/getting-started) per `SPOTIFY_CLIENT_ID` e `SPOTIFY_CLIENT_SECRET`, un [Personal Access Token Discogs](https://www.discogs.com/settings/developers) per `DISCOGS_TOKEN` e la [chiave applicazione AcoustID](https://acoustid.org/new-application) per `ACOUSTID_APP_KEY`.
-- MusicBrainz usa un `User-Agent` per le ricerche pubbliche. Una prova della ricerca nel catalogo Deezer ha restituito risultati senza chiave. Il collaudo verificherà anche gli altri endpoint necessari all’integrazione.
+- MusicBrainz usa un `User-Agent` per le ricerche pubbliche. Le ricerche e le liste delle tracce di Deezer sono state verificate senza chiave. Consulta la [matrice delle fonti](docs/provider-capabilities.md) e i [formati audio](docs/audio-formats.md).
 - Git esclude `.local/` e `.env`. Questi percorsi servono al collaudo del backend. La demo usa solo dati sintetici.
 
 ## Algoritmi di matching derivati da beets
 
-Il porting in Go riprodurrà questi passaggi del motore di matching. I nomi e il comportamento qui descritti sono stati verificati sul sorgente di [beets v2.14.1](https://github.com/beetbox/beets/releases/tag/v2.14.1).
+Il porting in Go riproduce questi passaggi del motore di matching. I nomi e il comportamento qui descritti sono stati verificati sul sorgente di [beets v2.14.1](https://github.com/beetbox/beets/releases/tag/v2.14.1).
 
 - **Distanza di Levenshtein con normalizzazione per lunghezza massima.** Misura il numero minimo di inserimenti, cancellazioni e sostituzioni, poi lo divide per la lunghezza della stringa più lunga dopo la normalizzazione. È la base del confronto di titoli, artisti e altri campi testuali. [Levenshtein, 1965](https://www.mathnet.ru/eng/dan31411) · [Wagner e Fischer, 1974](https://doi.org/10.1145/321796.321811) · [Sorgente beets](https://github.com/beetbox/beets/blob/00724b78377d06151ac6c672f3b2ba23b2688bfa/beets/autotag/distance.py#L48-L61)
 - **Regole di confronto testuale di beets.** Il confronto traslittera in ASCII, uniforma le maiuscole e ignora i caratteri non alfanumerici. Le regole riconoscono articoli spostati in coda, equivalenza tra `&` e `and` e differenze a peso ridotto, per esempio nei crediti `feat.` o nel testo tra parentesi. [Sorgente beets](https://github.com/beetbox/beets/blob/00724b78377d06151ac6c672f3b2ba23b2688bfa/beets/autotag/distance.py#L32-L120)
@@ -31,7 +35,7 @@ Il porting in Go riprodurrà questi passaggi del motore di matching. I nomi e il
 - **Algoritmo di Jonker–Volgenant (LAPJV).** Risolve il problema di assegnamento lineare con cammini aumentanti minimi. Beets costruisce una matrice dei costi fra file e tracce della pubblicazione e usa `lap.lapjv` per minimizzare il costo totale dell’abbinamento. Se le liste hanno lunghezze diverse, identifica anche gli elementi senza coppia. [Jonker e Volgenant, 1987](https://doi.org/10.1007/BF02278710) · [Sorgente beets](https://github.com/beetbox/beets/blob/00724b78377d06151ac6c672f3b2ba23b2688bfa/beets/autotag/match.py#L53-L81)
 - **Ordinamento e raccomandazione a soglie.** Beets ordina i candidati per distanza crescente e calcola il livello di raccomandazione con soglie sulla distanza migliore, il divario fra i primi due candidati e limiti per determinate penalità. È una regola decisionale dell’autotagger. [Sorgente beets](https://github.com/beetbox/beets/blob/00724b78377d06151ac6c672f3b2ba23b2688bfa/beets/autotag/match.py#L269-L328)
 
-Il piano prevede test di confronto con beets su distanze, ordine dei candidati, livelli di raccomandazione e assegnamento delle tracce.
+La suite include fixture di confronto con beets su distanze, raccomandazione e assegnamento delle tracce.
 
 ## Documentazione
 
@@ -41,4 +45,4 @@ Il piano prevede test di confronto con beets su distanze, ordine dei candidati, 
 
 ## Licenza
 
-Willem è distribuito con [licenza MIT](LICENSE).
+Willem è distribuito con [licenza MIT](LICENSE). Le attribuzioni sono negli [avvisi sulle dipendenze](docs/third-party-notices.md).

@@ -287,3 +287,17 @@ func TestPausedCancellationClosesBatchThroughRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestConfirmedBatchRejectsConcurrentDraft(t *testing.T) {
+	db, _, id, _, _ := confirmed(t)
+	ctx := t.Context()
+	records, err := db.Records(ctx, id, "", 1)
+	if err != nil || len(records) != 1 {
+		t.Fatalf("missing confirmed record: %+v %v", records, err)
+	}
+	before := records[0].Item.Draft
+	patch := library.DraftPatch{TrackRevision: before.TrackRevision, Version: before.Version, Set: library.Tags{"title": {"New title"}}}
+	if _, err = db.PatchDraft(ctx, before.TrackID, patch); !errors.Is(err, changes.ErrWorkerBusy) {
+		t.Fatalf("concurrent edit was not rejected: %v", err)
+	}
+}

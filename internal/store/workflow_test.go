@@ -160,3 +160,24 @@ func TestPreviewScopeIsolation(t *testing.T) {
 		t.Fatalf("confirmation did not freeze scope: %+v %v", job, err)
 	}
 }
+
+func TestGroupScopeIncludesAllFolderTracks(t *testing.T) {
+	s := workflowStore(t)
+	ctx := t.Context()
+	if err := s.UpdateScan(ctx, func(scan library.ScanWriter) error {
+		for i := range 120 {
+			id := fmt.Sprintf("track-%03d", i)
+			if err := scan.Mark(library.Track{ID: id, Root: "inbox", RelativePath: "album/" + id + ".flac",
+				Revision: 1, Format: "FLAC", Writable: true, Tags: library.Tags{"title": {id}}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	group, err := s.CreateGroupScope(ctx, "track-000", "folder")
+	if err != nil || group.Selected != 120 {
+		t.Fatalf("folder scope truncated: %+v %v", group, err)
+	}
+}
