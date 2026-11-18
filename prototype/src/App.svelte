@@ -1,5 +1,5 @@
 <script>
-  import { tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import Icon from './components/Icon.svelte';
   import Library from './components/Library.svelte';
   import Editor from './components/Editor.svelte';
@@ -10,7 +10,7 @@
   import { readCover } from './lib/covers.js';
   import { createDemoState,readScaleRange,demoCandidates,applyScenario } from './lib/demo.js';
   import { createDraft,updateDraft,chooseCandidate,approvalSummary,approveDraft,groupSelection,mapAlbum } from './lib/editing.js';
-  import { queryRange,matchingIds,defaultFilters,pageSorts,parentFolder,reconcilePageSelections,nearestTrackId,nextReviewId,captureView,reviewGroup,duplicateCandidates } from './lib/library.js';
+  import { queryRange,matchingIds,defaultFilters,pageLocations,pageSorts,parentFolder,reconcilePageSelections,nearestTrackId,nextReviewId,captureView,reviewGroup,duplicateCandidates } from './lib/library.js';
   import { loadDemo,saveDemo,resetDemo } from './lib/persistence.js';
   import { createBatch,reserveHistory,stepBatch,cancelBatch,undoLatest,retryScope } from './lib/operations.js';
   let storage;try { storage=localStorage; } catch { storage=null; }
@@ -22,7 +22,9 @@
   let state = $state(scale ? { ...freshDemo, authenticated: saved?.authenticated ?? false, page: 'library' } : saved ?? freshDemo);
   let password=$state(''),loginError=$state(''),storageError=$state(''),notice=$state(loadWarnings.join(' '));
   let heading=$state(), editorSession=$state(0);
-  let reviewOrder = [];
+  let reviewOrder = $state(null);
+  let editorTab = $state('edit');
+  let editorBulk = $state(untrack(() => state.editor.ids.length > 1));
   let context = $derived(state.pages[state.page]);
   let inbox = $derived(state.page === 'inbox');
   let busy = $derived(!!state.pendingBatch || state.pendingSearch?.status === 'running');
@@ -43,18 +45,17 @@
   let filterOptions = $derived.by(() => {
     const tracks = state.tracks.filter(track => track.location === (inbox ? 'incoming' : 'destination'));
     const values = key => [...new Set(tracks.map(track => String(track.tags[key] || '')).filter(Boolean))].sort();
-    return { artist: values('artist'), album: values('album'), year: values('year'), genre: values('genre'),
-      folder: [...new Set(tracks.map(track => parentFolder(track.path)))].sort(),
-      trackNames: Object.fromEntries(tracks.map(track => [track.id, track.tags.title || track.path.split('/').at(-1)])) };
+    return { album: values('album'), year: values('year'), genre: values('genre'),
+      folder: [...new Set(tracks.map(track => parentFolder(track.path)))].sort() };
   });
   let activeTrack = $derived(state.tracks.find(t => t.id === state.editor.activeId));
   let previewScope = $derived(state.previewScope || { ids: state.editor.ids, operation: inbox ? 'move' : 'library-edit' });
   let preview = $derived(state.view === 'preview' ? buildPreview(state.tracks, state.drafts, {
     ...previewScope, pattern: state.settings.pattern
   }) : null);
-  let approvalIds = $state(null);
   let outsidePreview = $derived(previewScope.ids.filter(id => !ids.includes(id)).length);
-  let approval = $derived(approvalIds ? approvalSummary(state.tracks, state.drafts, approvalIds) : null);
+  let bulkApprovalIds = $derived(preview?.operation === 'move'
+    ? approvalSummary(state.tracks, state.drafts, preview.approvalRequiredIds).eligibleIds : []);
   $effect(()=>{document.documentElement.dataset.theme=state.theme;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',state.theme==='dark'?'#354653':'#465564');});
   $effect(()=>{if(scale)return;const result=saveDemo(storage,$state.snapshot(state));storageError=result.ok?'':result.error;});
   async function signIn(event){event.preventDefault();if(password==='demo'){state.authenticated=true;password='';loginError='';await tick();heading?.focus();}else loginError='Incorrect password. Use demo for this prototype.';}
@@ -68,45 +69,106 @@
     } else if (key === 'sort') context.sort = value;
     else context.filters[key] = value;
     resetPosition();
-    reviewOrder = [...ids];
   }
   function ensureDrafts(ids){for(const id of ids){const track=state.tracks.find(t=>t.id===id);if(track&&!state.drafts[id])state.drafts[id]=createDraft(track);}}
-  async function navigate(view) {
-    approvalIds = null;
-    state.view = view;
+  function navigationEntry(back = false, scrollY = window.scrollY) {
+    return { page: state.page, view: state.view, editor: $state.snapshot(state.editor),
+      previewScope: state.view === 'preview' ? $state.snapshot(previewScope) : undefined,
+      reviewOrder: $state.snapshot(reviewOrder), editorTab, editorBulk, scrollY, back };
+  }
+  function rememberNavigation() {
+    if (scale || !state.authenticated) return;
+    history.replaceState({ willem: navigationEntry(history.state?.willem?.back) }, '');
+  }
+  async function focusView(scrollY = 0) {
     await tick();
-    const h = document.querySelector('#main h1');
+    window.scrollTo(0, scrollY);
+    const h = (state.view === 'library' && state.editor.activeId && document.getElementById('editor-heading')) ||
+      document.querySelector('#main h1');
     if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
   }
-  function openPage(page) {
+  function restoreNavigation(entry) {
+    const { page, view, editor, previewScope: scope } = entry;
+    if (!Object.hasOwn(pageLocations, page) || !['library','preview','history','settings'].includes(view)) return;
+    const tracks = state.tracks.filter(track => track.location === pageLocations[page]);
+    const trackIds = new Set(tracks.map(track => track.id));
+    const editorIds = editor.ids.filter(id => trackIds.has(id));
     state.page = page;
-    state.editor = { ids: [], activeId: null, mode: 'single' };
-    delete state.previewScope;
-    navigate('library');
+    state.editor = { ids: editorIds, activeId: editorIds.includes(editor.activeId) ? editor.activeId : null, mode: editor.mode };
+    reviewOrder = entry.reviewOrder?.filter(id => trackIds.has(id)) ?? null;
+    editorTab = entry.editorTab;
+    editorBulk = entry.editorBulk && editorIds.length > 1;
+    editorSession++;
+    const scopeIds = scope?.ids.filter(id => trackIds.has(id));
+    if (scopeIds?.length) state.previewScope = { ids: scopeIds, operation: scope.operation };
+    else delete state.previewScope;
+    state.view = view === 'preview' && !scopeIds?.length ? 'library' : view;
+  }
+  onMount(() => {
+    if (scale) return;
+    history.scrollRestoration = 'manual';
+    const initial = history.state?.willem;
+    if (initial && state.authenticated) {
+      restoreNavigation(initial);
+      focusView(initial.scrollY);
+    }
+  });
+  function popNavigation(event) {
+    if (scale || !state.authenticated || !event.state?.willem) return;
+    restoreNavigation(event.state.willem);
+    focusView(event.state.willem.scrollY);
+  }
+  function navigate(view, update, replace = false) {
+    if (!update && !replace && state.view === view) return;
+    rememberNavigation();
+    update?.();
+    state.view = view;
+    if (!scale) {
+      const entry = { willem: navigationEntry(view === 'preview' && !replace, 0) };
+      if (replace) history.replaceState(entry, '');
+      else history.pushState(entry, '');
+    }
+    focusView();
+  }
+  function openPage(page) {
+    if (state.view === 'library' && state.page === page && !state.editor.activeId) return;
+    navigate('library', () => {
+      state.page = page;
+      state.editor = { ids: [], activeId: null, mode: 'single' };
+      reviewOrder = null;
+      delete state.previewScope;
+    });
   }
   async function focusEditor(){await tick();document.getElementById('editor-heading')?.focus({ preventScroll: true });}
   async function closeEditor(){
-    const id=state.editor.activeId;state.editor.activeId=null;await tick();
+    const id=state.editor.activeId;state.editor.activeId=null;reviewOrder=null;await tick();
     (document.getElementById('track-link-'+id)||document.querySelector('#main h1'))?.focus({ preventScroll: true });
   }
-  function editTracks(ids, mode = 'single') {
-    if (state.pendingBatch || !ids.length) return;
-    ensureDrafts(ids);
-    state.editor = { ids: [...ids], activeId: ids[0], mode };
-    editorSession++;
-    reviewOrder = [...ids];
-    state.view = 'library';
-    focusEditor();
+  function selectedReviewOrder() {
+    const selected = new Set(context.selection.ids);
+    const visible = new Set(ids);
+    return [...ids.filter(id => selected.has(id)), ...context.selection.ids.filter(id => !visible.has(id))];
   }
-  function openTrack(id) { editTracks([id]); }
-  function editSelection() { editTracks(context.selection.ids); }
+  function editTracks(trackIds, mode = 'single', continuing = false) {
+    if (state.pendingBatch || !trackIds.length) return;
+    if (!continuing) reviewOrder = selectedReviewOrder();
+    ensureDrafts(trackIds);
+    state.editor = { ids: [...trackIds], activeId: trackIds[0], mode };
+    editorTab = state.pendingSearch?.status === 'running' ? 'matches' : 'edit';
+    editorBulk = trackIds.length > 1;
+    editorSession++;
+  }
+  function openTrack(id) { editTracks([id]); focusEditor(); }
+  function editSelection() { editTracks(context.selection.ids); focusEditor(); }
   function saveAndNext() {
     if (busy || !activeTrack || !checkpoint($state.snapshot(state))) return;
-    const next = nextReviewId(ids, activeTrack.id, reviewById, reviewOrder.length ? reviewOrder : ids);
+    reviewOrder ??= selectedReviewOrder();
+    const next = nextReviewId(context.selection.ids, activeTrack.id, reviewById, reviewOrder);
     if (next) {
       notice = '';
-      editTracks([next]);
-    } else notice = 'Draft saved. No more tracks to review in this view.';
+      editTracks([next], 'single', true);
+      focusEditor();
+    } else notice = 'Draft saved. No more selected tracks to review.';
   }
   function editGroup(kind) {
     if (!activeTrack || !inbox || busy) return;
@@ -114,14 +176,18 @@
     const members = [activeTrack.id, ...group.map(track => track.id).filter(id => id !== activeTrack.id)];
     context.selection.ids = members;
     editTracks(members, kind === 'album' ? 'album' : 'single');
+    focusEditor();
   }
   function openFile(id) {
     const track = state.tracks.find(item => item.id === id);
     if (!track || state.pendingBatch) return;
     const page = track.location === 'incoming' ? 'inbox' : 'library';
-    state.page = page;
     notice = '';
-    editTracks([id]);
+    if (state.view === 'library' && state.page === page) return openTrack(id);
+    navigate('library', () => {
+      state.page = page;
+      editTracks([id]);
+    });
   }
   function saveView(name) {
     const title = name.trim();
@@ -134,7 +200,6 @@
     context.filters = { ...view.filters };
     context.sort = view.sort;
     resetPosition();
-    reviewOrder = [...ids];
   }
   function changeView(id, name) {
     const next = $state.snapshot(state);
@@ -148,24 +213,37 @@
   }
   function openPreview(ids, operation = inbox ? 'move' : 'library-edit') {
     if (busy || !ids.length) return;
-    state.previewScope = { ids: [...ids], operation };
-    navigate('preview');
+    navigate('preview', () => {
+      const page = operation === 'move' ? 'inbox' : 'library';
+      if (state.page !== page || state.view === 'history') {
+        state.page = page;
+        state.editor = { ids: [], activeId: null, mode: 'single' };
+        reviewOrder = null;
+      }
+      state.previewScope = { ids: [...ids], operation };
+    });
   }
-  function approve(ids, individual = false) {
-    if (busy) return;
-    const summary = approvalSummary(state.tracks, state.drafts, ids, { individual });
+  function backFromPreview() {
+    if (history.state?.willem?.back) history.back();
+    else navigate('library', () => { delete state.previewScope; }, true);
+  }
+  function approve(trackId) {
+    if (busy || preview?.operation !== 'move') return;
+    const individual = trackId !== undefined;
+    const scope = individual ? preview.approvalRequiredIds.filter(id => id === trackId) : bulkApprovalIds;
+    const summary = approvalSummary(state.tracks, state.drafts, scope, { individual });
     if (!summary.eligibleIds.length) return;
     const next = $state.snapshot(state);
     for (const id of summary.eligibleIds)
       next.drafts[id] = approveDraft(next.tracks.find(track => track.id === id), next.drafts[id]);
     if (!checkpoint(next)) return;
-    approvalIds = null;
-    notice = summary.eligibleIds.length + ' tracks approved. Ready files can now be moved.';
+    const count = summary.eligibleIds.length;
+    notice = `Metadata approved for ${count} ${count === 1 ? 'track' : 'tracks'}.`;
   }
   function changeTags({ids,field,value,clear}){ensureDrafts(ids);for(const id of ids)state.drafts[id]=updateDraft(state.drafts[id],{field,value,clear});}
   function pick(id,candidate){ensureDrafts([id]);state.drafts[id]=chooseCandidate(state.drafts[id],candidate);}
   function beginSearch(ids,query='',fingerprint=false){if(state.pendingBatch||!ids.length){notice='Finish or cancel the current operation first.';return;}ensureDrafts(ids);state.pendingSearch={ids:[...ids],cursor:0,status:'running',query,fingerprint,mode:state.editor.mode,providers:[...state.settings.providers],candidatesById:{}};}
-  function findSelection(){editSelection();if(!state.pendingBatch)beginSearch(context.selection.ids);}
+  function findSelection(){editSelection();if(!state.pendingBatch){editorTab='matches';beginSearch(context.selection.ids);}}
   async function changeCover(file,ids){if(file===undefined)return;const cover=file===null?null:await readCover(file);ensureDrafts(ids);for(const id of ids)state.drafts[id]=updateDraft(state.drafts[id],{field:'cover',value:cover});}
   function filename(id,value){ensureDrafts([id]);const draft={...state.drafts[id]};if(value==='')delete draft.filenameOverride;else draft.filenameOverride=value;state.drafts[id]=draft;}
   function checkpoint(next){
@@ -191,7 +269,7 @@
     const batch=createBatch(fresh,{id:crypto.randomUUID(),createdAt:finalizedAt});
     const reservation=reserveHistory(state.history,batch);
     if(!reservation.ok){notice=reservation.error;return;}
-    const next=$state.snapshot(state);next.history=reservation.history;next.pendingBatch=batch;next.view='history';
+    const next=$state.snapshot(state);next.history=reservation.history;next.pendingBatch=batch;
     if(next.pendingSearch?.status==='paused')next.pendingSearch.status='cancelled';
     if(!checkpoint(next))return;
     navigate('history');
@@ -225,8 +303,6 @@
       notice = 'The failed files are no longer available for this operation.';
       return;
     }
-    state.page = scope.operation === 'move' ? 'inbox' : 'library';
-    state.editor = { ids: [], activeId: null, mode: 'single' };
     if (state.scenario === 'partial failure') state.scenario = 'normal';
     openPreview(scope.ids, scope.operation);
   }
@@ -288,9 +364,10 @@
     },650);
     return ()=>clearTimeout(timer);
   });
-  function reset(){if(!confirm('Reset the demo? All drafts, changes and history will be removed.'))return;const theme=state.theme;resetDemo(storage);state={...createDemoState(theme),authenticated:true};notice='Demo reset. All sample tracks are back to their original state.';}
+  function reset(){if(!confirm('Reset the demo? All drafts, changes and history will be removed.'))return;const theme=state.theme;resetDemo(storage);state={...createDemoState(theme),authenticated:true};reviewOrder=null;history.replaceState({willem:navigationEntry()},'');notice='Demo reset. All sample tracks are back to their original state.';}
   function signOut(){state.authenticated=false;password='';loginError='';}
 </script>
+<svelte:window onpopstate={popNavigation} onpagehide={rememberNavigation}/>
 <svelte:head><title>{state.authenticated?(inbox?'Inbox':'Music library'):'Sign in'} · willem</title></svelte:head>
 <a class="skip-link" href="#main">Skip to content</a>
 {#if !state.authenticated}
@@ -311,8 +388,8 @@
     <div class="main-column"><header class="topbar"><strong tabindex="-1" bind:this={heading}>Your music, in order.</strong><div><span class="demo-pill">Interactive demo</span><button class="icon-button" aria-label={state.theme==='light'?'Switch to dark mode':'Switch to light mode'} onclick={()=>state.theme=state.theme==='light'?'dark':'light'}><Icon name={state.theme==='light'?'moon':'sun'}/></button><button class="mobile-lock icon-button" aria-label="Lock library" onclick={signOut}><Icon name="logout"/></button></div></header>
     <main id="main" class="workspace">
       {#if storageError}<p class="message error" role="alert">{storageError}</p>{/if}{#if notice}<p class="message" role="status">{notice}<button class="text-button" onclick={()=>notice=''}>Dismiss</button></p>{/if}
-      {#if state.pendingBatch&&state.view!=='history'}<div class="message"><span>Operation {state.pendingBatch.status} · {state.pendingBatch.cursor}/{state.pendingBatch.items.length}</span><button onclick={()=>state.view='history'}>View progress</button></div>{/if}
-      {#if state.pendingSearch?.status==='paused'&&state.view!=='history'}<div class="message"><span>Search paused after reload.</span><button onclick={()=>state.view='history'}>Resume in History</button></div>{/if}
+      {#if state.pendingBatch&&state.view!=='history'}<div class="message"><span>Operation {state.pendingBatch.status} · {state.pendingBatch.cursor}/{state.pendingBatch.items.length}</span><button onclick={()=>navigate('history')}>View progress</button></div>{/if}
+      {#if state.pendingSearch?.status==='paused'&&state.view!=='history'}<div class="message"><span>Search paused after reload.</span><button onclick={()=>navigate('history')}>Resume in History</button></div>{/if}
       {#if state.view==='library'}
         <div class="library-layout" class:editing={!!activeTrack&&!state.pendingBatch}>
           {#key state.page}
@@ -323,12 +400,12 @@
               onFilters={setFilter} onSelection={selected=>context.selection.ids=selected}
               onList={value=>{if(!scale)context.list=value;}} onOpenTrack={openTrack} onEditSelection={editSelection}
               onFindMatches={findSelection} {busy}
-              onAccept={()=>approvalIds=[...context.selection.ids]} onMove={()=>openPreview(context.selection.ids)}
-              savedViews={context.savedViews ?? []} onSaveView={saveView} onRestoreView={restoreView} onChangeView={changeView}
-              {approval} {approvalIds} onConfirmApproval={()=>approve(approvalIds)} onCancelApproval={()=>approvalIds=null}/>
+              onMove={()=>openPreview(context.selection.ids)}
+              savedViews={context.savedViews ?? []} onSaveView={saveView} onRestoreView={restoreView} onChangeView={changeView}/>
           {/key}
           {#if activeTrack&&!state.pendingBatch}{#key editorSession}<Editor tracks={state.tracks} drafts={state.drafts} editor={state.editor} search={state.pendingSearch}
-            scenario={state.scenario} {inbox} review={reviewById[activeTrack.id]} onApprove={()=>approve([activeTrack.id],true)}
+            bind:tab={editorTab} bind:bulk={editorBulk}
+            scenario={state.scenario} {inbox} review={reviewById[activeTrack.id]}
             onChange={changeTags} onPick={pick} onSearch={beginSearch} onCancelSearch={()=>cancel('search')}
             onActive={id=>state.editor.activeId=id} onMode={mode=>state.editor.mode=mode} onClose={closeEditor}
             onPreview={openPreview} onCover={changeCover} onNext={saveAndNext}
@@ -339,7 +416,7 @@
         </div>
       {:else if state.view==='history'}<History tracks={state.tracks} onOpenFile={openFile} history={state.history} pendingBatch={state.pendingBatch} pendingSearch={state.pendingSearch} scenario={state.scenario} onResume={resume} onCancel={cancel} onUndo={undo} onRetry={retryFiles}/>
       {:else if state.view==='settings'}<Settings settings={state.settings} scenario={state.scenario} onSave={settings=>{state.settings=settings;notice='Settings updated in this demo.';}} onScenario={scenario} onReset={reset}/>
-      {:else if state.view==='preview'&&preview}<Preview {preview} outsideCount={outsidePreview} drafts={state.drafts} onFilename={filename} onBack={()=>{navigate('library');if(activeTrack)focusEditor();}} onApply={applyChanges} {busy}/>{/if}
+      {:else if state.view==='preview'&&preview}<Preview {preview} {bulkApprovalIds} outsideCount={outsidePreview} drafts={state.drafts} onFilename={filename} onBack={backFromPreview} onApply={applyChanges} onApprove={approve} {busy}/>{/if}
     </main><footer class="demo-footer"><Icon name="info" size={16}/><span>Prototype · Synthetic data. No real music files are changed.</span>{#if !scale}<button class="text-button" onclick={reset}>Reset demo</button>{/if}</footer>
     </div>
   </div>

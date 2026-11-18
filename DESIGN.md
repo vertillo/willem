@@ -72,7 +72,7 @@ Desktop uses a navigation rail and a 350 px editor column at the standard deskto
 
 ## Elevation & Depth
 
-Panels use borders and surface tint. The track header sticks inside its scroll region. The desktop editor scrolls independently.
+Panels use borders and surface tint. The track header sticks inside its scroll region. The desktop editor keeps scrolling within the panel. On phones the editor scrolls with the workspace.
 
 ## Shapes
 
@@ -80,7 +80,7 @@ Controls have 6 px radii. Workspace panels have 10 px radii. Filter chips use a 
 
 ## Components
 
-The title opens metadata for one track. Checkboxes select tracks for group actions. The selection bar reports items outside the current filter. Editor sections separate matches from manual tags. The preview shows applicable and excluded tracks before confirmation. History reports outcomes per file and exposes undo for the most recent retained operation.
+The title opens metadata for one track and the cover opens the artwork at viewport scale. Clicking the rest of a row or its checkbox selects the track. The selection bar reports items outside the current filter. Editor sections separate matches from manual tags. Metadata source icons accompany their names. Review move shows tracks needing approval, ready tracks and blockers before confirmation. History reports outcomes per file and exposes undo for the most recent retained operation.
 
 ## Do’s and Don’ts
 

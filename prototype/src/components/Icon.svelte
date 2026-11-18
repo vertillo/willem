@@ -12,6 +12,12 @@
     right: 'm10 6 6 6-6 6',
     close: 'm6 6 12 12M6 18 18 6',
     check: 'm5 12 4 4L19 6',
+    warning: 'M10.3 4.2 2.9 17.1A1.9 1.9 0 0 0 4.6 20h14.8a1.9 1.9 0 0 0 1.7-2.9L13.7 4.2a2 2 0 0 0-3.4 0ZM12 9v4m0 3v.1',
+    edit: 'm13.5 6.5 4 4M4 20l4.8-1.1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z',
+    Spotify: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM6 9c4-1.2 8.3-.8 12 1.1M7 12.3c3.2-.9 6.7-.6 9.8 1M8 15.4c2.6-.6 5-.3 7.5.8',
+    Deezer: 'M3 8v3m3-5v9m3-8v11m3-8v11m3-14v11m3-12v9m3-7v3',
+    Discogs: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Zm-7 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM12 5a7 7 0 0 0-7 7m7 7a7 7 0 0 0 7-7',
+    MusicBrainz: 'm12 2 9 5v10l-9 5-9-5V7l9-5Zm0 0v20M6 14v-4l3 2v-2m6 4v-4l2 1.2-2 1.2 2 1.2-2 1.2',
     inbox: 'M3 12l3-7h12l3 7v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6Zm0 0h5l2 3h4l2-3h5',
     folder: 'M3 7h6l2-3h8a2 2 0 0 1 2 2v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Zm0 0V5a1 1 0 0 1 1-1h5',
     reset: 'M3 10a9 9 0 1 1 1.6 7M3 3v7h7',
@@ -21,6 +27,6 @@
   };
 </script>
 
-<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<svg data-icon={name} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path d={paths[name] ?? paths.audio} />
 </svg>

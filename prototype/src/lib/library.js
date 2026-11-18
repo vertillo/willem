@@ -64,7 +64,7 @@ export function defaultFilters(page) {
   const common = { query: '', format: 'all', missingCover: false };
   return page === 'inbox'
     ? { ...common, status: 'all', folder: '', missingTags: false, provider: '', minScore: '', maxScore: '', moveIssues: false }
-    : { ...common, artist: '', album: '', year: '', genre: '', finalizedFrom: '', finalizedTo: '' };
+    : { ...common, album: '', year: '', genre: '', finalizedFrom: '', finalizedTo: '' };
 }
 
 function orderedTracks(tracks, { page, filters, sort, reviewById = {}, ...legacy }) {
@@ -84,7 +84,7 @@ function orderedTracks(tracks, { page, filters, sort, reviewById = {}, ...legacy
         (!f.moveIssues || review.status === 'blocked');
     }
     const day = track.finalizedAt?.slice(0, 10);
-    return ['artist', 'album', 'year', 'genre'].every(key => !f[key] || String(track.tags[key] ?? '') === f[key]) &&
+    return ['album', 'year', 'genre'].every(key => !f[key] || String(track.tags[key] ?? '') === f[key]) &&
       (!f.finalizedFrom || day >= f.finalizedFrom) && (!f.finalizedTo || day <= f.finalizedTo);
   });
   const compareRecent = (a, b, field) => (b[field] || '').localeCompare(a[field] || '');
@@ -124,11 +124,10 @@ export function nearestTrackId(previous, current, anchor) {
     previous.slice(0, index).reverse().find(id => visible.has(id)) ?? null;
 }
 
-export function nextReviewId(orderedIds, currentId, reviewById, previousIds = orderedIds) {
-  const order = orderedIds.includes(currentId) ? orderedIds : previousIds;
-  const visible = new Set(orderedIds);
-  return order.slice(order.indexOf(currentId) + 1)
-    .find(id => visible.has(id) && reviewById[id]?.status === 'review') ?? null;
+export function nextReviewId(selectedIds, currentId, reviewById, queue = selectedIds) {
+  const selected = new Set(selectedIds);
+  return queue.slice(queue.indexOf(currentId) + 1)
+    .find(id => selected.has(id) && reviewById[id]?.status === 'review') ?? null;
 }
 
 export function captureView(page, id, name) {

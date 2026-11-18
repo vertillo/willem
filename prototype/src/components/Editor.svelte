@@ -1,10 +1,9 @@
 <script>
-  import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import Artwork from './Artwork.svelte';
   import { effectiveTrack,bulkValues,groupSelection,matchNeedsReview } from '../lib/editing.js';
-  let { tracks, drafts, editor, search, scenario, inbox = false, review, onApprove, onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onNext, albumGroup, folderGroup, onGroup, duplicates, onOpenFile, onCover = ()=>{} } = $props();
-  let tab=$state(untrack(()=>search?.status==='running'?'matches':'edit')),query=$state(''),bulk=$state(untrack(()=>editor.ids.length>1));
+  let { tracks, drafts, editor, search, scenario, inbox = false, review, tab = $bindable('edit'), bulk = $bindable(false), onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onNext, albumGroup, folderGroup, onGroup, duplicates, onOpenFile, onCover = ()=>{} } = $props();
+  let query=$state('');
   let selected=$derived(tracks.filter(t=>editor.ids.includes(t.id)));
   let track=$derived(tracks.find(t=>t.id===editor.activeId)||selected[0]);
   let draft=$derived(drafts[track.id]);
@@ -59,13 +58,13 @@
     {#if !searching&&search&&candidates.length===0}<div class="empty compact"><h3>No matches found</h3><p>You can try another search or edit tags manually.</p><button onclick={()=>tab='edit'}>Edit manually</button></div>{/if}
     <div class="candidates">{#each candidates as candidate}
       <button class="candidate" class:chosen={draft?.candidate?.id===candidate.id} aria-pressed={draft?.candidate?.id===candidate.id} onclick={()=>onPick(track.id,candidate)}>
-        <span class="candidate-top"><strong>{candidate.tags.title}</strong><span>Similarity {candidate.score}/100</span></span><span>{candidate.tags.artist} · {candidate.tags.album}</span><span class="small">{candidate.provider} · {candidate.version} · {Math.floor(candidate.duration/60)}:{String(candidate.duration%60).padStart(2,'0')}</span>
+        <span class="candidate-top"><strong>{candidate.tags.title}</strong><span>Similarity {candidate.score}/100</span></span><span>{candidate.tags.artist} · {candidate.tags.album}</span><span class="small source-label"><Icon name={candidate.provider} size={16}/>{candidate.provider} · {candidate.version} · {duration(candidate.duration)}</span>
         {#if matchNeedsReview(track,candidate)}<span class="warning">Different duration · review this version</span>{/if}
         <span class="candidate-state">{draft?.candidate?.id===candidate.id?'Selected proposal':'Use this match'}</span>
       </button>
     {/each}</div>
   {:else}
-    {#if draft?.candidate}<div class="selected-match"><strong>{draft.candidate.provider} · Similarity {draft.candidate.score}/100</strong><span>{draft.candidate.version}</span><button class="text-button" onclick={()=>tab='matches'}>Change match</button></div>{:else}<div class="manual-note">Manual editing · no match needed <button class="text-button" onclick={find}>Find matches</button></div>{/if}
+    {#if draft?.candidate}<div class="selected-match"><strong class="source-label"><Icon name={draft.candidate.provider} size={16}/>{draft.candidate.provider} · Similarity {draft.candidate.score}/100</strong><span>{draft.candidate.version}</span><button class="text-button" onclick={()=>tab='matches'}>Change match</button></div>{:else}<div class="manual-note">Manual editing · no match needed <button class="text-button" onclick={find}>Find matches</button></div>{/if}
     {#if bulk}<p class="small">Mixed fields stay unchanged until you edit them. A match belongs only to its own track.</p>{/if}
     <div class="metadata-fields">{#each mainFields as [field,label]}
       <div class="field"><div class="field-label"><label for={'tag-'+field}>{label}{#if values[field]?.mixed}<span class="mixed">Mixed</span>{/if}</label><button class="text-button" aria-label={'Clear '+label} onclick={()=>change(field,undefined,true)}>Clear</button></div><input id={'tag-'+field} value={labelValue(field)} placeholder={values[field]?.mixed?'Mixed values · leave unchanged':''} oninput={e=>change(field,e.currentTarget.value)} maxlength="1000"/>{#if draft?.overrides?.[field]!==undefined&&!bulk}<span class="small">Manual override · kept when changing match</span>{/if}</div>
@@ -84,11 +83,8 @@
     {#if inbox}
       {#if !bulk}
         <button disabled={searching} onclick={onNext}>Save &amp; next</button>
-        <button class:primary={draft?.approvedRevision !== track.revision} disabled={searching || draft?.approvedRevision === track.revision} onclick={onApprove}>
-          {draft?.approvedRevision === track.revision ? 'Metadata approved' : 'Approve metadata'}
-        </button>
       {/if}
-      <button class:primary={draft?.approvedRevision === track.revision} onclick={()=>onPreview(bulk?editor.ids:[track.id])} disabled={searching}>Move to Music library</button>
+      <button class="primary" onclick={()=>onPreview(bulk?editor.ids:[track.id])} disabled={searching}>Review move <Icon name="arrow" size={16}/></button>
     {:else}
       <button class="primary" onclick={()=>onPreview(bulk?editor.ids:[track.id])} disabled={searching}>Preview changes <Icon name="arrow" size={16}/></button>
     {/if}

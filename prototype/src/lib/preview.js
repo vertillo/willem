@@ -69,7 +69,8 @@ export function buildPreview(tracks, drafts, { ids, pattern, operation, finalize
     .map(id => planItem(byId.get(id), drafts[id], { pattern, operation, finalizedAt }));
   const targets = new Map();
   for (const item of items) {
-    if (!item.errors.length) targets.set(item.after.path, (targets.get(item.after.path) || 0) + 1);
+    if (item.errors.every(error => error.code === 'APPROVAL_REQUIRED'))
+      targets.set(item.after.path, (targets.get(item.after.path) || 0) + 1);
   }
   for (const item of items) {
     const owner = occupied.get(item.after.path);
@@ -77,6 +78,7 @@ export function buildPreview(tracks, drafts, { ids, pattern, operation, finalize
       item.errors.push({ code: 'NAME_CONFLICT', message: 'This destination is already used by another file. Choose a different filename.' });
   }
   return { operation, items, applicableIds: items.filter(i => !i.errors.length).map(i => i.id),
+    approvalRequiredIds: items.filter(i => i.errors.length === 1 && i.errors[0].code === 'APPROVAL_REQUIRED').map(i => i.id),
     excludedIds: items.filter(i => i.errors.length).map(i => i.id) };
 }
 

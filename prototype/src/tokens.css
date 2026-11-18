@@ -1,2 +1,4 @@
 :root{color-scheme:light;--page:#f5f7f9;--surface:#fff;--soft:#edf1f5;--text:#293745;--muted:#576572;--line:#d4dde3;--border:#a6b2bd;--rail:#465564;--rail-text:#edf3f8;--accent:#f5d239;--accent-text:#363019;--accent-hover:#e7c326;--selection:#e3eaf0;--link:#425768;--focus:#745b00;--success:#276248;--warning:#913f1e;--error:#a52f34;--radius:8px}
 :root[data-theme=dark]{color-scheme:dark;--page:#1b2229;--surface:#26313b;--soft:#2d3b47;--text:#f0f4f8;--muted:#bbc8d2;--line:#465564;--border:#6c8192;--rail:#354653;--rail-text:#edf3f8;--selection:#354653;--link:#f5d239;--focus:#f5d239;--success:#9ad9b4;--warning:#ffbc97;--error:#ffb0b3}
+:root { --source-spotify:#1e6940; --source-deezer:#713bb0; --source-discogs:#475a6e; --source-musicbrainz:#9c421f; }
+:root[data-theme=dark] { --source-spotify:#80d6a1; --source-deezer:#c9a5ff; --source-discogs:#c2d0e1; --source-musicbrainz:#ffb596; }

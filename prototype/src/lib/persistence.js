@@ -139,6 +139,9 @@ export function loadDemo(storage,onWarning=()=>{}) {
       const saved=JSON.parse(raw);
       if(![2, 3].includes(saved?.version)||!valid(saved.state, saved.version === 2)){onWarning('Saved demo data was invalid. A fresh demo has been loaded.');return null;}
       const state=saved.version === 2 ? migratePages(saved.state) : saved.state;
+      const library = state.pages.library;
+      delete library.filters.artist;
+      for (const view of library.savedViews ?? []) delete view.filters.artist;
       if(state.pendingBatch?.status==='running')state.pendingBatch.status='paused';
       if(state.pendingSearch?.status==='running')state.pendingSearch.status='paused';
       return state;

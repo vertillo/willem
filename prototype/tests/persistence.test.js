@@ -47,3 +47,18 @@ test('theme_choice_survives_refresh_and_invalid_themes_are_rejected', () => {
   }
   assert.equal(saveDemo(storage, { ...state(), theme: 'unknown' }).ok, false);
 });
+
+test('removing the Artist facet preserves other live and saved filters', () => {
+  const storage = memoryStorage();
+  const current = state();
+  const library = current.pages.library;
+  Object.assign(library.filters, { artist: 'Old facet', album: 'Blue Hours' });
+  library.savedViews = [{ id: 'v1', name: 'FLAC', sort: 'artist', filters: { ...library.filters, format: 'FLAC' } }];
+  assert.equal(saveDemo(storage, current).ok, true);
+  const restored = loadDemo(storage).pages.library;
+  assert.equal(restored.filters.album, 'Blue Hours');
+  assert.equal(restored.savedViews[0].filters.format, 'FLAC');
+  assert.equal(restored.savedViews[0].sort, 'artist');
+  assert.equal(Object.hasOwn(restored.filters, 'artist'), false);
+  assert.equal(Object.hasOwn(restored.savedViews[0].filters, 'artist'), false);
+});

@@ -5,6 +5,26 @@ import * as editing from '../src/lib/editing.js';
 import * as preview from '../src/lib/preview.js';
 import { createBatch, stepBatch, undoLatest } from '../src/lib/operations.js';
 
+test('move preview detects conflicts before approval and separates blocked and approval-only tracks', () => {
+  const { tracks } = createDemoState();
+  const [first, second, third, fourth] = tracks;
+  const ids = [first.id, second.id, third.id, fourth.id];
+  const drafts = {
+    [first.id]: { ...editing.createDraft(first), filenameOverride: 'duplicate' },
+    [second.id]: { ...editing.createDraft(second), filenameOverride: 'duplicate' },
+    [fourth.id]: editing.approveDraft(fourth)
+  };
+  const options = { ids, pattern: '{artist} - {title}', operation: 'move' };
+  const plan = preview.buildPreview(tracks, drafts, options);
+  assert.deepEqual(plan.items.slice(0, 2).map(item => item.errors.map(error => error.code)), [
+    ['APPROVAL_REQUIRED', 'NAME_CONFLICT'], ['APPROVAL_REQUIRED', 'NAME_CONFLICT']
+  ]);
+  assert.deepEqual(plan.approvalRequiredIds, [third.id]);
+  assert.deepEqual(plan.applicableIds, [fourth.id]);
+  drafts[second.id].filenameOverride = 'separate';
+  assert.deepEqual(preview.buildPreview(tracks, drafts, options).approvalRequiredIds, ids.slice(0, 3));
+});
+
 test('only assigned proposals without warnings qualify in bulk, and edits invalidate approval', () => {
   const { tracks } = createDemoState();
   const [first, second, third] = tracks;

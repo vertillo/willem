@@ -21,6 +21,7 @@
 }
 
 .track-scroll { overflow-anchor: none; }
+.track-scroll tr.selectable { cursor: pointer; }
 .filters { align-items: end; }
 .filters > select { flex: 0 1 auto; }
 .filter-details { margin: -8px 0 16px; }
@@ -31,19 +32,26 @@
 .filter-grid .checkbox-line { min-height: 40px; margin: 0; }
 .bulk-actions { flex-wrap: wrap; }
 .bulk-actions:empty { display: none; }
-.approval-summary { padding: 14px; margin: 0 0 12px; }
-.approval-summary details { margin: 8px 0; }
-.approval-summary ul { margin: 8px 0; padding-left: 20px; }
 .status.ready { color: var(--success); }
 .status.blocked { color: var(--error); }
 .status-reason { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--muted); }
 button.artwork { padding: 0; min-height: 0; border: 0; }
 button.artwork:hover img { opacity: .85; }
-.cover-dialog { max-width: min(92vw, 980px); max-height: 92dvh; overflow: auto; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+.cover-dialog { max-width: 96vw; max-height: 94dvh; overflow: auto; overscroll-behavior: contain; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
 .cover-dialog::backdrop { background: rgb(12 18 24 / .72); }
-.cover-dialog img { display: block; width: auto; height: auto; max-width: 100%; max-height: 75dvh; margin: 0 auto 12px; object-fit: contain; }
+.cover-dialog img { display: block; width: min(calc(96vw - 32px), calc((94dvh - 86px) * var(--cover-ratio)), 1280px); height: auto; max-width: 100%; margin: 0 auto 12px; object-fit: contain; }
 .cover-dialog button { display: flex; margin-left: auto; }
 .editor-footer { flex-wrap: wrap; gap: 8px; }
+@media (min-width: 761px) { .editor-panel { overscroll-behavior-y: contain; } }
+.preview-summary { flex-wrap: wrap; }
+.preview-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.preview-approve { margin-top: 12px; }
+.source-label, .status-label { display: inline-flex; align-items: center; gap: 6px; }
+.source-label svg, .status-label svg { flex: 0 0 auto; }
+[data-icon="Spotify"] { color: var(--source-spotify); }
+[data-icon="Deezer"] { color: var(--source-deezer); }
+[data-icon="Discogs"] { color: var(--source-discogs); }
+[data-icon="MusicBrainz"] { color: var(--source-musicbrainz); }
 @media(max-width: 760px) {
   .sidebar { gap: 5px; }
   .sidebar nav button { padding: 9px; }

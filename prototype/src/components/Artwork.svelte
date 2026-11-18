@@ -23,7 +23,7 @@
   </button>
   {#if open}
     <dialog class="cover-dialog" aria-label={label} bind:this={dialog} onclose={close}>
-      <img src={art.dataUrl} alt={label} />
+      <img src={art.dataUrl} alt={label} style:--cover-ratio={art.width / art.height} />
       <button onclick={()=>dialog.close()}>Close</button>
     </dialog>
   {/if}

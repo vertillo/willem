@@ -46,3 +46,12 @@ test('save and next continues past a track that just left the active review filt
   assert.equal(library.nextReviewId(['a','c'], 'b', reviews, ['a','b','c']), 'c');
   assert.equal(library.nextReviewId(['a'], 'b', reviews, ['a','b']), null);
 });
+
+test('save and next keeps the original queue order and skips deselected and newly selected tracks', () => {
+  const reviews = Object.fromEntries(['a', 'b', 'c', 'outside', 'new'].map(id => [id, { status: 'review' }]));
+  const queue = ['a', 'b', 'c', 'outside'];
+  assert.equal(library.nextReviewId(['new', 'outside', 'c', 'a'], 'b', reviews, queue), 'c');
+  assert.equal(library.nextReviewId(['new', 'outside', 'c', 'a'], 'c', reviews, queue), 'outside');
+  assert.equal(library.nextReviewId(['new', 'outside', 'c', 'a'], 'outside', reviews, queue), null);
+  assert.equal(library.nextReviewId(['c', 'a'], 'opened-alone', reviews, queue), 'a');
+});
