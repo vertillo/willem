@@ -4,9 +4,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"willem/internal/library"
+	"willem/internal/store"
 )
 
 const testOrigin = "https://willem.example"
@@ -94,5 +98,47 @@ func TestHealthDoesNotExposeConfig(t *testing.T) {
 	handler.ServeHTTP(res, httptest.NewRequest("GET", testOrigin+"/api/tracks", nil))
 	if res.Code != 401 {
 		t.Fatalf("unprotected API, status %d", res.Code)
+	}
+}
+
+func TestTrackRouteUsesIndexAndRequiresSession(t *testing.T) {
+	hash, err := HashPassword("music password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(filepath.Join(t.TempDir(), "willem.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	err = db.UpdateScan(t.Context(), func(index library.ScanWriter) error {
+		return index.Mark(library.Track{ID: "track-1", Root: "inbox", RelativePath: "album/track.wav", Revision: 1, Format: "WAV"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := New(Config{Origin: testOrigin, PasswordHash: hash, Library: db})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := func(id string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", testOrigin+"/api/tracks/"+id, nil)
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, r)
+		return response
+	}
+	if res := request("track-1", nil); res.Code != 401 {
+		t.Fatalf("anonymous track request: %d", res.Code)
+	}
+	cookie := sessionRequest(handler, "POST", testOrigin, "", "music password", nil).Result().Cookies()[0]
+	response := request("track-1", cookie)
+	if response.Code != 200 || !strings.Contains(response.Body.String(), "album/track.wav") {
+		t.Fatalf("indexed track not found: %d", response.Code)
+	}
+	if res := request("unknown", cookie); res.Code != 404 {
+		t.Fatalf("unknown track status: %d", res.Code)
 	}
 }

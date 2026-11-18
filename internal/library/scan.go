@@ -1,0 +1,209 @@
+package library
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"willem/internal/audio"
+)
+
+type ScanIndex interface {
+	UpdateScan(context.Context, func(ScanWriter) error) error
+}
+
+type ScanWriter interface {
+	Existing(root, path string) (Track, bool, error)
+	Mark(Track) error
+	Keep(id string) error
+}
+
+type Prober func(context.Context, *os.File) (audio.Metadata, error)
+
+func ValidateRoots(roots Roots) error {
+	var resolved []string
+	for _, path := range []string{roots.Inbox, roots.Library, roots.Data} {
+		if !filepath.IsAbs(path) {
+			return errors.New("library roots must use absolute paths")
+		}
+		actual, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			return fmt.Errorf("resolve library root: %w", err)
+		}
+		info, err := os.Stat(actual)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return errors.New("library roots must be directories")
+		}
+		for _, previous := range resolved {
+			if contains(previous, actual) || contains(actual, previous) {
+				return errors.New("library roots must not overlap")
+			}
+		}
+		resolved = append(resolved, actual)
+	}
+	return nil
+}
+
+func contains(root, path string) bool {
+	relative, err := filepath.Rel(root, path)
+	return err == nil && filepath.IsLocal(relative)
+}
+
+func Scan(ctx context.Context, roots Roots, index ScanIndex, probe Prober) error {
+	if err := ValidateRoots(roots); err != nil {
+		return err
+	}
+	inbox, err := os.OpenRoot(roots.Inbox)
+	if err != nil {
+		return err
+	}
+	defer inbox.Close()
+	finalized, err := os.OpenRoot(roots.Library)
+	if err != nil {
+		return err
+	}
+	defer finalized.Close()
+	scannedAt := time.Now().UTC()
+	return index.UpdateScan(ctx, func(writer ScanWriter) error {
+		for _, location := range []struct {
+			kind      string
+			root      *os.Root
+			recursive bool
+		}{{"inbox", inbox, true}, {"library", finalized, false}} {
+			err := scanDir(ctx, location.root, ".", location.recursive, func(path string, info fs.FileInfo) error {
+				return scanFile(ctx, location.root, location.kind, path, info, scannedAt, writer, probe)
+			})
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func scanDir(ctx context.Context, root *os.Root, path string, recursive bool, visit func(string, fs.FileInfo) error) error {
+	dir, err := root.Open(path)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		entries, readErr := dir.ReadDir(128)
+		for _, entry := range entries {
+			if entry.Type()&fs.ModeSymlink != 0 || strings.HasPrefix(entry.Name(), ".willem-") {
+				continue
+			}
+			name := filepath.Join(path, entry.Name())
+			if entry.IsDir() {
+				if recursive {
+					if err := scanDir(ctx, root, name, true, visit); err != nil {
+						return err
+					}
+				}
+				continue
+			}
+			if audio.FormatForPath(name) == "" {
+				continue
+			}
+			info, err := root.Lstat(name)
+			if err != nil {
+				return err
+			}
+			if info.Mode().IsRegular() {
+				if err := visit(name, info); err != nil {
+					return err
+				}
+			}
+		}
+		if errors.Is(readErr, io.EOF) {
+			return nil
+		}
+		if readErr != nil {
+			return readErr
+		}
+	}
+}
+
+func Stamp(info fs.FileInfo) FileStamp {
+	stamp := FileStamp{Size: info.Size(), ModifiedNS: info.ModTime().UnixNano()}
+	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
+		stamp.Device, stamp.Inode = uint64(stat.Dev), stat.Ino
+	}
+	return stamp
+}
+
+func scanFile(ctx context.Context, root *os.Root, kind, path string, info fs.FileInfo, scannedAt time.Time, writer ScanWriter, probe Prober) error {
+	track, found, err := writer.Existing(kind, path)
+	if err != nil {
+		return err
+	}
+	stamp := Stamp(info)
+	if found && track.Stamp == stamp && track.ProbeError == "" {
+		return writer.Keep(track.ID)
+	}
+	file, err := root.Open(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(info, opened) || Stamp(opened) != stamp {
+		return errors.New("audio file changed while scanning")
+	}
+	metadata, probeErr := probe(ctx, file)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	after, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	visible, err := root.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if Stamp(after) != stamp || !os.SameFile(info, visible) || Stamp(visible) != stamp {
+		return errors.New("audio file changed while scanning")
+	}
+	if !found {
+		id := make([]byte, 16)
+		rand.Read(id)
+		track = Track{ID: hex.EncodeToString(id), Root: kind, RelativePath: path, ArrivedAt: scannedAt}
+	}
+	track.Revision++
+	track.Stamp = stamp
+	track.Format = audio.FormatForPath(path)
+	track.Tags = metadata.Tags
+	if track.Tags == nil {
+		track.Tags = Tags{}
+	}
+	track.DurationMS = metadata.DurationMS
+	track.Writable = metadata.Writable && probeErr == nil
+	track.CoverID = ""
+	if metadata.HasCover {
+		track.CoverID = track.ID
+	}
+	track.ProbeError = ""
+	if probeErr != nil {
+		track.ProbeError = "Could not read this audio file."
+	}
+	return writer.Mark(track)
+}
