@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-17T20:28:05.129979+00:00",
+  "generatedAt": "2026-11-18T19:05:29Z",
   "title": "Design System: willem",
   "extensions": {
     "colorMeta": {
@@ -16,8 +16,16 @@
         "displayName": "Rail",
         "role": "neutral"
       },
+      "accent": {
+        "displayName": "Acid Lime",
+        "role": "primary"
+      },
+      "secondary": {
+        "displayName": "Mint Accent",
+        "role": "secondary"
+      },
       "selection": {
-        "displayName": "Selection",
+        "displayName": "Mint Selection",
         "role": "neutral"
       }
     },
@@ -38,7 +46,7 @@
   },
   "components": [],
   "narrative": {
-    "northStar": "Music library",
-    "overview": "Argento music library with a split desktop editor and dedicated phone editor."
+    "northStar": "Review changes before applying them",
+    "overview": "On Air Acid Mint pairs lime actions and mint selection with neutral surfaces. The editor sits beside the list on desktop and occupies the workspace on phones."
   }
 }

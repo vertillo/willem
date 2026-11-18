@@ -1,43 +1,56 @@
 ---
 name: willem
-description: Music library and metadata editor with the Argento palette.
+description: Music library and metadata editor in On Air Acid Mint.
 colors:
-  page: "#f5f7f9"
-  surface: "#fff"
-  soft: "#edf1f5"
-  text: "#293745"
-  muted: "#576572"
-  line: "#d4dde3"
-  border: "#a6b2bd"
-  rail: "#465564"
-  rail-text: "#edf3f8"
-  accent: "#f5d239"
-  accent-text: "#363019"
-  accent-hover: "#e7c326"
-  selection: "#e3eaf0"
-  link: "#425768"
-  focus: "#745b00"
-  success: "#276248"
-  warning: "#913f1e"
-  error: "#a52f34"
-  dark-page: "#1b2229"
-  dark-surface: "#26313b"
-  dark-soft: "#2d3b47"
-  dark-text: "#f0f4f8"
-  dark-muted: "#bbc8d2"
-  dark-line: "#465564"
-  dark-border: "#6c8192"
-  dark-rail: "#354653"
-  dark-rail-text: "#edf3f8"
-  dark-selection: "#354653"
-  dark-link: "#f5d239"
-  dark-focus: "#f5d239"
-  dark-success: "#9ad9b4"
-  dark-warning: "#ffbc97"
-  dark-error: "#ffb0b3"
+  page: "#f2f2f5"
+  surface: "#fcfcfe"
+  soft: "#e4e4eb"
+  text: "#19191e"
+  muted: "#535360"
+  line: "#cfcfd8"
+  border: "#7d7d8c"
+  rail: "#e9e9ee"
+  accent: "#d2f648"
+  accent-text: "#18171e"
+  accent-hover: "#e2fc81"
+  secondary: "#42dba3"
+  selection: "color-mix(in srgb, #83bdad 23%, #fcfcfe)"
+  section: "color-mix(in srgb, #42dba3 15%, #fcfcfe)"
+  link: "#355600"
+  billboard: "#202027"
+  billboard-ink: "#fcfcff"
+  success: "#245528"
+  warning: "#783a00"
+  error: "#98252a"
+  dark-page: "#131317"
+  dark-surface: "#1d1d23"
+  dark-soft: "#2c2c36"
+  dark-text: "#f4f3f8"
+  dark-muted: "#c3c2ce"
+  dark-line: "#464653"
+  dark-border: "#838392"
+  dark-rail: "#18181d"
+  dark-selection: "color-mix(in srgb, #83bdad 17%, #1d1d23)"
+  dark-section: "color-mix(in srgb, #42dba3 17%, #1d1d23)"
+  dark-link: "#dcf998"
+  dark-success: "#a6e8a4"
+  dark-warning: "#ffce82"
+  dark-error: "#ffaaa8"
+typography:
+  display:
+    fontFamily: '"Avenir Next", "Segoe UI", system-ui, sans-serif'
+    fontSize: "clamp(2rem, 4.5vw, 3.75rem)"
+    fontWeight: 750
+    lineHeight: 1.05
+    letterSpacing: "-.04em"
+  body:
+    fontFamily: "system-ui, sans-serif"
+    fontSize: "14px"
+    lineHeight: 1.5
 rounded:
-  control: "6px"
-  panel: "10px"
+  control: "12px"
+  panel: "17px"
+  pill: "100px"
 spacing:
   workspace: "30px"
   desktop-split: "24px"
@@ -46,7 +59,7 @@ components:
   primary-button:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.accent-text}"
-    rounded: "{rounded.control}"
+    rounded: "{rounded.pill}"
   editor-panel:
     backgroundColor: "{colors.surface}"
     rounded: "{rounded.panel}"
@@ -56,15 +69,15 @@ components:
 
 ## Overview
 
-Music library is the starting point for finding, selecting and editing tracks. On desktop the list stays beside the editor. On phones the editor takes the workspace. Review changes has a wider surface for comparing old and new metadata, artwork and paths.
+Use Inbox for incoming tracks and Music library for finalized tracks. On desktop the list stays beside the editor. On phones the editor takes the workspace. Review changes has a wider surface for comparing old and new metadata, artwork and paths.
 
 ## Colors
 
-Argento uses slate for navigation, cool neutral surfaces and yellow for the primary action and active navigation. Selected rows use a slate tint so they stay distinct from primary buttons. Green marks success, orange marks work that needs attention and red marks errors. Visible labels communicate each status. The dark theme keeps the yellow action and uses muted blue-gray surfaces.
+On Air Acid Mint uses cool neutral surfaces and a lime accent for primary actions and active navigation in both light and dark. The prototype defaults to Sections and actions. Selected rows and changed fields use a muted mint tint. The editor track card uses a brighter mint tint, and collection headings keep a charcoal background with disc grooves. Green marks success, orange marks work that needs attention and red marks errors. Visible labels communicate each status.
 
 ## Typography
 
-Use the system sans-serif stack. The library heading is 29 px on desktop and 26 px on phones. The interface uses a 14 px base, with 12–13 px for compact controls and supporting track details. Duration uses tabular numerals.
+Use the display stack for headings and the wordmark. The main heading scales from 32 to 60 px with the viewport. The interface uses a 14 px system sans-serif base, with 12–13 px for compact controls and supporting track details. Track titles use 14 px at weight 650. Duration uses tabular numerals.
 
 ## Layout
 
@@ -76,7 +89,7 @@ Panels use borders and surface tint. The track header sticks inside its scroll r
 
 ## Shapes
 
-Controls have 6 px radii. Workspace panels have 10 px radii. Filter chips use a pill shape. Square artwork and the distinction between titles and artists help readers scan the table.
+Controls use a 12 px radius and workspace panels use 17 px. Primary actions, filter chips and editor tabs use a pill shape. Table artwork has subtly rounded corners. The distinction between titles and artists helps readers scan the table.
 
 ## Components
 

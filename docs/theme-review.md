@@ -2,6 +2,8 @@
 
 Apri [l’anteprima interattiva](http://127.0.0.1:1846/theme-preview.html) con il prototipo avviato e accedi con `demo`. Studio è il tema iniziale. Il selettore cambia tema sulla schermata aperta, anche con una bozza in modifica. Il pulsante con sole e luna cambia la modalità. Bozze, cronologia e preferenze dell’anteprima restano nella sessione della scheda.
 
+Il prototipo su `/` usa On Air Acid Mint con **Sections and actions**. Il selettore dei temi è disponibile nella pagina di confronto.
+
 | Tema | Direzione | Dove rende meglio |
 | --- | --- | --- |
 | **Studio** | Filtri a pillola, tabella sollevata e comandi testuali per traccia. Blu e lilla in light. Grafite neutra e lilla in dark. | Revisione quotidiana, con accenti netti per azioni, selezione e scheda della traccia. |
@@ -29,7 +31,7 @@ Il gruppo **On Air · Acid — Selection colors** confronta sei tinte con **Sect
 - `prototype/package.json` e il lockfile fissano Svelte **5.57.3**, Vite **8.3.8** e `@sveltejs/vite-plugin-svelte` **7.3.1**. Gli stili sono in CSS nativo, con variabili, media query e container query.
 - L’entry `/` monta `App.svelte`. Inbox, Music library, History e Settings sono viste nello stato dell’app. L’editor si apre nella vista elenco e la conferma passa a `Preview.svelte`. La pagina usa la cronologia del browser per ripristinare la navigazione. `/?scale=100000` apre la vista di carico in sola lettura.
 - `Library.svelte`, `Editor.svelte`, `Preview.svelte`, `History.svelte` e `Settings.svelte` compongono le schermate. `Artwork.svelte` e `Icon.svelte` sono condivisi. `app.css` contiene gli stili delle interfacce e importa `tokens.css`, che usa `data-theme` per le varianti light e dark.
-- I token effettivi del branch di partenza descrivono il Brutalism. `DESIGN.md` documenta ancora Argento. La pagina di confronto carica stili dedicati che riprendono l’API dei token semantici e ridefiniscono la presentazione di navigazione, filtri, tabelle e pannelli. Le proposte usano la stessa struttura Svelte e la stessa logica di tagging.
+- Il foglio base fornisce i token semantici condivisi. On Air ridefinisce la presentazione di navigazione, filtri, tabelle e pannelli. `DESIGN.md` descrive il tema attivo nel prototipo. Le proposte usano la stessa struttura Svelte e la stessa logica di tagging.
 
 ## Cosa cambierei nella UX
 
