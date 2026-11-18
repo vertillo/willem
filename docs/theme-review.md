@@ -22,6 +22,8 @@ Ogni palette funziona in light e dark e offre tre distribuzioni del colore:
 - **Sections and actions** lo estende all’intestazione, alla scheda della traccia e alla selezione.
 - **Navigation and surfaces** tinge anche la navigazione e le superfici del workspace.
 
+Il gruppo **On Air · Acid — Selection colors** confronta sei tinte con **Sections and actions** fisso. Graphite è un grigio neutro, Stone un grigio caldo, Olive un verde tenue, Mint un verde acqua, Slate un blu-grigio e Mauve un violetto-grigio. Seleziona una traccia e apri **Edit metadata** per passare da una tinta all’altra. La tinta si applica a tutti gli sfondi di selezione, compreso il confronto delle modifiche, mentre il lime delle azioni e la scheda copertina seguono la palette Acid.
+
 ## App esaminata
 
 - `prototype/package.json` e il lockfile fissano Svelte **5.57.3**, Vite **8.3.8** e `@sveltejs/vite-plugin-svelte` **7.3.1**. Gli stili sono in CSS nativo, con variabili, media query e container query.

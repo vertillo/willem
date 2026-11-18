@@ -55,13 +55,20 @@
   --shadow: 0 6px 24px rgb(0 0 0 / 24%);
 }
 
-:root[data-preview-theme='on-air-acid'] {
+:root:is([data-preview-theme='on-air-acid'], [data-preview-theme^='on-air-acid-']) {
   --accent: #d2f648;
   --accent-hover: #e2fc81;
   --secondary: #42dba3;
   --accent-ink-light: #355600;
   --accent-ink-dark: #dcf998;
 }
+
+:root[data-preview-theme='on-air-acid-graphite'] { --selection-color: #a8a8a8; }
+:root[data-preview-theme='on-air-acid-stone'] { --selection-color: #b8ad9f; }
+:root[data-preview-theme='on-air-acid-olive'] { --selection-color: #b2bf83; }
+:root[data-preview-theme='on-air-acid-mint'] { --selection-color: #83bdad; }
+:root[data-preview-theme='on-air-acid-slate'] { --selection-color: #90a8bd; }
+:root[data-preview-theme='on-air-acid-mauve'] { --selection-color: #b0a1bf; }
 
 :root[data-preview-theme='on-air-lime-tonic'] {
   --base-page: #f2f3ed;
