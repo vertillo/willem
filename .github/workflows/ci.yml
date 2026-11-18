@@ -1,0 +1,30 @@
+name: Build and verify willem
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: docker build -t willem:local .
+      - run: bash tests/release/check-image.sh
+      - run: bash tests/release/smoke.sh
+      - run: bash tests/release/restore.sh
+      - name: Audit Go dependencies
+        run: |
+          docker run --rm --entrypoint cat willem:local /usr/local/bin/willem > /tmp/willem
+          docker run --rm -v /tmp/willem:/tmp/willem:ro golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 sh -ec '
+            go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+            govulncheck -mode=binary /tmp/willem
+          '
+      - name: Audit runtime image
+        run: |
+          docker save -o /tmp/willem.tar willem:local
+          docker run --rm -v /tmp/willem.tar:/willem.tar:ro aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --input /willem.tar
+      - name: Audit JavaScript dependencies
+        run: docker run --rm -v "${PWD}/prototype:/work" -w /work node:22.23.1-alpine@sha256:16e22a550f3863206a3f701448c45f7912c6896a62de43add43bb9c86130c3e2 npm audit --audit-level=high
+      - name: Version the verified image
+        run: docker tag willem:local "willem:${GITHUB_SHA}"

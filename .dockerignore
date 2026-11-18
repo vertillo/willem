@@ -1,0 +1,10 @@
+.git
+.superpowers
+.local
+.env
+.env.*
+**/node_modules
+prototype/dist
+internal/web/dist/*
+!internal/web/dist/.gitkeep
+.DS_Store

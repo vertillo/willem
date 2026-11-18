@@ -1,0 +1,48 @@
+services:
+  willem:
+    image: ${WILLEM_IMAGE:-willem:local}
+    build: .
+    user: "${WILLEM_UID:-10001}:${WILLEM_GID:-10001}"
+    restart: unless-stopped
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 30s
+    ports:
+      - "127.0.0.1:${WILLEM_HOST_PORT:-1847}:8080"
+    volumes:
+      - type: bind
+        source: ${INBOX_DIR:?Set INBOX_DIR}
+        target: /inbox
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${MUSIC_LIBRARY_DIR:?Set MUSIC_LIBRARY_DIR}
+        target: /music
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${WILLEM_DATA_DIR:?Set WILLEM_DATA_DIR}
+        target: /state
+        bind:
+          create_host_path: false
+    environment:
+      WILLEM_LISTEN: :8080
+      WILLEM_ORIGIN: ${WILLEM_ORIGIN:?Set WILLEM_ORIGIN}
+      WILLEM_PASSWORD_HASH: ${WILLEM_PASSWORD_HASH:?Set WILLEM_PASSWORD_HASH}
+      WILLEM_INBOX: /inbox
+      WILLEM_LIBRARY: /music
+      WILLEM_DATA: /state
+      TMPDIR: /state/tmp
+      SPOTIFY_CLIENT_ID: ${SPOTIFY_CLIENT_ID:-}
+      SPOTIFY_CLIENT_SECRET: ${SPOTIFY_CLIENT_SECRET:-}
+      DISCOGS_TOKEN: ${DISCOGS_TOKEN:-}
+      ACOUSTID_APP_KEY: ${ACOUSTID_APP_KEY:-}
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_interval: 1s
+      start_period: 5s
