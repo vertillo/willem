@@ -1,6 +1,6 @@
 # willem — Selezione, anteprima e navigazione
 
-Stato: proposta da approvare per il prototipo. Aggiorna la [specifica Inbox e Music library](2026-11-17-inbox-finalization-design.md) per le interazioni descritte qui.
+Stato: approvata per il prototipo. Aggiorna la [specifica Inbox e Music library](2026-11-17-inbox-finalization-design.md) per le interazioni descritte qui.
 
 ## Intento e perimetro
 
@@ -30,7 +30,7 @@ La selezione determina la coda di revisione. L’anteprima dell’Inbox riunisce
 - Indietro e Avanti del browser seguono i passaggi fra Inbox, Music library, History, Settings e le anteprime. Il ritorno dall’anteprima ripristina la pagina di partenza, l’editor se era aperto, la traccia attiva e il contesto della lista. **Back to edit** segue lo stesso percorso. Il ripristino della navigazione usa il contesto di vista e mantiene le bozze e le modifiche persistite anche dopo un ricaricamento. L’autenticazione continua a proteggere le viste.
 - Su desktop lo scroll di **Edit tags** si ferma ai limiti del pannello. Su telefono lo scroll della pagina rimane disponibile perché l’editor occupa lo spazio di lavoro.
 - Il dialog della cover mostra l’immagine alla dimensione più grande consentita dallo spazio disponibile, anche ingrandendo le immagini piccole. Conserva proporzioni, controlli visibili e chiusura con tastiera, e restituisce il focus al punto di apertura.
-- **Settings** permette di scegliere Argento Light o Argento Dark con effetto immediato e persistente. Il selettore rapido resta sincronizzato con Settings. L’icona e l’etichetta identificano Spotify, Deezer, Discogs e MusicBrainz dove oggi compare la fonte, per esempio fra i risultati del matching e nelle impostazioni delle fonti. Gli stati importanti hanno testo e icone riconoscibili. I colori degli stati e delle fonti danno più risalto ai punti utili senza sostituire le palette Argento.
+- Lo switch esistente nella barra in alto permette sempre di passare tra Argento Light e Argento Dark con effetto immediato e persistente. La scelta del tema in **Settings** è rinviata. L’icona e l’etichetta identificano Spotify, Deezer, Discogs e MusicBrainz dove oggi compare la fonte, per esempio fra i risultati del matching e nelle impostazioni delle fonti. Gli stati importanti hanno testo e icone riconoscibili. I colori degli stati e delle fonti danno più risalto ai punti utili senza sostituire le palette Argento.
 
 ## Verifica
 
