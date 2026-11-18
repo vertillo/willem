@@ -21,7 +21,7 @@
   const freshDemo = createDemoState(saved?.theme || initialTheme);
   let state = $state(scale ? { ...freshDemo, authenticated: saved?.authenticated ?? false, page: 'library' } : saved ?? freshDemo);
   let password=$state(''),loginError=$state(''),storageError=$state(''),notice=$state(loadWarnings.join(' '));
-  let heading=$state(), editorSession=$state(0);
+  let heading=$state(), editorSession=$state(0), listSession=$state(0);
   let reviewOrder = $state(null);
   let editorTab = $state('edit');
   let editorBulk = $state(untrack(() => state.editor.ids.length > 1));
@@ -72,9 +72,11 @@
   }
   function ensureDrafts(ids){for(const id of ids){const track=state.tracks.find(t=>t.id===id);if(track&&!state.drafts[id])state.drafts[id]=createDraft(track);}}
   function navigationEntry(back = false, scrollY = window.scrollY) {
+    const { filters, sort, selection, list } = context;
     return { page: state.page, view: state.view, editor: $state.snapshot(state.editor),
       previewScope: state.view === 'preview' ? $state.snapshot(previewScope) : undefined,
-      reviewOrder: $state.snapshot(reviewOrder), editorTab, editorBulk, scrollY, back };
+      reviewOrder: $state.snapshot(reviewOrder), editorTab, editorBulk, scrollY, back,
+      listContext: $state.snapshot({ filters, sort, selection, list }) };
   }
   function rememberNavigation() {
     if (scale || !state.authenticated) return;
@@ -94,6 +96,15 @@
     const trackIds = new Set(tracks.map(track => track.id));
     const editorIds = editor.ids.filter(id => trackIds.has(id));
     state.page = page;
+    if (entry.listContext) {
+      const { filters, sort, selection, list } = entry.listContext;
+      const pageState = state.pages[page];
+      pageState.filters = { ...filters };
+      pageState.sort = sort;
+      pageState.selection.ids = selection.ids.filter(id => trackIds.has(id));
+      pageState.list = { ...list, anchorId: trackIds.has(list.anchorId) ? list.anchorId : null };
+      listSession++;
+    }
     state.editor = { ids: editorIds, activeId: editorIds.includes(editor.activeId) ? editor.activeId : null, mode: editor.mode };
     reviewOrder = entry.reviewOrder?.filter(id => trackIds.has(id)) ?? null;
     editorTab = entry.editorTab;
@@ -112,6 +123,13 @@
       restoreNavigation(initial);
       focusView(initial.scrollY);
     }
+  });
+  $effect(() => {
+    if (scale || !state.authenticated) return;
+    // Scroll events can arrive every frame. Save the settled list position as one update.
+    const entry = navigationEntry(history.state?.willem?.back);
+    const timer = setTimeout(() => history.replaceState({ willem: { ...entry, scrollY: window.scrollY } }, ''), 200);
+    return () => clearTimeout(timer);
   });
   function popNavigation(event) {
     if (scale || !state.authenticated || !event.state?.willem) return;
@@ -392,7 +410,7 @@
       {#if state.pendingSearch?.status==='paused'&&state.view!=='history'}<div class="message"><span>Search paused after reload.</span><button onclick={()=>navigate('history')}>Resume in History</button></div>{/if}
       {#if state.view==='library'}
         <div class="library-layout" class:editing={!!activeTrack&&!state.pendingBatch}>
-          {#key state.page}
+          {#key state.page + listSession}
             <Library readRange={async options=>scale?readScaleRange(options):queryRange(state.tracks,{...query,...options})}
               page={state.page} filters={context.filters} sort={context.sort} selection={context.selection} list={context.list}
               {filterOptions} {reviewById} allIds={ids} {scale} scenario={state.scenario}

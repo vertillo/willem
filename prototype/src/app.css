@@ -39,7 +39,7 @@ button.artwork { padding: 0; min-height: 0; border: 0; }
 button.artwork:hover img { opacity: .85; }
 .cover-dialog { max-width: 96vw; max-height: 94dvh; overflow: auto; overscroll-behavior: contain; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
 .cover-dialog::backdrop { background: rgb(12 18 24 / .72); }
-.cover-dialog img { display: block; width: min(calc(96vw - 32px), calc((94dvh - 86px) * var(--cover-ratio)), 1280px); height: auto; max-width: 100%; margin: 0 auto 12px; object-fit: contain; }
+.cover-dialog img { display: block; width: min(calc(96vw - 32px), calc((94dvh - 86px) * var(--cover-ratio))); height: auto; max-width: 100%; margin: 0 auto 12px; object-fit: contain; }
 .cover-dialog button { display: flex; margin-left: auto; }
 .editor-footer { flex-wrap: wrap; gap: 8px; }
 @media (min-width: 761px) { .editor-panel { overscroll-behavior-y: contain; } }

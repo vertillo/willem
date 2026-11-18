@@ -8,6 +8,7 @@
   const labels={title:'Title',artist:'Artist',albumartist:'Album artist',album:'Album',year:'Year',date:'Release date',genre:'Genre',track:'Track',tracktotal:'Total tracks',disc:'Disc',disctotal:'Total discs',composer:'Composer',comment:'Comment',compilation:'Compilation',sourceIds:'Source IDs'};
   function text(value){if(value===true)return 'Yes';if(value===false)return 'No';if(value&&typeof value==='object')return JSON.stringify(value);return value||'—';}
   function different(a,b){return JSON.stringify(a)!==JSON.stringify(b);}
+  function duration(seconds){return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');}
 </script>
 <section class="preview surface">
   <button class="text-button back-button" onclick={onBack}><Icon name="left" size={17}/>Back to edit</button>
@@ -25,6 +26,9 @@
       {#if drafts[item.id]?.candidate}
         {@const candidate = drafts[item.id].candidate}
         <p class="small source-label"><Icon name={candidate.provider} size={16}/>{candidate.provider} · {candidate.version} · Similarity {candidate.score}/100</p>
+        {#if item.warnings.some(warning=>warning.code==='VERSION_DIFFERENCE')}
+          <p class="small">{duration(item.before.duration)} current · {duration(candidate.duration)} proposed</p>
+        {/if}
       {/if}
       {#each item.errors.filter(error=>error.code!=='APPROVAL_REQUIRED') as error}<p class="message error">{error.message}</p>{/each}
       {#each item.warnings as warning}<p class="message warning">{warning.message}</p>{/each}
