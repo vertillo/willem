@@ -12,6 +12,8 @@ npm run dev
 
 Open http://127.0.0.1:1846 and enter the demo password **demo**. The build preview uses the same port. Stop the development server before starting it.
 
+Open [the interactive theme preview](http://127.0.0.1:1846/theme-preview.html) to compare Brutalism, Archive, Studio, and Console. The app's sun/moon control switches light and dark mode. The preview keeps its own demo data for the browser tab. See the [design and UX review](../docs/theme-review.md) for the differences and findings.
+
 ```sh
 npm test
 npm run build
