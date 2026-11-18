@@ -1,0 +1,205 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"path"
+	"strings"
+
+	"modernc.org/sqlite"
+
+	"willem/internal/library"
+)
+
+func init() {
+	for name, transform := range map[string]func(string) string{
+		"willem_lower":         strings.ToLower,
+		"willem_duplicate_key": library.DuplicateKey,
+		"willem_folder":        path.Dir,
+	} {
+		sqlite.MustRegisterDeterministicScalarFunction(name, 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+			text, _ := args[0].(string)
+			return transform(text), nil
+		})
+	}
+}
+
+func sqlFilter(q library.Query) (string, []any) {
+	clauses := []string{"root=?"}
+	values := []any{q.View}
+	add := func(clause string, value any) {
+		clauses = append(clauses, clause)
+		values = append(values, value)
+	}
+	if q.Format != "" && q.Format != "all" {
+		add("format=?", q.Format)
+	}
+	if term := strings.ToLower(strings.TrimSpace(q.Search)); term != "" {
+		add("instr(willem_lower(relative_path || ' ' || COALESCE(tags->>'$.title','') || ' ' || COALESCE(tags->>'$.artist','') || ' ' || COALESCE(tags->>'$.album','')),?)>0", term)
+	}
+	if q.MissingCover {
+		clauses = append(clauses, "cover_id=''")
+	}
+	if q.View == "inbox" {
+		status := "CASE WHEN NOT writable OR probe_error<>'' THEN 'blocked' ELSE COALESCE((SELECT NULLIF(status,'') FROM drafts WHERE track_id=tracks.id AND base_revision=tracks.revision),'review') END"
+		if q.Status != "" && q.Status != "all" {
+			add(status+"=?", q.Status)
+		}
+		if q.MoveIssues {
+			clauses = append(clauses, "("+status+")='blocked'")
+		}
+		if q.MissingTags {
+			clauses = append(clauses, "(trim(COALESCE(tags->>'$.title[0]',''))='' OR trim(COALESCE(tags->>'$.artist[0]',''))='' OR trim(COALESCE(tags->>'$.album[0]',''))='')")
+		}
+		if q.Folder != "" {
+			add("instr(relative_path, ? || '/')=1", q.Folder)
+		}
+		if q.Provider != "" {
+			add("(SELECT provider FROM drafts WHERE track_id=tracks.id AND base_revision=tracks.revision)=?", q.Provider)
+		}
+		if q.MinScore != nil {
+			add("(SELECT score FROM drafts WHERE track_id=tracks.id AND base_revision=tracks.revision)>=?", *q.MinScore)
+		}
+		if q.MaxScore != nil {
+			add("(SELECT score FROM drafts WHERE track_id=tracks.id AND base_revision=tracks.revision)<=?", *q.MaxScore)
+		}
+	} else {
+		if q.Album != "" {
+			add("tags->>'$.album[0]'=?", q.Album)
+		}
+		if q.Year != "" {
+			add("tags->>'$.year[0]'=?", q.Year)
+		}
+		if q.Genre != "" {
+			add("tags->>'$.genre[0]'=?", q.Genre)
+		}
+		if q.FinalizedFrom != "" {
+			add("substr(finalized_at,1,10)>=?", q.FinalizedFrom)
+		}
+		if q.FinalizedTo != "" {
+			add("substr(finalized_at,1,10)<=?", q.FinalizedTo)
+		}
+	}
+	return strings.Join(clauses, " AND "), values
+}
+
+func sortTracks(q library.Query) string {
+	if q.View == "inbox" {
+		if q.Sort == "review" {
+			return "CASE WHEN NOT writable OR probe_error<>'' THEN 1 WHEN (SELECT status FROM drafts WHERE track_id=tracks.id AND base_revision=tracks.revision)='ready' THEN 2 ELSE 0 END, arrived_at DESC, id"
+		}
+		return "arrived_at DESC, id"
+	}
+	switch q.Sort {
+	case "artist":
+		return "willem_lower(tags->>'$.artist[0]'), id"
+	case "year":
+		return "CAST(tags->>'$.year[0]' AS INTEGER), id"
+	case "finalized":
+		return "finalized_at DESC, id"
+	default:
+		return "willem_lower(tags->>'$.title[0]'), id"
+	}
+}
+
+func (s *Store) ListTracks(ctx context.Context, q library.Query, offset, limit int) (library.Page, error) {
+	var page library.Page
+	if !q.Valid() || offset < 0 {
+		return page, library.ErrInvalid
+	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return page, err
+	}
+	defer tx.Rollback()
+	filter, args := sqlFilter(q)
+	if page.Generation, err = generation(ctx, tx); err != nil {
+		return page, err
+	}
+	if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM tracks WHERE "+filter, args...).Scan(&page.Total); err != nil {
+		return page, err
+	}
+	page.Items, err = tracksFromRows(tx.QueryContext(ctx, "SELECT "+trackColumns+" FROM tracks WHERE "+filter+" ORDER BY "+sortTracks(q)+" LIMIT ? OFFSET ?", append(args, pageLimit(limit), offset)...))
+	return page, err
+}
+
+func generation(ctx context.Context, tx *sql.Tx) (int64, error) {
+	var value int64
+	err := tx.QueryRowContext(ctx, "SELECT generation FROM library_state WHERE slot=1").Scan(&value)
+	return value, err
+}
+
+func advanceGeneration(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, "UPDATE library_state SET generation=generation+1 WHERE slot=1")
+	return err
+}
+
+func tracksFromRows(rows *sql.Rows, err error) ([]library.Track, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	tracks := []library.Track{}
+	for rows.Next() {
+		track, _, err := readTrack(rows)
+		if err != nil {
+			return nil, err
+		}
+		tracks = append(tracks, track)
+	}
+	return tracks, rows.Err()
+}
+
+func pageLimit(limit int) int {
+	if limit <= 0 {
+		return 50
+	}
+	return min(limit, 100)
+}
+
+func (s *Store) Related(ctx context.Context, id, kind string, offset, limit int) ([]library.Track, error) {
+	if offset < 0 {
+		return nil, library.ErrInvalid
+	}
+	track, found, err := s.TrackByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, library.ErrNotFound
+	}
+	var condition string
+	var args []any
+	first := func(key string) string {
+		if values := track.Tags[key]; len(values) > 0 {
+			return values[0]
+		}
+		return ""
+	}
+	switch kind {
+	case "album":
+		if first("album") == "" {
+			return []library.Track{}, nil
+		}
+		artist := first("albumartist")
+		if artist == "" {
+			artist = first("artist")
+		}
+		condition = "root=? AND willem_lower(tags->>'$.album[0]')=? AND willem_lower(COALESCE(tags->>'$.albumartist[0]',tags->>'$.artist[0]'))=?"
+		args = []any{track.Root, strings.ToLower(first("album")), strings.ToLower(artist)}
+	case "folder":
+		condition = "root=? AND willem_folder(relative_path)=?"
+		args = []any{track.Root, path.Dir(track.RelativePath)}
+	case "duplicates":
+		title, artist := library.DuplicateKey(first("title")), library.DuplicateKey(first("artist"))
+		if title == "" || artist == "" {
+			return []library.Track{}, nil
+		}
+		condition = "id<>? AND willem_duplicate_key(tags->>'$.title[0]')=? AND willem_duplicate_key(tags->>'$.artist[0]')=?"
+		args = []any{id, title, artist}
+	default:
+		return nil, library.ErrInvalid
+	}
+	return tracksFromRows(s.db.QueryContext(ctx, "SELECT "+trackColumns+" FROM tracks WHERE "+condition+" ORDER BY id LIMIT ? OFFSET ?", append(args, pageLimit(limit), offset)...))
+}

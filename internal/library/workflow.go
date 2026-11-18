@@ -1,0 +1,207 @@
+package library
+
+import (
+	"errors"
+	"path/filepath"
+	"strings"
+	"unicode"
+)
+
+var (
+	ErrInvalid  = errors.New("invalid library request")
+	ErrNotFound = errors.New("library resource not found")
+	ErrStale    = errors.New("library data changed")
+)
+
+type Query struct {
+	View          string   `json:"view"`
+	Sort          string   `json:"sort"`
+	Search        string   `json:"search"`
+	Format        string   `json:"format"`
+	Status        string   `json:"status"`
+	Folder        string   `json:"folder"`
+	MissingTags   bool     `json:"missingTags"`
+	MissingCover  bool     `json:"missingCover"`
+	Provider      string   `json:"provider"`
+	MinScore      *float64 `json:"minScore"`
+	MaxScore      *float64 `json:"maxScore"`
+	MoveIssues    bool     `json:"moveIssues"`
+	Album         string   `json:"album"`
+	Year          string   `json:"year"`
+	Genre         string   `json:"genre"`
+	FinalizedFrom string   `json:"finalizedFrom"`
+	FinalizedTo   string   `json:"finalizedTo"`
+}
+
+func (q Query) Valid() bool {
+	if len(q.Search) > 500 || len(q.Folder) > 4096 || (q.Folder != "" && !filepath.IsLocal(q.Folder)) {
+		return false
+	}
+	for _, limit := range []*float64{q.MinScore, q.MaxScore} {
+		if limit != nil && (*limit < 0 || *limit > 100) {
+			return false
+		}
+	}
+	if q.MinScore != nil && q.MaxScore != nil && *q.MinScore > *q.MaxScore {
+		return false
+	}
+	switch q.View {
+	case "inbox":
+		return (q.Sort == "" || q.Sort == "arrival" || q.Sort == "review") &&
+			(q.Status == "" || q.Status == "all" || q.Status == "review" || q.Status == "ready" || q.Status == "blocked")
+	case "library":
+		return q.Sort == "" || q.Sort == "title" || q.Sort == "artist" || q.Sort == "year" || q.Sort == "finalized"
+	default:
+		return false
+	}
+}
+
+type Page struct {
+	Items      []Track `json:"items"`
+	Total      int     `json:"total"`
+	Generation int64   `json:"generation"`
+}
+
+type Selection struct {
+	Query Query    `json:"query"`
+	All   bool     `json:"all"`
+	IDs   []string `json:"ids"`
+}
+
+type ScopeEdit struct {
+	Include []string `json:"include"`
+	Exclude []string `json:"exclude"`
+	Filter  *Query   `json:"filter"`
+}
+
+type Scope struct {
+	ID            string `json:"id"`
+	Selected      int    `json:"selected"`
+	OutsideFilter int    `json:"outsideFilter"`
+	Generation    int64  `json:"generation"`
+}
+
+type TrackRevision struct {
+	ID       string `json:"trackId"`
+	Revision int64  `json:"revision"`
+}
+
+type SavedView struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Query Query  `json:"query"`
+}
+
+type Draft struct {
+	TrackID          string   `json:"trackId"`
+	TrackRevision    int64    `json:"trackRevision"`
+	Version          int64    `json:"version"`
+	Set              Tags     `json:"set"`
+	Clear            []string `json:"clear"`
+	CoverID          *string  `json:"coverId"`
+	CandidateID      string   `json:"candidateId,omitempty"`
+	Provider         string   `json:"provider,omitempty"`
+	Score            *float64 `json:"score,omitempty"`
+	ApprovedRevision int64    `json:"approvedRevision,omitempty"`
+}
+
+type DraftPatch struct {
+	TrackRevision int64    `json:"trackRevision"`
+	Version       int64    `json:"version"`
+	Generation    *int64   `json:"generation"`
+	Set           Tags     `json:"set"`
+	Clear         []string `json:"clear"`
+	CoverID       *string  `json:"coverId"`
+}
+
+func (p DraftPatch) Valid() bool {
+	const editable = "|title|artist|albumartist|album|genre|date|year|track|tracktotal|disc|disctotal|composer|comment|compilation|"
+	validField := func(field string) bool {
+		return field != "" && !strings.ContainsRune(field, '|') && strings.Contains(editable, "|"+field+"|")
+	}
+	for field, values := range p.Set {
+		if !validField(field) || len(values) == 0 || len(values) > 32 {
+			return false
+		}
+		for _, value := range values {
+			if len(value) > 4096 || strings.ContainsRune(value, 0) {
+				return false
+			}
+		}
+	}
+	for _, field := range p.Clear {
+		if !validField(field) || p.Set[field] != nil {
+			return false
+		}
+	}
+	return p.CoverID == nil || len(*p.CoverID) <= 128
+}
+
+func (d *Draft) Apply(p DraftPatch) {
+	if d.Set == nil {
+		d.Set = Tags{}
+	}
+	for field, values := range p.Set {
+		d.Set[field] = values
+	}
+	for _, field := range p.Clear {
+		delete(d.Set, field)
+	}
+	for _, field := range d.Clear {
+		if _, set := p.Set[field]; !set && !containsField(p.Clear, field) {
+			p.Clear = append(p.Clear, field)
+		}
+	}
+	d.Clear = p.Clear
+	if p.CoverID != nil {
+		d.CoverID = p.CoverID
+	}
+	d.ApprovedRevision = 0
+	d.Version++
+}
+
+func containsField(fields []string, field string) bool {
+	for _, existing := range fields {
+		if existing == field {
+			return true
+		}
+	}
+	return false
+}
+
+func DuplicateKey(text string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, text)
+}
+
+type Settings struct {
+	Pattern   string   `json:"pattern"`
+	Providers []string `json:"providers"`
+}
+
+var DefaultSettings = Settings{Pattern: "{artist} - {title}", Providers: []string{"MusicBrainz", "Spotify", "Deezer", "Discogs"}}
+
+func ValidPattern(pattern string) bool {
+	if len(pattern) > 240 || strings.TrimSpace(pattern) == "" || strings.ContainsAny(pattern, "/\\\x00") {
+		return false
+	}
+	for pattern != "" {
+		start := strings.IndexAny(pattern, "{}")
+		if start < 0 {
+			return true
+		}
+		if pattern[start] == '}' {
+			return false
+		}
+		token, rest, found := strings.Cut(pattern[start+1:], "}")
+		if !found || !containsField([]string{"artist", "albumartist", "title", "album", "year", "track", "disc"}, token) {
+			return false
+		}
+		pattern = rest
+	}
+	return true
+}

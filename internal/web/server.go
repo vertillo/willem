@@ -26,7 +26,7 @@ type Config struct {
 	Origin                string
 	PasswordHash          string
 	AllowInsecureLoopback bool
-	Library               TrackIndex
+	Library               LibraryStore
 	now                   func() time.Time
 }
 
@@ -77,7 +77,7 @@ func New(cfg Config) (http.Handler, error) {
 		writeJSON(w, http.StatusOK, map[string]any{"authenticated": true, "csrfToken": state.csrf})
 	}))
 	mux.HandleFunc("DELETE /api/session", s.requireSession(true, s.signOut))
-	mux.HandleFunc("GET /api/tracks/{id}", s.requireSession(false, s.track))
+	s.workflowRoutes(mux)
 	mux.HandleFunc("/api/", s.requireSession(false, func(w http.ResponseWriter, _ *http.Request, _ session) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "This resource was not found.")
 	}))
