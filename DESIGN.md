@@ -80,7 +80,7 @@ Controls have 6 px radii. Workspace panels have 10 px radii. Filter chips use a 
 
 ## Components
 
-The cover opens the artwork at viewport scale. Edit tags and Find match act on one row and preserve the selection. They appear directly on desktop and in a row actions popover on phones. Clicking a row, its title or its checkbox toggles selection. The selection bar reports items outside the current filter. Previous and Next in the editor action bar browse the selected tracks. Editor sections separate matches from manual tags. Metadata source icons accompany their names. Review move shows tracks needing approval, ready tracks and blockers before confirmation. History reports outcomes per file and exposes undo for the most recent retained operation.
+The cover opens the artwork at viewport scale. Edit track and Find match appear directly on desktop and in a row actions popover on phones. Edit track starts on that row, with Previous and Next available when the track is part of a multiple selection. Find match searches one track. Edit selected opens the group, and the Edit all checkbox enables bulk editing. Clicking a row, its title or its checkbox toggles selection. The selection bar reports items outside the current filter. Editor sections separate matches from manual tags. Metadata source icons accompany their names. Review move shows tracks needing approval, ready tracks and blockers before confirmation. History reports outcomes per file and exposes undo for the most recent retained operation.
 
 ## Do’s and Don’ts
 

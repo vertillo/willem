@@ -4,7 +4,7 @@
   import { getWindow } from '../lib/window.js';
   import Artwork from './Artwork.svelte';
   import Icon from './Icon.svelte';
-  let { readRange, page, filters, sort, filterOptions, reviewById, selection, list, onFilters, onSelection, onList, onOpenTrack, onFindTrack, onEditSelection, onFindMatches, allIds = [], scale = false, scenario = 'normal', refreshKey = 0, busy, onMove,
+  let { readRange, page, filters, sort, filterOptions, reviewById, selection, list, onFilters, onSelection, onList, onEditTrack, onFindTrack, onEditSelection, onFindMatches, allIds = [], scale = false, scenario = 'normal', refreshKey = 0, busy, onMove,
     savedViews, onSaveView, onRestoreView, onChangeView } = $props();
   let box = $state(), height = $state(470), rowHeight = $state(matchMedia('(max-width:760px)').matches ? 80 : 64);
   let total = $derived(scale ? 100000 : allIds.length);
@@ -199,7 +199,7 @@
         <button class="primary inbox-workflow-action" disabled={busy || !selection.ids.length} onclick={onMove}>Review move <Icon name="arrow" size={16}/></button>
       {/if}
       {#if selection.ids.length}
-        <button disabled={busy} onclick={onFindMatches}><Icon name="search" size={16}/>Find matches</button><button disabled={busy} onclick={onEditSelection}>Edit tags</button>
+        <button disabled={busy} onclick={onFindMatches}><Icon name="search" size={16}/>Find matches</button><button disabled={busy} onclick={onEditSelection}>Edit selected ({selection.ids.length})</button>
       {/if}
     </div>
   {/if}
@@ -223,12 +223,12 @@
             {#if !scale}
               <td class="actions-col">
                 <div class="row-actions">
-                  <button id={'row-edit-'+track.id} aria-label={'Edit tags for '+trackTitle} title="Edit tags" disabled={busy} onclick={event=>onOpenTrack(track.id,event.currentTarget.id)}><Icon name="edit" size={16}/><span>Edit tags</span></button>
+                  <button id={'row-edit-'+track.id} aria-label={'Edit track '+trackTitle} title="Edit track" disabled={busy} onclick={event=>onEditTrack(track.id,event.currentTarget.id)}><Icon name="edit" size={16}/><span>Edit track</span></button>
                   <button id={'row-find-'+track.id} aria-label={'Find match for '+trackTitle} title="Find match" disabled={busy} onclick={event=>onFindTrack(track.id,event.currentTarget.id)}><Icon name="search" size={16}/><span>Find match</span></button>
                 </div>
                 <button class="row-actions-trigger" id={'row-actions-'+track.id} popovertarget={'row-menu-'+track.id} aria-label={'Actions for '+trackTitle} disabled={busy}><Icon name="more"/></button>
                 <div class="row-actions-menu" id={'row-menu-'+track.id} popover>
-                  <button disabled={busy} popovertarget={'row-menu-'+track.id} popovertargetaction="hide" onclick={()=>onOpenTrack(track.id,'row-actions-'+track.id)}><Icon name="edit" size={16}/>Edit tags</button>
+                  <button disabled={busy} popovertarget={'row-menu-'+track.id} popovertargetaction="hide" onclick={()=>onEditTrack(track.id,'row-actions-'+track.id)}><Icon name="edit" size={16}/>Edit track</button>
                   <button disabled={busy} popovertarget={'row-menu-'+track.id} popovertargetaction="hide" onclick={()=>onFindTrack(track.id,'row-actions-'+track.id)}><Icon name="search" size={16}/>Find match</button>
                 </div>
               </td>

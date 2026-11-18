@@ -192,24 +192,27 @@
     const visible = new Set(ids);
     return [...ids.filter(id => selected.has(id)), ...selectionIds.filter(id => !visible.has(id))];
   }
-  function editTracks(trackIds, mode = 'single', continuing = false) {
+  function editTracks(trackIds, { mode = 'single', continuing = false, activeId = trackIds[0], bulk = trackIds.length > 1 } = {}) {
     if (state.pendingBatch || !trackIds.length) return;
     if (!continuing) {
       editorOpener = undefined;
       reviewOrder = selectedReviewOrder();
     }
     ensureDrafts(trackIds);
-    state.editor = { ids: [...trackIds], activeId: trackIds[0], mode };
+    state.editor = { ids: [...trackIds], activeId, mode };
     editorTab = state.pendingSearch?.status === 'running' ? 'matches' : 'edit';
-    editorBulk = trackIds.length > 1;
+    editorBulk = bulk;
     editorSession++;
   }
-  function openTrack(id, opener) {
-    editTracks([id]);
+  function openTrack(id, opener, trackIds = [id]) {
+    editTracks(trackIds, { activeId: id, bulk: false });
     editorOpener = opener;
     focusEditor();
   }
-  function editSelection() { editTracks(selectedReviewOrder()); focusEditor(); }
+  function editRowTrack(id, opener) {
+    openTrack(id, opener, context.selection.ids.includes(id) ? selectedReviewOrder() : [id]);
+  }
+  function editSelection() { editTracks(selectedReviewOrder(), { bulk: false }); focusEditor(); }
   function saveAndNext() {
     if (busy || !activeTrack || !checkpoint($state.snapshot(state))) return;
     reviewOrder ??= selectedReviewOrder();
@@ -219,7 +222,7 @@
       if (state.editor.ids.includes(next)) {
         state.editor.activeId = next;
         editorTab = 'edit';
-      } else editTracks([next], 'single', true);
+      } else editTracks([next], { continuing: true });
       focusEditor();
     } else notice = 'Draft saved. No more selected tracks to review.';
   }
@@ -229,8 +232,7 @@
     const group = reviewGroup(state.tracks, activeTrack, kind);
     const members = [activeId, ...group.map(track => track.id).filter(id => id !== activeId)];
     context.selection.ids = members;
-    editTracks(selectedReviewOrder(), kind === 'album' ? 'album' : 'single');
-    state.editor.activeId = activeId;
+    editTracks(selectedReviewOrder(), { activeId, mode: kind === 'album' ? 'album' : 'single' });
     focusEditor();
   }
   function openFile(id) {
@@ -300,7 +302,8 @@
   function beginSearch(ids,query='',fingerprint=false){if(state.pendingBatch||!ids.length){notice='Finish or cancel the current operation first.';return;}ensureDrafts(ids);state.pendingSearch={ids:[...ids],cursor:0,status:'running',query,fingerprint,mode:state.editor.mode,providers:[...state.settings.providers],candidatesById:{}};}
   function findSelection() {
     if (busy || !context.selection.ids.length) return;
-    editSelection();
+    editTracks(selectedReviewOrder());
+    focusEditor();
     editorTab = 'matches';
     beginSearch(state.editor.ids);
   }
@@ -464,7 +467,7 @@
               {filterOptions} {reviewById} allIds={ids} {scale} scenario={state.scenario}
               refreshKey={state.tracks.map(t=>t.id+':'+t.revision).join(',')+ids.join(',')}
               onFilters={setFilter} onSelection={selected=>context.selection.ids=selected}
-              onList={value=>{if(!scale)context.list=value;}} onOpenTrack={openTrack} onFindTrack={findTrack} onEditSelection={editSelection}
+              onList={value=>{if(!scale)context.list=value;}} onEditTrack={editRowTrack} onFindTrack={findTrack} onEditSelection={editSelection}
               onFindMatches={findSelection} {busy}
               onMove={()=>openPreview(context.selection.ids)}
               savedViews={context.savedViews ?? []} onSaveView={saveView} onRestoreView={restoreView} onChangeView={changeView}/>
