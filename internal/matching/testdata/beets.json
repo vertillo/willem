@@ -1,0 +1,551 @@
+{
+  "assignments": [
+    {
+      "album": {
+        "components": {
+          "country": 0.04807692307692307,
+          "missing_tracks": 0.08653846153846154,
+          "year": 0.003561253561253561
+        },
+        "value": 0.13817663817663817
+      },
+      "cost": 0.0,
+      "extraItems": 0,
+      "extraTracks": 1,
+      "items": [
+        {
+          "artist": "Artist",
+          "discPosition": 0,
+          "durationMs": 200000,
+          "releasePosition": 2,
+          "source": "",
+          "title": "Two",
+          "trackPosition": 2
+        },
+        {
+          "artist": "Artist",
+          "discPosition": 0,
+          "durationMs": 175000,
+          "releasePosition": 1,
+          "source": "",
+          "title": "One",
+          "trackPosition": 1
+        }
+      ],
+      "pairs": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "recommendation": "medium",
+      "tracks": [
+        {
+          "artist": "Artist",
+          "discPosition": 0,
+          "durationMs": 175000,
+          "releasePosition": 1,
+          "source": "",
+          "title": "One",
+          "trackPosition": 1
+        },
+        {
+          "artist": "Artist",
+          "discPosition": 0,
+          "durationMs": 200000,
+          "releasePosition": 2,
+          "source": "",
+          "title": "Two",
+          "trackPosition": 2
+        },
+        {
+          "artist": "Other",
+          "discPosition": 0,
+          "durationMs": 170000,
+          "releasePosition": 3,
+          "source": "",
+          "title": "Three",
+          "trackPosition": 3
+        }
+      ]
+    },
+    {
+      "album": {
+        "components": {
+          "country": 0.04950495049504951,
+          "unmatched_tracks": 0.0594059405940594,
+          "year": 0.003667033370003667
+        },
+        "value": 0.11257792445911256
+      },
+      "cost": 0.0,
+      "extraItems": 1,
+      "extraTracks": 0,
+      "items": [
+        {
+          "artist": "Artist",
+          "discPosition": 0,
+          "durationMs": 175000,
+          "releasePosition": 1,
+          "source": "",
+          "title": "One",
+          "trackPosition": 1
+        },
+        {
+          "artist": "Artist",
+          "discPosition": 0,
+          "durationMs": 200000,
+          "releasePosition": 2,
+          "source": "",
+          "title": "Two",
+          "trackPosition": 2
+        },
+        {
+          "artist": "Other",
+          "discPosition": 0,
+          "durationMs": 60000,
+          "releasePosition": 3,
+          "source": "",
+          "title": "Bonus",
+          "trackPosition": 3
+        }
+      ],
+      "pairs": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "recommendation": "medium",
+      "tracks": [
+        {
+          "artist": "Artist",
+          "discPosition": 0,
+          "durationMs": 175000,
+          "releasePosition": 1,
+          "source": "",
+          "title": "One",
+          "trackPosition": 1
+        },
+        {
+          "artist": "Artist",
+          "discPosition": 0,
+          "durationMs": 200000,
+          "releasePosition": 2,
+          "source": "",
+          "title": "Two",
+          "trackPosition": 2
+        }
+      ]
+    },
+    {
+      "album": {
+        "components": {
+          "country": 0.05263157894736842,
+          "year": 0.003898635477582846
+        },
+        "value": 0.056530214424951264
+      },
+      "cost": 0.0,
+      "extraItems": 0,
+      "extraTracks": 0,
+      "items": [
+        {
+          "artist": "Other",
+          "discPosition": 0,
+          "durationMs": 180000,
+          "releasePosition": 0,
+          "source": "",
+          "title": "Same",
+          "trackPosition": 0
+        },
+        {
+          "artist": "Other",
+          "discPosition": 0,
+          "durationMs": 180000,
+          "releasePosition": 0,
+          "source": "",
+          "title": "Same",
+          "trackPosition": 0
+        }
+      ],
+      "pairs": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "recommendation": "medium",
+      "tracks": [
+        {
+          "artist": "Other",
+          "discPosition": 0,
+          "durationMs": 180000,
+          "releasePosition": 0,
+          "source": "",
+          "title": "Same",
+          "trackPosition": 0
+        },
+        {
+          "artist": "Other",
+          "discPosition": 0,
+          "durationMs": 180000,
+          "releasePosition": 0,
+          "source": "",
+          "title": "Same",
+          "trackPosition": 0
+        }
+      ]
+    }
+  ],
+  "commit": "00724b78377d06151ac6c672f3b2ba23b2688bfa",
+  "rank": [
+    {
+      "candidates": [
+        {
+          "artist": "Artist",
+          "discPosition": 1,
+          "durationMs": 204000,
+          "releasePosition": 3,
+          "source": "",
+          "title": "Refrain",
+          "trackPosition": 3
+        },
+        {
+          "artist": "Different",
+          "discPosition": 2,
+          "durationMs": 260000,
+          "releasePosition": 6,
+          "source": "",
+          "title": "Refrain",
+          "trackPosition": 6
+        },
+        {
+          "artist": "Artist",
+          "discPosition": 1,
+          "durationMs": 200000,
+          "releasePosition": 3,
+          "source": "",
+          "title": "Refrain (Live)",
+          "trackPosition": 3
+        }
+      ],
+      "expected": [
+        {
+          "components": {
+            "track_title": 0.03636363636363636
+          },
+          "value": 0.03636363636363636
+        },
+        {
+          "components": {
+            "medium": 0.1111111111111111,
+            "track_artist": 0.19753086419753085,
+            "track_index": 0.1111111111111111,
+            "track_length": 0.2222222222222222,
+            "track_title": 0.03636363636363636
+          },
+          "value": 0.6783389450056116
+        },
+        {
+          "components": {},
+          "value": 0.0
+        }
+      ],
+      "order": [
+        2,
+        0,
+        1
+      ],
+      "original": {
+        "artist": "Artist",
+        "discPosition": 1,
+        "durationMs": 200000,
+        "releasePosition": 3,
+        "source": "",
+        "title": "Refrain (Live)",
+        "trackPosition": 3
+      },
+      "recommendation": "strong"
+    },
+    {
+      "candidates": [
+        {
+          "artist": "Artist",
+          "discPosition": 0,
+          "durationMs": 120000,
+          "releasePosition": 0,
+          "source": "",
+          "title": "Different title",
+          "trackPosition": 0
+        }
+      ],
+      "expected": [
+        {
+          "components": {
+            "track_length": 0.4,
+            "track_title": 0.3857142857142858
+          },
+          "value": 0.7857142857142858
+        }
+      ],
+      "order": [
+        0
+      ],
+      "original": {
+        "artist": "Various Artists",
+        "discPosition": 0,
+        "durationMs": 0,
+        "releasePosition": 0,
+        "source": "",
+        "title": "Untitled",
+        "trackPosition": 0
+      },
+      "recommendation": "low"
+    },
+    {
+      "candidates": [
+        {
+          "artist": "Artist",
+          "discPosition": 1,
+          "durationMs": 180000,
+          "releasePosition": 2,
+          "source": "Spotify",
+          "title": "Truth",
+          "trackPosition": 2
+        },
+        {
+          "artist": "Artist",
+          "discPosition": 1,
+          "durationMs": 180000,
+          "releasePosition": 2,
+          "source": "MusicBrainz",
+          "title": "Truth",
+          "trackPosition": 2
+        }
+      ],
+      "expected": [
+        {
+          "components": {
+            "data_source": 0.09090909090909091
+          },
+          "value": 0.09090909090909091
+        },
+        {
+          "components": {},
+          "value": 0.0
+        }
+      ],
+      "order": [
+        1,
+        0
+      ],
+      "original": {
+        "artist": "Artist",
+        "discPosition": 1,
+        "durationMs": 180000,
+        "releasePosition": 2,
+        "source": "MusicBrainz",
+        "title": "Truth",
+        "trackPosition": 2
+      },
+      "recommendation": "strong"
+    },
+    {
+      "candidates": [
+        {
+          "artist": "Artist",
+          "discPosition": 2,
+          "durationMs": 225000,
+          "releasePosition": 2,
+          "source": "",
+          "title": "Track",
+          "trackPosition": 2
+        },
+        {
+          "artist": "Artist",
+          "discPosition": 1,
+          "durationMs": 200000,
+          "releasePosition": 1,
+          "source": "Discogs",
+          "title": "Track",
+          "trackPosition": 1
+        }
+      ],
+      "expected": [
+        {
+          "components": {
+            "medium": 0.1111111111111111,
+            "track_index": 0.1111111111111111,
+            "track_length": 0.1111111111111111
+          },
+          "value": 0.3333333333333333
+        },
+        {
+          "components": {
+            "data_source": 0.09090909090909091
+          },
+          "value": 0.09090909090909091
+        }
+      ],
+      "order": [
+        1,
+        0
+      ],
+      "original": {
+        "artist": "Artist",
+        "discPosition": 1,
+        "durationMs": 200000,
+        "releasePosition": 1,
+        "source": "",
+        "title": "Track",
+        "trackPosition": 1
+      },
+      "recommendation": "medium"
+    },
+    {
+      "candidates": [
+        {
+          "artist": "Other",
+          "discPosition": 0,
+          "durationMs": 220000,
+          "releasePosition": 0,
+          "source": "",
+          "title": "Very Different",
+          "trackPosition": 0
+        },
+        {
+          "artist": "Someone",
+          "discPosition": 0,
+          "durationMs": 99000,
+          "releasePosition": 0,
+          "source": "",
+          "title": "Unrelated",
+          "trackPosition": 0
+        }
+      ],
+      "expected": [
+        {
+          "components": {
+            "track_artist": 0.2380952380952381,
+            "track_length": 0.09523809523809523,
+            "track_title": 0.3956043956043956
+          },
+          "value": 0.7289377289377289
+        },
+        {
+          "components": {
+            "track_artist": 0.2857142857142857,
+            "track_length": 0.2857142857142857,
+            "track_title": 0.42857142857142855
+          },
+          "value": 1.0
+        }
+      ],
+      "order": [
+        0,
+        1
+      ],
+      "original": {
+        "artist": "Artist",
+        "discPosition": 0,
+        "durationMs": 200000,
+        "releasePosition": 0,
+        "source": "",
+        "title": "Song",
+        "trackPosition": 0
+      },
+      "recommendation": "low"
+    },
+    {
+      "candidates": [],
+      "expected": [],
+      "order": [],
+      "original": {
+        "artist": "",
+        "discPosition": 0,
+        "durationMs": 0,
+        "releasePosition": 0,
+        "source": "",
+        "title": "Nothing",
+        "trackPosition": 0
+      },
+      "recommendation": "none"
+    }
+  ],
+  "strings": [
+    {
+      "a": null,
+      "b": null,
+      "expected": 0.0
+    },
+    {
+      "a": null,
+      "b": "",
+      "expected": 1.0
+    },
+    {
+      "a": "Björk",
+      "b": "BJORK",
+      "expected": 0.0
+    },
+    {
+      "a": "東京",
+      "b": "Dong Jing",
+      "expected": 0.0
+    },
+    {
+      "a": "Artist feat. Guest",
+      "b": "Artist",
+      "expected": 0.06
+    },
+    {
+      "a": "The Band",
+      "b": "Band, The",
+      "expected": 0.0
+    },
+    {
+      "a": "You & Me",
+      "b": "you and me",
+      "expected": 0.0
+    },
+    {
+      "a": "Track (Live)",
+      "b": "Track",
+      "expected": 0.13333333333333333
+    },
+    {
+      "a": "Song [Remix]",
+      "b": "Song",
+      "expected": 0.16666666666666666
+    },
+    {
+      "a": "a",
+      "b": "b",
+      "expected": 1.0
+    },
+    {
+      "a": "Title (Single)",
+      "b": "Title",
+      "expected": 0.0
+    },
+    {
+      "a": "L’amour",
+      "b": "L Amour",
+      "expected": 0.0
+    }
+  ],
+  "year": 2026
+}

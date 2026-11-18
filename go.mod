@@ -3,6 +3,8 @@ module willem
 go 1.27.4
 
 require (
+	github.com/PloyBox/go-lap v0.1.0
+	github.com/mozillazg/go-unidecode v0.2.0
 	github.com/tommyo123/mtag v1.0.2
 	golang.org/x/crypto v0.59.0
 	modernc.org/sqlite v1.62.0

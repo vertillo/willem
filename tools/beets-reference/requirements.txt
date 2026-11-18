@@ -1,0 +1,20 @@
+beets @ https://github.com/beetbox/beets/archive/00724b78377d06151ac6c672f3b2ba23b2688bfa.tar.gz
+certifi==2026.10.23
+charset-normalizer==3.5.2
+confuse==2.3.1
+filetype==1.2.0
+idna==3.20
+jellyfish==1.3.0
+lap==0.5.14
+mediafile==0.17.0
+mutagen==1.48.1
+numpy==2.5.5
+packaging==26.3
+platformdirs==4.14.7
+pyrate-limiter==4.5.1
+pyyaml==6.0.3
+requests==2.34.2
+requests-ratelimiter==0.10.0
+typing-extensions==4.16.0
+unidecode==1.4.0
+urllib3==2.8.0
