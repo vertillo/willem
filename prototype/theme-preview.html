@@ -15,7 +15,21 @@
         <option value="hi-fi">Hi-Fi</option>
         <option value="canopy">Canopy</option>
         <option value="label">Label</option>
+        <optgroup label="On Air">
+          <option value="on-air-acid">On Air · Acid</option>
+          <option value="on-air-ultraviolet">On Air · Ultraviolet</option>
+          <option value="on-air-tangerine">On Air · Tangerine</option>
+          <option value="on-air-tidal">On Air · Tidal</option>
+        </optgroup>
       </select>
+      <div class="on-air-options" hidden>
+        <label for="accent-placement">Accent placement</label>
+        <select id="accent-placement">
+          <option value="sections">Sections and actions</option>
+          <option value="actions">Actions only</option>
+          <option value="ambient">Navigation and surfaces</option>
+        </select>
+      </div>
     </section>
     <div id="app"></div>
     <script type="module" src="/src/theme-preview.js"></script>
