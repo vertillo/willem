@@ -1,0 +1,192 @@
+package changes
+
+import (
+	"maps"
+	"math"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"willem/internal/audio"
+	"willem/internal/library"
+)
+
+type Occupied func(string) (bool, error)
+
+type Issue struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+type Item struct {
+	ID       string            `json:"id"`
+	Before   library.Track     `json:"before"`
+	After    library.Track     `json:"after"`
+	Stamp    library.FileStamp `json:"stamp"`
+	Draft    library.Draft     `json:"draft"`
+	Edit     audio.Edit        `json:"edit"`
+	Filename string            `json:"filename"`
+	Errors   []Issue           `json:"errors"`
+	Warnings []Issue           `json:"warnings"`
+}
+
+type PreviewRequest struct {
+	ScopeID   string `json:"scopeId"`
+	Operation string `json:"operation"`
+}
+
+type Preview struct {
+	ID             string `json:"id"`
+	Operation      string `json:"operation"`
+	Version        int64  `json:"version"`
+	Total          int    `json:"total"`
+	Ready          int    `json:"ready"`
+	NeedsApproval  int    `json:"needsApproval"`
+	Blocked        int    `json:"blocked"`
+	BulkApprovable int    `json:"bulkApprovable"`
+	Items          []Item `json:"items"`
+}
+
+const (
+	Move             = "move"
+	LibraryEdit      = "library-edit"
+	ApprovalRequired = "APPROVAL_REQUIRED"
+)
+
+var patternFields = regexp.MustCompile(`\{([^{}]+)\}`)
+
+func ValidatePattern(pattern string) error {
+	if !library.ValidPattern(pattern) || strings.Contains(pattern, "..") || strings.IndexFunc(pattern, unicode.IsControl) >= 0 {
+		return library.ErrInvalid
+	}
+	return nil
+}
+
+func (i *Item) issue(code, message string) { i.Errors = append(i.Errors, Issue{code, message}) }
+
+func (i *Item) AddCollision() {
+	i.issue("NAME_CONFLICT", "This destination is already used by another file. Choose a different filename.")
+}
+
+func (i Item) Ready() bool         { return len(i.Errors) == 0 }
+func (i Item) NeedsApproval() bool { return len(i.Errors) == 1 && i.Errors[0].Code == ApprovalRequired }
+func (i Item) BulkApprovable() bool {
+	return i.NeedsApproval() && i.Draft.CandidateID != "" && i.Draft.Provider != "Spotify" && len(i.Warnings) == 0
+}
+
+func BuildItem(before library.Track, draft library.Draft, operation, pattern, filename string) Item {
+	after := before
+	after.Tags = maps.Clone(before.Tags)
+	if after.Tags == nil {
+		after.Tags = library.Tags{}
+	}
+	edit := audio.Edit{Set: map[string][]string{}, Clear: draft.Clear, CoverID: draft.CoverID}
+	item := Item{ID: before.ID, Before: before, Stamp: before.Stamp, Draft: draft, Filename: filename, Errors: []Issue{}, Warnings: []Issue{}}
+	if draft.Provider == "Spotify" && draft.CandidateID != "" {
+		item.Warnings = append(item.Warnings, Issue{"REFERENCE_ONLY", "Spotify is shown as a reference. Apply tags from another source or enter them manually."})
+	} else {
+		for field, values := range draft.CandidateTags {
+			if allowedTag(field) && first(values) != "" {
+				edit.Set[field] = values
+			}
+		}
+	}
+	for field, values := range draft.Set {
+		edit.Set[field] = values
+	}
+	for field, values := range edit.Set {
+		after.Tags[field] = values
+	}
+	for _, field := range edit.Clear {
+		delete(after.Tags, field)
+		delete(edit.Set, field)
+	}
+	if edit.CoverID != nil {
+		after.CoverID = *edit.CoverID
+	}
+	item.Edit = edit
+	if operation == Move {
+		if before.Root != "inbox" {
+			item.issue("LOCATION_CHANGED", "File is outside Inbox.")
+		}
+		after.Root = "library"
+		if draft.ApprovedRevision != before.Revision {
+			item.issue(ApprovalRequired, "Approve the current metadata before moving.")
+		}
+	} else if operation == LibraryEdit {
+		if before.Root != "library" {
+			item.issue("LOCATION_CHANGED", "File is outside Music library.")
+		}
+	} else {
+		item.issue("INVALID_OPERATION", "Choose a supported operation.")
+	}
+	if !before.Writable {
+		item.issue("UNSUPPORTED_FORMAT", "This file is read-only.")
+	}
+	if operation == Move || filename != "" {
+		if filename == "" {
+			if ValidatePattern(pattern) != nil {
+				item.issue("INVALID_PATTERN", "Choose a valid filename pattern.")
+			}
+			filename = patternFields.ReplaceAllStringFunc(pattern, func(token string) string {
+				field := token[1 : len(token)-1]
+				value := first(after.Tags[field])
+				if strings.TrimSpace(value) == "" {
+					item.issue("MISSING_FIELD", "Missing "+field+" for the filename. Edit the tag or enter a custom filename.")
+				}
+				return cleanComponent(value)
+			})
+		}
+		filename = strings.TrimSpace(filename)
+		if !validFilename(filename) {
+			item.issue("INVALID_NAME", "Choose a filename without paths or traversal, up to 220 bytes.")
+		}
+		after.RelativePath = filename + filepath.Ext(before.RelativePath)
+	}
+	for _, field := range []string{"track", "tracktotal", "disc", "disctotal"} {
+		if value := first(after.Tags[field]); value != "" {
+			n, err := strconv.Atoi(value)
+			if err != nil || n < 1 || n > 65535 {
+				item.issue("INVALID_NUMBER", field+" must be a positive whole number or cleared.")
+			}
+		}
+	}
+	if draft.CandidateDurationMS > 0 && before.DurationMS > 0 && math.Abs(float64(draft.CandidateDurationMS-before.DurationMS)) > 15000 {
+		item.Warnings = append(item.Warnings, Issue{"VERSION_DIFFERENCE", "The selected version has a different duration. Review before applying."})
+	}
+	item.After = after
+	return item
+}
+
+func validFilename(s string) bool {
+	return s != "" && s != "." && !strings.Contains(s, "..") && len(s) <= 220 &&
+		!strings.ContainsAny(s, "/\\") && strings.IndexFunc(s, unicode.IsControl) < 0
+}
+
+func cleanComponent(s string) string {
+	return strings.TrimSpace(strings.Map(func(ch rune) rune {
+		if ch == '/' || ch == '\\' {
+			return '–'
+		}
+		if unicode.IsControl(ch) {
+			return -1
+		}
+		return ch
+	}, s))
+}
+
+func first(values []string) string {
+	if len(values) > 0 {
+		return values[0]
+	}
+	return ""
+}
+
+func allowedTag(field string) bool {
+	return field != "" && !strings.ContainsRune(field, '|') && strings.Contains(
+		"|title|artist|albumartist|album|genre|date|year|track|tracktotal|disc|disctotal|composer|comment|compilation|musicbrainz_recording_id|musicbrainz_album_id|",
+		"|"+field+"|",
+	)
+}

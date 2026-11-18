@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"willem/internal/changes"
 	"willem/internal/library"
 )
 
@@ -129,5 +130,33 @@ func TestSavedViewsRoundTrip(t *testing.T) {
 	views, err := s.Views(ctx)
 	if err != nil || len(views) != 1 || views[0] != created {
 		t.Fatalf("view did not round trip: %+v, %v", views, err)
+	}
+}
+
+func TestPreviewScopeIsolation(t *testing.T) {
+	db := workflowStore(t)
+	ctx := t.Context()
+	scope, err := db.CreateScope(ctx, library.Selection{Query: library.Query{View: "inbox"}, IDs: []string{"a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	occupied := func(string) (bool, error) { return false, nil }
+	preview, err := db.CreatePreview(ctx, changes.PreviewRequest{ScopeID: scope.ID, Operation: changes.Move}, occupied)
+	if err != nil || preview.Total != 1 || preview.NeedsApproval != 1 || preview.Items[0].ID != "a" {
+		t.Fatalf("preview escaped its scope: %+v %v", preview, err)
+	}
+	if err = db.ApprovePreview(ctx, preview.ID, "a", occupied); err != nil {
+		t.Fatal(err)
+	}
+	current, err := db.Preview(ctx, preview.ID, 0, 30)
+	if err != nil || current.Ready != 1 {
+		t.Fatalf("could not approve without moving: %+v %v", current, err)
+	}
+	if _, err = db.ConfirmPreview(ctx, preview.ID, preview.Version); !errors.Is(err, library.ErrStale) {
+		t.Fatalf("obsolete version accepted: %v", err)
+	}
+	job, err := db.ConfirmPreview(ctx, preview.ID, current.Version)
+	if err != nil || job.Total != 1 {
+		t.Fatalf("confirmation did not freeze scope: %+v %v", job, err)
 	}
 }

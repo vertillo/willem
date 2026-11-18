@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"willem/internal/audio"
 	"willem/internal/jobs"
 	"willem/internal/library"
 )
@@ -26,6 +27,9 @@ var assets embed.FS
 const sessionLifetime = 24 * time.Hour
 
 type Config struct {
+	ChangeIndex           ChangeIndex
+	ChangeWorker          ChangeWorker
+	Covers                audio.CoverStore
 	Origin                string
 	PasswordHash          string
 	AllowInsecureLoopback bool
@@ -88,6 +92,7 @@ func New(cfg Config) (http.Handler, error) {
 	s.workflowRoutes(mux)
 	s.jobRoutes(mux)
 	s.searchRoutes(mux)
+	s.changeRoutes(mux)
 	mux.HandleFunc("/api/", s.requireSession(false, func(w http.ResponseWriter, _ *http.Request, _ session) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "This resource was not found.")
 	}))

@@ -83,7 +83,14 @@ func (s *server) searchArtwork(w http.ResponseWriter, r *http.Request, _ session
 }
 
 func (s *server) embeddedArtwork(w http.ResponseWriter, r *http.Request, _ session) {
-	track, found, err := s.config.Library.TrackByID(r.Context(), r.PathValue("id"))
+	id := r.PathValue("id")
+	if len(id) == 64 && s.config.Covers.Dir != "" {
+		if art, err := s.config.Covers.Artwork(id); err == nil {
+			sendArtwork(w, art)
+			return
+		}
+	}
+	track, found, err := s.config.Library.TrackByID(r.Context(), id)
 	if err != nil || !found {
 		result(w, nil, library.ErrNotFound)
 		return

@@ -97,6 +97,7 @@ export function presentDraft(draft) {
       field, field === 'compilation' ? value[0] === 'true' : value.join('; '),
     ])),
     cleared: draft.clear || [],
+    ...(draft.coverId == null ? {} : { cover: draft.coverId ? { dataUrl: `/api/covers/${encodeURIComponent(draft.coverId)}`, width: 1, height: 1 } : null }),
     approvedRevision: draft.approvedRevision,
     candidate: draft.candidateId ? {
       id: draft.candidateId,

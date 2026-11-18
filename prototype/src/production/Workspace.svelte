@@ -4,6 +4,7 @@
   import Library from '../components/Library.svelte';
   import Editor from '../components/Editor.svelte';
   import Settings from '../components/Settings.svelte';
+  import Preview from '../components/Preview.svelte';
   import { updateDraft } from '../lib/editing.js';
   import { createAPI } from './api.js';
   import { createPages, createWorkspace, presentTrack, presentDraft, presentCandidate } from './workspace.js';
@@ -24,6 +25,9 @@
   let searchJob = $state(null);
   let matchResult = $state(null);
   let editor = $state(null);
+  let preview = $state(null);
+  let previewOffset = $state(0);
+  let previewBusy = $state(false);
   let drafts = $state({});
   let tab = $state('edit');
   let bulk = $state(false);
@@ -45,7 +49,8 @@
     if (!entry) return;
     page = entry.page;
     view = entry.view;
-    if (entry.track) void openTrack(entry.track, null, false);
+    if (entry.previewId) api.preview(entry.previewId).then(value => preview = value).catch(report);
+    else if (entry.track) void openTrack(entry.track, null, false);
     else editor = null;
   }
 
@@ -319,6 +324,74 @@
     return saving;
   }
 
+  async function openPreview(ids, selected = false) {
+    await flush();
+    try {
+      const scopeId = selected ? active.selection.id : bulk && editor?.scopeId ? editor.scopeId : null;
+      const scope = scopeId ? { id: scopeId } : await api.createScope({ query: workspace.query(page), ids });
+      preview = await api.createPreview({ scopeId: scope.id, operation: page === 'inbox' ? 'move' : 'library-edit' });
+      previewOffset = 0;
+      view = 'preview';
+      history.pushState({ willem: { page, view, previewId: preview.id } }, '');
+    } catch (err) { report(err); }
+  }
+
+  function displayPreview(value) {
+    const items = value.items.map(item => ({ ...item, before: presentTrack(item.before), after: presentTrack(item.after) }));
+    return { ...value, items, approvalRequiredIds: items.filter(item => item.errors.length === 1 && item.errors[0].code === 'APPROVAL_REQUIRED').map(item => item.id),
+      applicableIds: items.filter(item => !item.errors.length).map(item => item.id),
+      excludedIds: items.filter(item => item.errors.length).map(item => item.id) };
+  }
+
+  async function changePreview(callback) {
+    if (!preview || previewBusy) return;
+    previewBusy = true;
+    try {
+      await callback(preview.id);
+      if (view === 'preview') preview = await api.preview(preview.id, previewOffset);
+    } catch (err) { report(err); }
+    finally { previewBusy = false; }
+  }
+
+  async function backFromPreview() {
+    view = 'list';
+    if (editor) {
+      const updated = await api.draft(editor.id).catch(report);
+      if (updated) {
+        editor.draft = updated;
+        drafts[editor.id] = presentDraft(updated);
+      }
+    }
+    history.replaceState({ willem: { page, view, track: editor?.id } }, '');
+    await tick();
+    document.getElementById('editor-heading')?.focus({ preventScroll: true });
+  }
+
+  async function applyPreview() {
+    if (previewBusy) return;
+    previewBusy = true;
+    try {
+      job = await api.confirmPreview(preview.id, preview.version);
+      view = 'history';
+      revision++;
+      editor = null;
+    } catch (err) { report(err); }
+    finally { previewBusy = false; }
+  }
+
+  async function coverDraft(file) {
+    await flush();
+    const cover = file ? (await api.uploadCover(file)).coverId : '';
+    if (bulk && editor.scopeId) {
+      const scope = await api.scopeTracks(editor.scopeId, 0, 1);
+      await api.patchScope(editor.scopeId, { coverId: cover, generation: scope.generation });
+      editor.draft = await api.draft(editor.id);
+    } else {
+      editor.draft = await api.patchDraft(editor.id, { trackRevision: editor.draft.trackRevision, version: editor.draft.version, coverId: cover });
+    }
+    drafts[editor.id] = presentDraft(editor.draft);
+  }
+
   async function saveView(name, id) {
     try {
       const old = saved.find(item => item.id === id);
@@ -372,7 +445,14 @@
       {#if searchJob && ['running', 'queued', 'paused'].includes(searchJob.status) && !editor}
         <p class="message" role="status">Finding matches · {searchJob.completed} of {searchJob.total}<button onclick={cancelSearch}>Cancel search</button></p>
       {/if}
-      {#if view === 'settings' && settings}
+      {#if view === 'preview' && preview}
+        <Preview preview={displayPreview(preview)} drafts={Object.fromEntries(preview.items.map(item => [item.id,{ ...presentDraft(item.draft), filenameOverride: item.filename }]))}
+          bulkApprovalIds={[]} outsideCount={active.selection.outsideFilter} busy={previewBusy}
+          remote={{ ...preview, offset: previewOffset, turn: direction => { previewOffset += 30 * direction; void changePreview(async () => {}); } }}
+          onBack={backFromPreview} onApply={applyPreview}
+          onFilename={(track,filename)=>changePreview(id=>api.renamePreview(id,track,filename))}
+          onApprove={track=>changePreview(id=>api.approvePreview(id,track))}/>
+      {:else if view === 'settings' && settings}
         <Settings {settings} onSave={saveSettings} onScan={scan}/>
       {:else if view === 'history'}
         <section class="surface"><h1>History</h1><p>{job?.message || 'No completed operations.'}</p></section>
@@ -384,7 +464,7 @@
               list={active.list} remoteTotal={active.total} refreshKey={revision} busy={false} onFilters={setFilters}
               onSelection={clearSelection} onSelectAll={selectAll} onToggle={changeSelection}
               onList={change => workspace.setPosition(page, change)}
-              onEditTrack={openTrack} onEditSelection={editSelection} onFindTrack={searchRow} onFindMatches={() => searchTracks(null, '', false, true)}
+              onEditTrack={openTrack} onEditSelection={editSelection} onMove={() => openPreview([], true)} onFindTrack={searchRow} onFindMatches={() => searchTracks(null, '', false, true)}
               savedViews={saved.filter(item => item.query.view === page)} onSaveView={name => { void saveView(name); return true; }}
               onChangeView={changeView} onRestoreView={saved => { workspace.restoreView(saved); void workspace.updateScopeFilter(page).catch(report); }}/>
           {/key}
@@ -392,7 +472,7 @@
             <Editor tracks={editor.tracks} {drafts} editor={{ ids: [editor.id], activeId: editor.id, mode: editor.mode }}
               inbox={page === 'inbox'} production bind:tab bind:bulk
               search={matchResult || searchJob ? { ...matchResult, status: searchJob?.status, cursor: searchJob?.completed, total: searchJob?.total } : null}
-              onSearch={searchTracks} onPick={pickCandidate} onCancelSearch={cancelSearch}
+              onSearch={searchTracks} onPick={pickCandidate} onCancelSearch={cancelSearch} onCover={coverDraft} onPreview={openPreview}
               remoteNavigation={{ index: editor.index, step: stepEditor }} scopeCount={editor.total} {scopeValues}
               albumGroup={editor.album} folderGroup={editor.folder} duplicates={editor.duplicates}
               onClose={closeEditor} onActive={openTrack} onOpenFile={openTrack} onNext={saveAndNext}

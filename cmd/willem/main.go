@@ -96,6 +96,8 @@ func run() error {
 		Search:                search,
 		SearchIndex:           index,
 		Roots:                 roots,
+		ChangeIndex:           index,
+		Covers:                audio.CoverStore{Dir: filepath.Join(roots.Data, "covers")},
 	})
 	if err != nil {
 		return err

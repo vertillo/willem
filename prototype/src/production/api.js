@@ -39,6 +39,17 @@ export function createAPI(getToken) {
     candidates: (job, track) => request('/api/searches/' + encode(job) + '/candidates?' + new URLSearchParams({ trackId: track, limit: 100 })),
     latestSearch: track => request('/api/tracks/' + encode(track) + '/search'),
     pickCandidate: (id, body) => request('/api/drafts/' + encode(id) + '/candidate', { method: 'PATCH', body }),
+    createPreview: body => request('/api/previews', { method: 'POST', body }),
+    preview: (id, offset = 0) => request('/api/previews/' + encode(id) + '?' + new URLSearchParams({ offset, limit: 30 })),
+    renamePreview: (id, track, filename) => request('/api/previews/' + encode(id) + '/files/' + encode(track), { method: 'PATCH', body: { filename } }),
+    approvePreview: (id, trackId = '') => request('/api/previews/' + encode(id) + '/approve', { method: 'POST', body: { trackId } }),
+    confirmPreview: (id, version) => request('/api/previews/' + encode(id) + '/confirm', { method: 'POST', body: { version } }),
+    async uploadCover(file) {
+      const response = await fetch('/api/covers', { method: 'POST', body: file, headers: { 'X-CSRF-Token': getToken() } });
+      const data = await response.json();
+      if (!response.ok) throw Object.assign(new Error(data.message), { status: response.status });
+      return data;
+    },
     scan: () => request('/api/scans', { method: 'POST' }),
     activeJobs: () => request('/api/jobs/active'),
     job: id => request('/api/jobs/' + encode(id)),
