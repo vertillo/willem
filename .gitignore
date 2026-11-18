@@ -5,3 +5,5 @@ prototype/dist/
 .impeccable/review/
 .impeccable/config.local.json
 .impeccable/task1-direction-contract.md
+/.local/
+/.env

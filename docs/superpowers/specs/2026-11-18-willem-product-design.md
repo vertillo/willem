@@ -1,6 +1,6 @@
 # Specifica dell’app reale willem
 
-Stato: in revisione per approvazione. Il documento consolida il prodotto reale a partire dal prototipo finale, dai requisiti e dalla roadmap di rilascio. [Prototipo di riferimento](../../../prototype/README.md) · [Sistema visivo](../../../DESIGN.md)
+Stato: approvata il 18 novembre 2026. Il documento consolida il prodotto reale a partire dal prototipo finale, dai requisiti e dalla roadmap di rilascio. [Prototipo di riferimento](../../../prototype/README.md) · [Sistema visivo](../../../DESIGN.md)
 
 ## Obiettivo e perimetro
 
