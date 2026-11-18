@@ -58,7 +58,12 @@
   let outsidePreview = $derived(previewScope.ids.filter(id => !ids.includes(id)).length);
   let bulkApprovalIds = $derived(preview?.operation === 'move'
     ? approvalSummary(state.tracks, state.drafts, preview.approvalRequiredIds).eligibleIds : []);
-  $effect(()=>{document.documentElement.dataset.theme=state.theme;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',state.theme==='dark'?'#354653':'#465564');});
+  $effect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = state.theme;
+    const rail = getComputedStyle(root).getPropertyValue('--rail').trim();
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', rail);
+  });
   $effect(()=>{if(scale)return;const result=saveDemo(storage,$state.snapshot(state));storageError=result.ok?'':result.error;});
   async function signIn(event){event.preventDefault();if(password==='demo'){state.authenticated=true;password='';loginError='';await tick();heading?.focus();}else loginError='Incorrect password. Use demo for this prototype.';}
   function resetPosition() {

@@ -1,4 +1,58 @@
-:root{color-scheme:light;--page:#f5f7f9;--surface:#fff;--soft:#edf1f5;--text:#293745;--muted:#576572;--line:#d4dde3;--border:#a6b2bd;--rail:#465564;--rail-text:#edf3f8;--accent:#f5d239;--accent-text:#363019;--accent-hover:#e7c326;--selection:#e3eaf0;--link:#425768;--focus:#745b00;--success:#276248;--warning:#913f1e;--error:#a52f34;--radius:8px}
-:root[data-theme=dark]{color-scheme:dark;--page:#1b2229;--surface:#26313b;--soft:#2d3b47;--text:#f0f4f8;--muted:#bbc8d2;--line:#465564;--border:#6c8192;--rail:#354653;--rail-text:#edf3f8;--selection:#354653;--link:#f5d239;--focus:#f5d239;--success:#9ad9b4;--warning:#ffbc97;--error:#ffb0b3}
-:root { --source-spotify:#1e6940; --source-deezer:#713bb0; --source-discogs:#475a6e; --source-musicbrainz:#9c421f; }
-:root[data-theme=dark] { --source-spotify:#80d6a1; --source-deezer:#c9a5ff; --source-discogs:#c2d0e1; --source-musicbrainz:#ffb596; }
+:root {
+  color-scheme: light;
+  --page: #f5f1e5;
+  --surface: #fffdf5;
+  --soft: #e9e3d3;
+  --text: #171611;
+  --muted: #524d41;
+  --line: #827c6e;
+  --border: #24221a;
+  --rail: #171611;
+  --rail-text: #fffdf5;
+  --rail-line: #8f8a7d;
+  --rail-hover: #39362c;
+  --accent: #faff00;
+  --accent-text: #171611;
+  --accent-hover: #eeef82;
+  --selection: #eceeb5;
+  --link: #1937a2;
+  --focus: #1937a2;
+  --success: #245528;
+  --warning: #783a00;
+  --error: #98252a;
+  --scrim: rgb(11 10 8 / 82%);
+
+  --source-spotify: #1e6940;
+  --source-deezer: #713bb0;
+  --source-discogs: #475a6e;
+  --source-musicbrainz: #9c421f;
+
+  --font-body: system-ui, sans-serif;
+  --font-display: "Arial Black", system-ui, sans-serif;
+  --font-label: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --stroke: 2px solid var(--border);
+  --offset-shadow: 4px 4px 0 var(--border);
+}
+
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --page: #151511;
+  --surface: #22211b;
+  --soft: #2e2c24;
+  --text: #fffdf5;
+  --muted: #cbc5b5;
+  --line: #8f8a7d;
+  --border: #d4cfbf;
+  --rail: #0b0b08;
+  --selection: #373a23;
+  --link: #b4c5ff;
+  --focus: #b4c5ff;
+  --success: #a6e8a4;
+  --warning: #ffce82;
+  --error: #ffaaa8;
+
+  --source-spotify: #80d6a1;
+  --source-deezer: #c9a5ff;
+  --source-discogs: #c2d0e1;
+  --source-musicbrainz: #ffb596;
+}
