@@ -7,3 +7,5 @@ prototype/dist/
 .impeccable/task1-direction-contract.md
 /.local/
 /.env
+/internal/web/dist/*
+!/internal/web/dist/.gitkeep

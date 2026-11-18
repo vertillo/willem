@@ -1,0 +1,98 @@
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+const testOrigin = "https://willem.example"
+
+func TestSessionAndOrigin(t *testing.T) {
+	hash, err := HashPassword("music password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
+	handler, err := New(Config{Origin: testOrigin, PasswordHash: hash, now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := sessionRequest(handler, "GET", "", "", "", nil); res.Code != 401 {
+		t.Fatalf("anonymous status: %d", res.Code)
+	}
+	if res := sessionRequest(handler, "POST", "https://other.example", "", "music password", nil); res.Code != 403 {
+		t.Fatalf("foreign origin status: %d", res.Code)
+	}
+	if res := sessionRequest(handler, "POST", testOrigin, "", "wrong password", nil); res.Code != 401 {
+		t.Fatalf("wrong password status: %d", res.Code)
+	}
+	login := sessionRequest(handler, "POST", testOrigin, "", "music password", nil)
+	cookies := login.Result().Cookies()
+	if login.Code != 200 || len(cookies) != 1 || !cookies[0].HttpOnly || !cookies[0].Secure || cookies[0].Path != "/" {
+		t.Fatalf("secure session not established, status %d", login.Code)
+	}
+	session := sessionRequest(handler, "GET", "", "", "", cookies[0])
+	var state struct{ CSRFToken string }
+	if session.Code != 200 || json.Unmarshal(session.Body.Bytes(), &state) != nil || state.CSRFToken == "" {
+		t.Fatalf("session did not expose CSRF token, status %d", session.Code)
+	}
+	if res := sessionRequest(handler, "DELETE", testOrigin, "", "", cookies[0]); res.Code != 403 {
+		t.Fatalf("logout without CSRF token: %d", res.Code)
+	}
+	if res := sessionRequest(handler, "DELETE", testOrigin, state.CSRFToken, "", cookies[0]); res.Code != 204 {
+		t.Fatalf("logout status: %d", res.Code)
+	}
+	if res := sessionRequest(handler, "GET", "", "", "", cookies[0]); res.Code != 401 {
+		t.Fatalf("session usable after logout: %d", res.Code)
+	}
+	login = sessionRequest(handler, "POST", testOrigin, "", "music password", nil)
+	now = now.Add(25 * time.Hour)
+	if res := sessionRequest(handler, "GET", "", "", "", login.Result().Cookies()[0]); res.Code != 401 {
+		t.Fatalf("expired session status: %d", res.Code)
+	}
+}
+
+func sessionRequest(handler http.Handler, method, origin, csrfToken, password string, cookie *http.Cookie) *httptest.ResponseRecorder {
+	body, _ := json.Marshal(map[string]string{"password": password})
+	req := httptest.NewRequest(method, testOrigin+"/api/session", strings.NewReader(string(body)))
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-CSRF-Token", csrfToken)
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	return res
+}
+
+func TestMissingPasswordHash(t *testing.T) {
+	if _, err := New(Config{Origin: testOrigin}); err == nil {
+		t.Fatal("accepted missing password hash")
+	}
+}
+
+func TestHealthDoesNotExposeConfig(t *testing.T) {
+	hash, err := HashPassword("health password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := New(Config{Origin: testOrigin, PasswordHash: hash})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, httptest.NewRequest("GET", testOrigin+"/healthz", nil))
+	if res.Code != 200 || res.Body.String() != "{\"status\":\"ok\"}\n" {
+		t.Fatalf("unexpected public health response, status %d", res.Code)
+	}
+	res = httptest.NewRecorder()
+	handler.ServeHTTP(res, httptest.NewRequest("GET", testOrigin+"/api/tracks", nil))
+	if res.Code != 401 {
+		t.Fatalf("unprotected API, status %d", res.Code)
+	}
+}
