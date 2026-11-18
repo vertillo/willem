@@ -208,7 +208,7 @@
     onpointerdown={e=>{if(e.target===box)stopRestore();}}
     onkeydown={e=>{if(e.target===box && ['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(e.key))stopRestore();}}
     data-cache-size={cache.length} aria-label="Track list">
-    <table aria-rowcount={total+1}><caption class="sr-only">Music tracks. Select rows or checkboxes for bulk actions. Open a title to edit.</caption>
+    <table aria-rowcount={total+1}><caption class="sr-only">Music tracks.{#if !scale} Select rows or checkboxes for bulk actions.{/if}</caption>
       <thead><tr><th class="check-col"><span class="sr-only">Select</span></th><th class="title-col">Title</th><th class="album-col">Album</th><th class="time-col">Time</th>{#if inbox}<th class="status-col">Status</th>{/if}{#if !scale}<th class="actions-col"><span class="sr-only">Actions</span></th>{/if}</tr></thead>
       <tbody>
         {#if windowRange.paddingTop}<tr aria-hidden="true" class="spacer"><td style:height={windowRange.paddingTop+'px'}></td></tr>{/if}
@@ -217,8 +217,8 @@
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (The checkbox is the keyboard-accessible selection control.) -->
           <tr data-track-id={track.id} class:selectable={!scale} class:selected={selection.ids.includes(track.id)} aria-rowindex={index+2}
             onclick={event=>{if(!scale && !event.target.closest('button, label, input, dialog, [popover]')) toggle(track.id);}}>
-            <td class="check-col"><label class="check-target"><input type="checkbox" aria-label={'Select '+(track.tags.title||track.path.split('/').at(-1))} checked={selection.ids.includes(track.id)} onchange={()=>toggle(track.id)} disabled={scale}/></label></td>
-            <td><div class="track-info"><Artwork {track}/><div class="track-copy"><button id={'track-link-'+track.id} class="track-link" title={track.tags.title||track.path} onclick={()=>onOpenTrack(track.id)} disabled={scale}>{trackTitle}</button><span>{track.tags.artist||'Unknown artist'}<span class="phone-meta"> · {track.format}</span></span>{#if inbox}<span class="inline-track-status">{labels[reviewById[track.id]?.status]}</span>{/if}</div></div></td>
+            <td class="check-col"><label class="check-target"><input id={'track-select-'+track.id} type="checkbox" aria-label={'Select '+trackTitle} checked={selection.ids.includes(track.id)} onchange={()=>toggle(track.id)} disabled={scale}/></label></td>
+            <td><div class="track-info"><Artwork {track}/><div class="track-copy"><strong class="track-title" title={trackTitle}>{trackTitle}</strong><span>{track.tags.artist||'Unknown artist'}<span class="phone-meta"> · {track.format}</span></span>{#if inbox}<span class="inline-track-status">{labels[reviewById[track.id]?.status]}</span>{/if}</div></div></td>
             <td class="album-col"><span title={track.tags.album}>{track.tags.album||'No album'}</span></td><td class="time-col">{duration(track.duration)}</td>{#if inbox}<td class="status-col"><span class={'status '+reviewById[track.id]?.status}>{labels[reviewById[track.id]?.status]}</span>{#if reviewById[track.id]?.reason}<span class="status-reason" title={reviewById[track.id].reason}>{reviewById[track.id].reason}</span>{/if}</td>{/if}
             {#if !scale}
               <td class="actions-col">

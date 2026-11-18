@@ -84,11 +84,17 @@
     if (scale || !state.authenticated) return;
     history.replaceState({ willem: navigationEntry(history.state?.willem?.back) }, '');
   }
+  function revealEditorActions() {
+    const footer = document.querySelector('.editor-footer');
+    const bounds = footer?.getBoundingClientRect();
+    if (bounds && (bounds.top < 0 || bounds.bottom > innerHeight)) footer.scrollIntoView({ block: 'nearest' });
+  }
   async function focusView(scrollY = 0) {
     await tick();
     window.scrollTo(0, scrollY);
-    const h = (state.view === 'library' && state.editor.activeId && document.getElementById('editor-heading')) ||
-      document.querySelector('#main h1');
+    const editorHeading = state.view === 'library' && document.getElementById('editor-heading');
+    if (editorHeading) revealEditorActions();
+    const h = editorHeading || document.querySelector('#main h1');
     if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
   }
   function restoreNavigation(entry) {
@@ -129,6 +135,12 @@
   });
   $effect(() => {
     if (scale || !state.authenticated) return;
+    // Editor changes must survive a reload before the list position settles.
+    state.editor.activeId; editorTab; editorBulk; editorOpener;
+    untrack(rememberNavigation);
+  });
+  $effect(() => {
+    if (scale || !state.authenticated) return;
     // Scroll events can arrive every frame. Save the settled list position as one update.
     const entry = navigationEntry(history.state?.willem?.back);
     const timer = setTimeout(() => history.replaceState({ willem: { ...entry, scrollY: window.scrollY } }, ''), 200);
@@ -163,17 +175,16 @@
   }
   async function focusEditor(){
     await tick();
-    const panel = document.querySelector('.editor-panel');
     const phone = matchMedia('(max-width: 760px)').matches;
-    if (!phone && panel?.getBoundingClientRect().bottom > innerHeight) panel.scrollIntoView({ block: 'nearest' });
     document.querySelector('.editor-body')?.scrollTo({ top: 0 });
     document.getElementById('editor-heading')?.focus({ preventScroll: !phone });
+    revealEditorActions();
   }
   async function closeEditor(){
     const id=state.editor.activeId;state.editor.activeId=null;reviewOrder=null;await tick();
     const opener = document.getElementById(editorOpener);
     editorOpener = undefined;
-    const target = opener?.getClientRects().length && !opener.disabled ? opener : document.getElementById('track-link-'+id)||document.querySelector('#main h1');
+    const target = opener?.getClientRects().length && !opener.disabled ? opener : document.getElementById('track-select-'+id)||document.querySelector('#main h1');
     target?.focus({ preventScroll: !matchMedia('(max-width: 760px)').matches });
   }
   function selectedReviewOrder(selectionIds = context.selection.ids) {
