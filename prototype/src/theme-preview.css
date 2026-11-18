@@ -1,0 +1,165 @@
+.theme-preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--soft);
+}
+
+.theme-preview-bar select { width: auto; }
+
+/* Archive pairs a paper surface with serif headings and square controls. */
+:root[data-preview-theme='archive'] {
+  --page: #f2ebe0;
+  --surface: #fffaf1;
+  --soft: #e8ddcd;
+  --text: #2c241e;
+  --muted: #66544a;
+  --line: #b1a08f;
+  --border: #8b7463;
+  --rail: #372820;
+  --rail-text: #fffaf1;
+  --rail-line: #9d8270;
+  --rail-hover: #533c31;
+  --accent: #a34230;
+  --accent-text: #fffaf1;
+  --accent-hover: #873426;
+  --selection: #edddca;
+  --link: #873426;
+  --focus: #873426;
+  --font-display: Georgia, serif;
+  --font-label: var(--font-body);
+  --control-radius: 2px;
+  --panel-radius: 3px;
+  --shadow: 0 3px 12px rgb(55 40 32 / 8%);
+}
+
+:root[data-preview-theme='archive'][data-theme='dark'] {
+  --page: #211a17;
+  --surface: #2d241f;
+  --soft: #3c2f28;
+  --text: #f8ecde;
+  --muted: #d3bfb0;
+  --line: #786459;
+  --border: #a78976;
+  --rail: #191310;
+  --rail-hover: #3b2821;
+  --accent: #f2a38e;
+  --accent-text: #321a15;
+  --accent-hover: #ffc2b2;
+  --selection: #50362d;
+  --link: #ffb6a3;
+  --focus: #ffb6a3;
+  --shadow: 0 3px 12px rgb(0 0 0 / 25%);
+}
+
+/* Studio uses a neutral grid, softer corners and a single blue accent. */
+:root[data-preview-theme='studio'] {
+  --page: #edf1f7;
+  --surface: #fbfcff;
+  --soft: #e6ebf4;
+  --text: #171e30;
+  --muted: #4a5870;
+  --line: #bdc8da;
+  --border: #7b8aa6;
+  --rail: #182139;
+  --rail-text: #f5f8ff;
+  --rail-line: #697c9d;
+  --rail-hover: #263653;
+  --accent: #294bc5;
+  --accent-text: #fff;
+  --accent-hover: #203d9f;
+  --selection: #dce5ff;
+  --link: #2542ad;
+  --focus: #2542ad;
+  --font-display: var(--font-body);
+  --font-label: var(--font-body);
+  --control-radius: 8px;
+  --panel-radius: 13px;
+  --shadow: 0 4px 16px rgb(24 33 57 / 9%);
+}
+
+:root[data-preview-theme='studio'][data-theme='dark'] {
+  --page: #111728;
+  --surface: #1a2338;
+  --soft: #27334c;
+  --text: #eef2ff;
+  --muted: #b9c6df;
+  --line: #536486;
+  --border: #788cb1;
+  --rail: #0c1222;
+  --rail-hover: #1e2b49;
+  --accent: #a9bcff;
+  --accent-text: #13245b;
+  --accent-hover: #c8d4ff;
+  --selection: #293e71;
+  --link: #c0ceff;
+  --focus: #c0ceff;
+  --shadow: 0 4px 16px rgb(0 0 0 / 24%);
+}
+
+/* Console keeps the strict grid and gives operational labels a mono face. */
+:root[data-preview-theme='console'] {
+  --page: #e7eeeb;
+  --surface: #f7fcf9;
+  --soft: #dce8e2;
+  --text: #142822;
+  --muted: #3f5c51;
+  --line: #a1b6ac;
+  --border: #6e8a7d;
+  --rail: #142822;
+  --rail-text: #edf8f2;
+  --rail-line: #6b9583;
+  --rail-hover: #25473a;
+  --accent: #76e5b5;
+  --accent-text: #142822;
+  --accent-hover: #a4f4d0;
+  --selection: #c9e6d9;
+  --link: #135842;
+  --focus: #135842;
+  --font-display: var(--font-label);
+  --control-radius: 0px;
+  --panel-radius: 0px;
+  --shadow: none;
+}
+
+:root[data-preview-theme='console'][data-theme='dark'] {
+  --page: #0f1b17;
+  --surface: #172823;
+  --soft: #233a31;
+  --text: #e9f8f0;
+  --muted: #b4cfc3;
+  --line: #58786b;
+  --border: #7aa090;
+  --rail: #091310;
+  --rail-hover: #1a352b;
+  --selection: #284a3c;
+  --link: #9cf0cd;
+  --focus: #9cf0cd;
+}
+
+:root[data-preview-theme]:not([data-preview-theme='original']) {
+  --stroke: 1px solid var(--border);
+  --offset-shadow: var(--shadow);
+}
+
+:root[data-preview-theme]:not([data-preview-theme='original'])
+  :is(button:not(.artwork), input, select, textarea, .library-symbol, .selection-bar) {
+  border-radius: var(--control-radius);
+}
+
+:root[data-preview-theme]:not([data-preview-theme='original'])
+  :is(.editor-panel, .login-form, .surface, .track-scroll, .cover-dialog) {
+  border-radius: var(--panel-radius);
+  border-top-width: 1px;
+}
+
+:root[data-preview-theme]:not([data-preview-theme='original']) .sidebar {
+  --focus: var(--rail-text);
+}
+
+:root[data-preview-theme]:not([data-preview-theme='original']) .sidebar nav button.active {
+  border-color: var(--rail-text);
+}

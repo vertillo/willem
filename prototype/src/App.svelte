@@ -13,7 +13,8 @@
   import { queryRange,matchingIds,defaultFilters,normalizeFormatFilter,pageLocations,pageSorts,parentFolder,reconcilePageSelections,nearestTrackId,nextReviewId,captureView,reviewGroup,duplicateCandidates } from './lib/library.js';
   import { loadDemo,saveDemo,resetDemo } from './lib/persistence.js';
   import { createBatch,reserveHistory,stepBatch,cancelBatch,undoLatest,retryScope } from './lib/operations.js';
-  let storage;try { storage=localStorage; } catch { storage=null; }
+  let { storageKind = 'localStorage', home = '/' } = $props();
+  let storage;try { storage=untrack(() => window[storageKind]); } catch { storage=null; }
   const initialTheme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
   const loadWarnings=[];
   const saved=loadDemo(storage,message=>loadWarnings.push(message));
@@ -452,7 +453,7 @@
   </main>
 {:else}
   <div class="app-shell">
-    <aside class="sidebar"><a class="brand" href="/"><Icon name="audio" size={27}/><span>willem</span></a>
+    <aside class="sidebar"><a class="brand" href={home}><Icon name="audio" size={27}/><span>willem</span></a>
     {#if scale}<a class="back-to-demo" href="/">Back to demo</a>{:else}<nav aria-label="Main navigation">
       <button class:active={inbox && ['library','preview'].includes(state.view)} aria-current={inbox && state.view === 'library' ? 'page' : undefined} class="collection-nav" aria-label="Inbox" onclick={()=>openPage('inbox')}><Icon name="inbox"/><span>Inbox</span></button>
       <button class:active={!inbox && ['library','preview'].includes(state.view)} aria-current={!inbox && state.view === 'library' ? 'page' : undefined} class="collection-nav" aria-label="Music library" onclick={()=>openPage('library')}><Icon name="folder"/><span>Music library</span><span class="short-label" aria-hidden="true">Library</span></button>
