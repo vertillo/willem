@@ -64,7 +64,7 @@
 [data-preview-theme] .editor-tabs button { border-radius: var(--control-radius) var(--control-radius) 0 0; }
 [data-preview-theme] :is(.row-actions-menu, .candidate) { border-radius: var(--control-radius); }
 [data-preview-theme] .status { font-weight: 650; }
-[data-preview-theme] .diff-table tbody tr.changed > th { box-shadow: inset 3px 0 var(--link); }
+[data-preview-theme] .diff-table tbody tr.changed > th { font-weight: 700; }
 [data-preview-theme] .track-scroll :is(th, td) + :is(th, td) { border-inline-start: 0; }
 [data-preview-theme] .track-scroll tbody tr.selected:hover { background: var(--selection); }
 [data-preview-theme] .track-scroll th { text-transform: none; }
