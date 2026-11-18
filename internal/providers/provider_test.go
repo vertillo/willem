@@ -1,0 +1,123 @@
+package providers
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+	"time"
+)
+
+func TestProviderThrottle(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls < 3 {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		fmt.Fprint(w, `{"data":[]}`)
+	}))
+	defer server.Close()
+	client := NewClient(server.Client())
+	var response map[string]any
+	if err := client.JSON(t.Context(), http.MethodGet, server.URL, nil, nil, &response); err != nil || calls != 3 {
+		t.Fatalf("calls=%d err=%v", calls, err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	never := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "20")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer never.Close()
+	if err := client.JSON(ctx, http.MethodGet, never.URL, nil, nil, &response); err == nil {
+		t.Fatal("expected throttled result")
+	}
+}
+
+func TestDistinctEditions(t *testing.T) {
+	response := `{"tracks":{"items":[
+		{"id":"track-1","name":"Same","artists":[{"name":"Artist"}],"album":{"id":"release-1","name":"Album"}},
+		{"id":"track-2","name":"Same","artists":[{"name":"Artist"}],"album":{"id":"release-2","name":"Album"}}
+	]}}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" {
+			fmt.Fprint(w, `{"access_token":"test-token","expires_in":3600}`)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer test-token" {
+			t.Errorf("missing bearer credential")
+		}
+		fmt.Fprint(w, response)
+	}))
+	defer server.Close()
+	provider := NewSpotify(NewClient(server.Client()), "id", "secret", "IT")
+	provider.base, provider.tokenURL = server.URL, server.URL+"/token"
+	items, err := provider.Search(t.Context(), Query{Text: "Same Artist"})
+	if err != nil || len(items) != 2 || items[0].Key() == items[1].Key() {
+		t.Fatalf("edition identity lost: %+v, %v", items, err)
+	}
+}
+
+func TestProviderNormalization(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/search" || r.URL.Query().Get("q") != "Björk Jóga" {
+			t.Errorf("unexpected catalog request")
+		}
+		fmt.Fprint(w, `{"data":[{"id":123,"title":"Jóga","duration":305,"artist":{"name":"Björk"},"album":{"id":456,"title":"Homogenic"}}]}`)
+	}))
+	defer server.Close()
+	provider := NewDeezer(NewClient(server.Client()))
+	provider.base = server.URL
+	items, err := provider.Search(t.Context(), Query{Text: "Björk Jóga"})
+	if err != nil || len(items) != 1 || items[0].RecordingID != "123" || items[0].ReleaseID != "456" || items[0].DurationMS != 305000 || items[0].Tags["artist"][0] != "Björk" {
+		t.Fatalf("unexpected normalization: %+v, %v", items, err)
+	}
+	if _, err := json.Marshal(items); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLiveProviders(t *testing.T) {
+	if os.Getenv("WILLEM_LIVE") != "1" {
+		t.Skip("live checks are opt-in")
+	}
+	for name, provider := range Configured(os.Getenv) {
+		t.Run(name, func(t *testing.T) {
+			items, err := provider.Search(t.Context(), Query{Text: "Daft Punk One More Time"})
+			if err != nil || len(items) == 0 {
+				t.Fatalf("search unavailable: %v", err)
+			}
+			for _, candidate := range items {
+				if candidate.ReleaseID == "" {
+					continue
+				}
+				release, err := provider.Release(t.Context(), candidate.ReleaseID)
+				if err != nil || len(release.Tracks) == 0 {
+					t.Fatalf("release lookup unavailable: %v", err)
+				}
+				t.Logf("search and release succeeded, artwork reference present: %v", release.ArtworkURL != "")
+				return
+			}
+			t.Fatal("search never returned a release reference")
+		})
+	}
+}
+
+func TestDiscogsReleaseTracksSkipHeadings(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"title":"Release","tracklist":[{"type_":"heading","title":"Side A"},{"type_":"track","position":"A1","title":"Song","duration":"3:45"}]}`)
+	}))
+	defer server.Close()
+	p := NewDiscogs(NewClient(server.Client()), "fixture-token")
+	p.base = server.URL
+	release, err := p.Release(t.Context(), "123")
+	if err != nil || len(release.Tracks) != 1 || release.Tracks[0].Tags["title"][0] != "Song" || release.Tracks[0].DurationMS != 225000 {
+		t.Fatalf("release tracks missing: %+v, %v", release.Tracks, err)
+	}
+}

@@ -1,0 +1,151 @@
+package providers
+
+import (
+	"context"
+	"encoding/base64"
+	"net/http"
+	"net/url"
+	"strconv"
+	"sync"
+	"time"
+)
+
+type Spotify struct {
+	client             *Client
+	base, tokenURL     string
+	id, secret, market string
+	mu                 sync.Mutex
+	token              string
+	expiry             time.Time
+}
+
+func NewSpotify(client *Client, id, secret, market string) *Spotify {
+	if market == "" {
+		market = "IT"
+	}
+	return &Spotify{client: client, base: "https://api.spotify.com/v1", tokenURL: "https://accounts.spotify.com/api/token", id: id, secret: secret, market: market}
+}
+
+func (p *Spotify) auth(ctx context.Context) (http.Header, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.token == "" || !time.Now().Before(p.expiry) {
+		var response struct {
+			Token   string `json:"access_token"`
+			Expires int    `json:"expires_in"`
+		}
+		h := http.Header{"Authorization": {"Basic " + base64.StdEncoding.EncodeToString([]byte(p.id+":"+p.secret))}}
+		err := p.client.JSON(ctx, http.MethodPost, p.tokenURL, url.Values{"grant_type": {"client_credentials"}}, h, &response)
+		if err != nil {
+			return nil, err
+		}
+		if response.Token == "" {
+			return nil, ErrUnavailable
+		}
+		p.token = response.Token
+		p.expiry = time.Now().Add(time.Duration(max(1, response.Expires-60)) * time.Second)
+	}
+	return http.Header{"Authorization": {"Bearer " + p.token}}, nil
+}
+
+type spotifyName struct{ Name string }
+type spotifyImage struct{ URL string }
+type spotifyAlbum struct {
+	ID, Name, ReleaseDate string
+	Images                []spotifyImage
+	Artists               []spotifyName
+	Tracks                struct {
+		Items []spotifyTrack
+		Next  string
+	}
+	ExternalURLs struct{ Spotify string } `json:"external_urls"`
+}
+type spotifyTrack struct {
+	ID, Name     string
+	Artists      []spotifyName
+	Album        *spotifyAlbum
+	DurationMS   int64                    `json:"duration_ms"`
+	TrackNumber  int                      `json:"track_number"`
+	DiscNumber   int                      `json:"disc_number"`
+	ExternalURLs struct{ Spotify string } `json:"external_urls"`
+}
+
+func (t spotifyTrack) candidate() Candidate {
+	c := Candidate{Source: "Spotify", RecordingID: t.ID, TrackPosition: t.TrackNumber, DiscPosition: t.DiscNumber, DurationMS: t.DurationMS, SourceURL: t.ExternalURLs.Spotify}
+	c.Tags = tags(t.Name, "", "")
+	for _, artist := range t.Artists {
+		c.Tags["artist"] = append(c.Tags["artist"], artist.Name)
+	}
+	if t.Album != nil {
+		c.ReleaseID = t.Album.ID
+		c.Tags["album"] = []string{t.Album.Name}
+		if len(t.Album.Images) > 0 {
+			c.ArtworkURL = t.Album.Images[0].URL
+		}
+	}
+	return c
+}
+
+func (p *Spotify) Search(ctx context.Context, q Query) ([]Candidate, error) {
+	h, err := p.auth(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var response struct {
+		Tracks struct{ Items []spotifyTrack }
+	}
+	params := url.Values{"q": {q.searchText()}, "type": {"track"}, "limit": {"10"}, "market": {p.market}}
+	if err = p.client.JSON(ctx, http.MethodGet, endpoint(p.base, "/search", params), nil, h, &response); err != nil {
+		return nil, err
+	}
+	candidates := make([]Candidate, 0, len(response.Tracks.Items))
+	for _, item := range response.Tracks.Items {
+		candidates = append(candidates, item.candidate())
+	}
+	return candidates, nil
+}
+
+func (p *Spotify) Release(ctx context.Context, id string) (Release, error) {
+	if err := emptyID(id); err != nil {
+		return Release{}, err
+	}
+	h, err := p.auth(ctx)
+	if err != nil {
+		return Release{}, err
+	}
+	var album spotifyAlbum
+	if err = p.client.JSON(ctx, http.MethodGet, endpoint(p.base, "/albums/"+url.PathEscape(id), url.Values{"market": {p.market}}), nil, h, &album); err != nil {
+		return Release{}, err
+	}
+	release := Release{Source: "Spotify", ID: id, Tags: tags("", "", album.Name), SourceURL: album.ExternalURLs.Spotify}
+	if len(album.Images) > 0 {
+		release.ArtworkURL = album.Images[0].URL
+	}
+	for _, artist := range album.Artists {
+		release.Tags["artist"] = append(release.Tags["artist"], artist.Name)
+	}
+	items := album.Tracks.Items
+	for offset, next := len(items), album.Tracks.Next; next != "" && offset < 500; offset = len(items) {
+		params := url.Values{"market": {p.market}, "limit": {"50"}, "offset": {strconv.Itoa(offset)}}
+		var page struct {
+			Items []spotifyTrack
+			Next  string
+		}
+		err = p.client.JSON(ctx, http.MethodGet, endpoint(p.base, "/albums/"+url.PathEscape(id)+"/tracks", params), nil, h, &page)
+		if err != nil {
+			return Release{}, err
+		}
+		items = append(items, page.Items...)
+		next = page.Next
+		if len(page.Items) == 0 {
+			break
+		}
+	}
+	for index, track := range items {
+		track.Album = &album
+		item := track.candidate()
+		item.ReleasePosition = index + 1
+		release.Tracks = append(release.Tracks, item)
+	}
+	return release, nil
+}
