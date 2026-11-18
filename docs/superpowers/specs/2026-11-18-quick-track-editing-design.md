@@ -1,6 +1,6 @@
 # willem — Modifica rapida delle tracce
 
-Stato: da approvare.
+Stato: approvata.
 
 ## Obiettivo
 
