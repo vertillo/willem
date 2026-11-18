@@ -8,15 +8,24 @@ Apri [l’anteprima interattiva](http://127.0.0.1:1846/theme-preview.html) con i
 | **Hi-Fi** | Finitura satinata, pulsanti in rilievo e filtri incassati. L’ambra indica le azioni principali e il verde petrolio evidenzia il pannello della sezione. | Sessioni di tagging in cui servono confini visivi più netti fra azioni, filtri e dati. |
 | **Canopy** | Superfici crema, forme organiche, copertine circolari e accenti salvia e rame. In dark usa superfici opache e verde chiaro. | Consultazione della collezione e sessioni lunghe, con una palette calda e poco contrasto fra superfici adiacenti. |
 | **Label** | Bande lilla e pesca ispirate alle etichette discografiche, su superfici neutre con accenti bacca. In dark usa prugna e rosa. | Metadati e copertine, con sezioni riconoscibili grazie alla grafica e azioni facili da individuare. |
+| **On Air** | Titoli più grandi, intestazioni con cerchi ispirati ai solchi di un disco e controlli a pillola. Quattro palette con superfici chiare o carbone. | Un look da piattaforma musicale, con intensità del colore regolabile per la consultazione e l’editing. |
 
 La disposizione è la stessa per tutte le proposte. Il colore si concentra su titoli di sezione, navigazione attiva, azioni e schede dell’editor. Lo sfondo della tabella e quello dei campi restano tranquilli. La ricerca di `ui-ux-pro-max` ha guidato le direzioni visive e i controlli su contrasto, tastiera e tabella su mobile.
+
+### On Air
+
+Il selettore raggruppa **Acid** (lime e menta), **Ultraviolet** (orchidea e viola elettrico), **Tangerine** (arancio e corallo) e **Tidal** (ciano e blu). Ognuna funziona in light e dark e offre tre distribuzioni del colore:
+
+- **Actions only** concentra il colore sulle azioni principali e sui controlli attivi.
+- **Sections and actions** lo estende all’intestazione, alla scheda della traccia e alla selezione.
+- **Navigation and surfaces** tinge anche la navigazione e le superfici del workspace.
 
 ## App esaminata
 
 - `prototype/package.json` e il lockfile fissano Svelte **5.57.3**, Vite **8.3.8** e `@sveltejs/vite-plugin-svelte` **7.3.1**. Gli stili sono in CSS nativo, con variabili, media query e container query.
 - L’entry `/` monta `App.svelte`. Inbox, Music library, History e Settings sono viste nello stato dell’app. L’editor si apre nella vista elenco e la conferma passa a `Preview.svelte`. La pagina usa la cronologia del browser per ripristinare la navigazione. `/?scale=100000` apre la vista di carico in sola lettura.
 - `Library.svelte`, `Editor.svelte`, `Preview.svelte`, `History.svelte` e `Settings.svelte` compongono le schermate. `Artwork.svelte` e `Icon.svelte` sono condivisi. `app.css` contiene gli stili delle interfacce e importa `tokens.css`, che usa `data-theme` per le varianti light e dark.
-- I token effettivi del branch di partenza descrivono il Brutalism. `DESIGN.md` documenta ancora Argento. La pagina di confronto carica un foglio di stile dedicato che riprende l’API dei token semantici e ridefinisce anche la presentazione di navigazione, filtri, tabelle e pannelli. Le quattro direzioni usano la stessa struttura Svelte e la stessa logica di tagging.
+- I token effettivi del branch di partenza descrivono il Brutalism. `DESIGN.md` documenta ancora Argento. La pagina di confronto carica stili dedicati che riprendono l’API dei token semantici e ridefiniscono la presentazione di navigazione, filtri, tabelle e pannelli. Le proposte usano la stessa struttura Svelte e la stessa logica di tagging.
 
 ## Cosa cambierei nella UX
 
