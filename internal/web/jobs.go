@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"willem/internal/changes"
 	"willem/internal/jobs"
 )
 
@@ -41,6 +42,12 @@ func (s *server) jobRoutes(mux *http.ServeMux) {
 				err = s.config.Search.Cancel(r.Context(), id)
 			} else {
 				err = s.config.Scanner.Cancel(r.Context(), id)
+				if err == nil && job.Kind == "changes" && s.config.ChangeWorker != nil && (job.Status == "paused" || job.Status == "queued") {
+					err = s.config.ChangeWorker.Start(r.Context(), id)
+					if errors.Is(err, changes.ErrWorkerBusy) {
+						err = nil
+					}
+				}
 			}
 		}
 		result(w, nil, err)

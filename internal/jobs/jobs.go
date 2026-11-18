@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 	"time"
 )
@@ -83,6 +84,7 @@ func (m *Manager) launch(job Job) {
 		if err != nil || ctx.Err() != nil {
 			return
 		}
+		started := time.Now()
 		err = m.scan(ctx)
 		background, stop = context.WithTimeout(context.Background(), 8*time.Second)
 		defer stop()
@@ -92,8 +94,10 @@ func (m *Manager) launch(job Job) {
 		case errors.Is(ctx.Err(), context.Canceled):
 			_ = m.db.CancelJob(background, job.ID)
 		case err != nil:
+			slog.Warn("library scan failed", "event", "library_scan", "operation_id", job.ID, "outcome", "failed", "error_code", "SCAN_FAILED", "retryable", true, "duration_ms", time.Since(started).Milliseconds())
 			_ = m.db.SetJobStatus(background, job.ID, "failed", "The library could not be scanned. Check the directories and try again.")
 		default:
+			slog.Info("library scan complete", "event", "library_scan", "operation_id", job.ID, "outcome", "complete", "duration_ms", time.Since(started).Milliseconds())
 			_ = m.db.SetJobStatus(background, job.ID, "complete", "Library scan complete.")
 		}
 	})

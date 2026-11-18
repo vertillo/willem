@@ -169,6 +169,14 @@ func (s *Store) Related(ctx context.Context, id, kind string, offset, limit int)
 	if !found {
 		return nil, library.ErrNotFound
 	}
+	condition, args, err := relatedFilter(track, kind)
+	if err != nil {
+		return nil, err
+	}
+	return tracksFromRows(s.db.QueryContext(ctx, "SELECT "+trackSelection+" FROM tracks WHERE "+condition+" ORDER BY id LIMIT ? OFFSET ?", append(args, pageLimit(limit), offset)...))
+}
+
+func relatedFilter(track library.Track, kind string) (string, []any, error) {
 	var condition string
 	var args []any
 	first := func(key string) string {
@@ -180,7 +188,7 @@ func (s *Store) Related(ctx context.Context, id, kind string, offset, limit int)
 	switch kind {
 	case "album":
 		if first("album") == "" {
-			return []library.Track{}, nil
+			return "0", nil, nil
 		}
 		artist := first("albumartist")
 		if artist == "" {
@@ -194,14 +202,14 @@ func (s *Store) Related(ctx context.Context, id, kind string, offset, limit int)
 	case "duplicates":
 		title, artist := library.DuplicateKey(first("title")), library.DuplicateKey(first("artist"))
 		if title == "" || artist == "" {
-			return []library.Track{}, nil
+			return "0", nil, nil
 		}
 		condition = "id<>? AND willem_duplicate_key(tags->>'$.title[0]')=? AND willem_duplicate_key(tags->>'$.artist[0]')=?"
-		args = []any{id, title, artist}
+		args = []any{track.ID, title, artist}
 	default:
-		return nil, library.ErrInvalid
+		return "", nil, library.ErrInvalid
 	}
-	return tracksFromRows(s.db.QueryContext(ctx, "SELECT "+trackSelection+" FROM tracks WHERE "+condition+" ORDER BY id LIMIT ? OFFSET ?", append(args, pageLimit(limit), offset)...))
+	return condition, args, nil
 }
 
 func (s *Store) Facets(ctx context.Context, view string) (map[string][]string, error) {

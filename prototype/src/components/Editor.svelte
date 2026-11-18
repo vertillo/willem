@@ -3,7 +3,7 @@
   import Icon from './Icon.svelte';
   import Artwork from './Artwork.svelte';
   import { effectiveTrack,bulkValues,groupSelection,matchNeedsReview } from '../lib/editing.js';
-  let { tracks, drafts, editor, search, scenario, inbox = false, review, tab = $bindable('edit'), bulk = $bindable(false), onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onNext, albumGroup, folderGroup, onGroup, duplicates, onOpenFile, onCover, production = false, remoteNavigation = null, scopeCount = null, scopeValues = null } = $props();
+  let { tracks, drafts, editor, search, scenario, inbox = false, review, tab = $bindable('edit'), bulk = $bindable(false), onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onNext, albumGroup, folderGroup, onGroup, duplicates, onOpenFile, onCover, onProviderCover, production = false, remoteNavigation = null, scopeCount = null, scopeValues = null } = $props();
   let query=$state('');
   let selected=$derived(editor.ids.map(id=>tracks.find(t=>t.id===id)).filter(Boolean));
   let track=$derived(tracks.find(t=>t.id===editor.activeId)||selected[0]);
@@ -89,8 +89,12 @@
       <div class="candidate-result"><button class="candidate" class:chosen={draft?.candidate?.id===candidate.id} aria-pressed={draft?.candidate?.id===candidate.id} onclick={()=>onPick(track.id,candidate)}>
         <span class="candidate-top"><strong>{candidate.tags.title}</strong><span>Similarity {candidate.score}/100</span></span><span>{candidate.tags.artist} · {candidate.tags.album}</span><span class="small source-label"><Icon name={candidate.provider} size={16}/>{candidate.provider} · {candidate.version} · {duration(candidate.duration)}</span>
         {#if matchNeedsReview(track,candidate)}<span class="warning">Different duration · review this version</span>{/if}
-        <span class="candidate-state">{draft?.candidate?.id===candidate.id?'Selected proposal':'Use this match'}</span>
-      </button>{#if production && candidate.sourceUrl}<a class="small source-label" href={candidate.sourceUrl} target="_blank" rel="noreferrer">Open on {candidate.provider}</a>{/if}</div>
+        <span class="candidate-state">{candidate.provider === 'Spotify' && production ? 'Reference only' : draft?.candidate?.id===candidate.id?'Selected proposal':'Use this match'}</span>
+      </button>{#if production && candidate.sourceUrl}<a class="small source-label" href={candidate.sourceUrl} target="_blank" rel="noreferrer">Open on {candidate.provider}</a>{/if}
+      {#if production && candidate.cover}
+        <Artwork {track} cover={candidate.cover} label={candidate.provider + ' cover'}/>
+        {#if candidate.provider === 'MusicBrainz' && onProviderCover}<button class="text-button" onclick={()=>onProviderCover(track.id,candidate.cover)}>Use this cover if permitted</button>{/if}
+      {/if}</div>
     {/each}</div>
   {:else}
     {#if draft?.candidate}<div class="selected-match"><strong class="source-label"><Icon name={draft.candidate.provider} size={16}/>{draft.candidate.provider} · Similarity {draft.candidate.score}/100</strong><span>{draft.candidate.version}</span><button class="text-button" onclick={()=>tab='matches'}>Change match</button></div>{:else}<div class="manual-note">Manual editing · no match needed <button class="text-button" disabled={!onSearch} onclick={find}>Find matches</button></div>{/if}

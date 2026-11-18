@@ -84,7 +84,11 @@ func (s *Store) FinishUndoRecord(ctx context.Context, id string, record changes.
 	if err != nil {
 		return err
 	}
-	if track.Root == "inbox" {
+	var hasDraft bool
+	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM drafts WHERE track_id=?)", track.ID).Scan(&hasDraft); err != nil {
+		return err
+	}
+	if track.Root == "inbox" && !hasDraft {
 		draft := record.Item.Draft
 		draft.TrackID = track.ID
 		draft.TrackRevision = track.Revision
@@ -93,8 +97,6 @@ func (s *Store) FinishUndoRecord(ctx context.Context, id string, record changes.
 		if err = saveDraft(ctx, tx, draft); err != nil {
 			return err
 		}
-	} else if _, err = tx.ExecContext(ctx, "DELETE FROM drafts WHERE track_id=?", track.ID); err != nil {
-		return err
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE batch_items SET stage='undone' WHERE job_id=? AND track_id=?", id, track.ID); err != nil {
 		return err

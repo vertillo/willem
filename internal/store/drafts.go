@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 
+	"willem/internal/changes"
 	"willem/internal/library"
 )
 
@@ -63,6 +64,17 @@ func saveDraft(ctx context.Context, tx *sql.Tx, draft library.Draft) error {
 	return err
 }
 
+func draftWritable(ctx context.Context, tx *sql.Tx, trackID string) error {
+	var busy bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM batch_items i JOIN batches b ON b.job_id=i.job_id
+		WHERE i.track_id=? AND ((b.completed_at IS NULL AND i.stage IN ('planned','reserved','staged','published'))
+			OR (b.undo_status IN ('running','partial') AND i.stage IN ('applied','undo-staged','undo-published'))))`, trackID).Scan(&busy)
+	if err == nil && busy {
+		return changes.ErrWorkerBusy
+	}
+	return err
+}
+
 func (s *Store) PatchDraft(ctx context.Context, id string, patch library.DraftPatch) (library.Draft, error) {
 	var draft library.Draft
 	if !patch.Valid() || patch.TrackRevision < 1 || patch.Version < 0 {
@@ -79,6 +91,9 @@ func (s *Store) PatchDraft(ctx context.Context, id string, patch library.DraftPa
 	}
 	if draft.TrackRevision != patch.TrackRevision || draft.Version != patch.Version {
 		return draft, library.ErrStale
+	}
+	if err = draftWritable(ctx, tx, id); err != nil {
+		return draft, err
 	}
 	draft.Apply(patch)
 	if err = saveDraft(ctx, tx, draft); err != nil {
@@ -138,6 +153,9 @@ func (s *Store) PatchScopeDrafts(ctx context.Context, id string, patch library.D
 		for _, trackID := range ids {
 			draft, err := readDraft(ctx, tx, trackID)
 			if err != nil {
+				return 0, err
+			}
+			if err = draftWritable(ctx, tx, trackID); err != nil {
 				return 0, err
 			}
 			draft.Apply(patch)

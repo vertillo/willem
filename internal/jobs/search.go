@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -228,6 +229,7 @@ func (s *Search) lookup(ctx context.Context, track library.Track, request Search
 	for item := range results {
 		if item.err != nil {
 			status[item.name] = "unavailable"
+			slog.Warn("catalog unavailable", "event", "provider_lookup", "provider", item.name, "file_id", track.ID, "outcome", "failed", "error_code", "PROVIDER_UNAVAILABLE", "retryable", true)
 			continue
 		}
 		status[item.name] = "available"
@@ -252,6 +254,7 @@ func (s *Search) lookup(ctx context.Context, track library.Track, request Search
 		items, err := s.identify(ctx, track)
 		if err != nil {
 			status["AcoustID"] = "unavailable"
+			slog.Warn("fingerprint lookup unavailable", "event", "provider_lookup", "provider", "AcoustID", "file_id", track.ID, "outcome", "failed", "error_code", "FINGERPRINT_UNAVAILABLE", "retryable", true)
 		} else {
 			status["AcoustID"] = "available"
 			add(items)

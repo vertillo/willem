@@ -73,18 +73,22 @@ func (w *Worker) launch(ctx context.Context, id string, undo bool) error {
 		if err := w.SetStatus(w.Context, id, "running", ""); err != nil {
 			return
 		}
+		started := time.Now()
 		err := w.Engine.Apply(w.Context, id)
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
 		if errors.Is(err, ErrUndoQuota) {
 			return
 		}
+		if err == nil {
+			err = w.Engine.Store.FinishBatch(ctx, id)
+		}
 		if err != nil {
 			_ = w.SetStatus(ctx, id, "paused", "File operation paused. Resume from History after clearing conflicts.")
-			slog.Warn("file operation paused", "event", "write_paused", "batch_id", id)
+			slog.Warn("file operation paused", "event", "write_batch", "batch_id", id, "outcome", "paused", "duration_ms", time.Since(started).Milliseconds(), "retryable", true)
 			return
 		}
-		_ = w.Engine.Store.FinishBatch(ctx, id)
+		slog.Info("file operation finished", "event", "write_batch", "batch_id", id, "outcome", "finished", "duration_ms", time.Since(started).Milliseconds())
 	})
 	return nil
 }

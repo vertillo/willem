@@ -36,7 +36,7 @@
   let bulk = $state(false);
   let scopeValues = $state(null);
   let heading = $state(null);
-  let saving = Promise.resolve();
+  let saving = Promise.resolve(true);
   let saveTimer, filterTimer, returnFocus;
   let pending = [];
   let active = $derived(pages[page]);
@@ -109,7 +109,7 @@
   }
 
   async function searchTracks(ids, query = '', fingerprint = false, selected = false) {
-    await flush();
+    if (!await flush()) return;
     try {
       const scopeId = selected ? active.selection.id : bulk && editor?.scopeId ? editor.scopeId : null;
       const scope = scopeId ? { id: scopeId, ...(await api.scopeTracks(scopeId, 0, 1)) }
@@ -126,12 +126,12 @@
   }
 
   async function pickCandidate(id, candidate) {
-    await flush();
+    if (!await flush()) return;
     try {
       const before = editor.draft;
       const next = await api.pickCandidate(id, { jobId: candidate.jobId, candidateId: candidate.id, trackRevision: before.trackRevision, version: before.version });
       editor.draft = next;
-      drafts[id] = { ...presentDraft(next), candidate };
+      drafts[id] = presentDraft(next);
       revision++;
     } catch (err) { report(err); }
   }
@@ -141,7 +141,7 @@
   }
 
   async function navigate(target, section = 'list') {
-    await flush();
+    if (!await flush()) return;
     page = target;
     view = section;
     editor = null;
@@ -196,7 +196,7 @@
   }
 
   async function openTrack(id, trigger, record = true, scopeId = null, index = 0, total = 1) {
-    await flush();
+    if (!await flush()) return;
     try {
       const [track, draft, album, folder, duplicates] = await Promise.all([
         api.track(id), api.draft(id), api.related(id, 'album'), api.related(id, 'folder'), api.related(id, 'duplicates'),
@@ -257,7 +257,7 @@
   }
 
   async function saveAndNext() {
-    await flush();
+    if (!await flush()) return;
     if (!editor?.scopeId) { notice = 'Draft saved.'; return; }
     try {
       const next = await workspace.nextReview(editor.scopeId, editor.index);
@@ -267,7 +267,7 @@
   }
 
   async function closeEditor() {
-    await flush();
+    if (!await flush()) return;
     editor = null;
     history.replaceState({ willem: { page, view } }, '');
     await tick();
@@ -277,7 +277,7 @@
   async function openGroup(kind) {
     if (!editor) return;
     try {
-      const scope = await api.createScope({ query: workspace.query(page), ids: editor[kind].map(track => track.id) });
+      const scope = await api.groupScope(editor.id, kind);
       const { items, total } = await api.scopeTracks(scope.id, 0, 1);
       if (items.length) await openTrack(items[0].id, null, true, scope.id, 0, total);
     } catch (err) { report(err); }
@@ -317,18 +317,22 @@
             const after = await api.patchDraft(id, { ...patch, trackRevision: before.trackRevision, version: before.version });
             if (editor?.id === id) editor.draft = after;
           }
+          byID.delete(id);
         }
         revision++;
+        return true;
       } catch (err) {
-        pending = [...queued, ...pending];
+        const failed = [...byID.values()].flat();
+        pending = [...failed.filter(item => !pending.some(newer => newer.id === item.id && newer.field === item.field)), ...pending];
         report(err);
+        return false;
       }
     });
     return saving;
   }
 
   async function openPreview(ids, selected = false) {
-    await flush();
+    if (!await flush()) return;
     try {
       const scopeId = selected ? active.selection.id : bulk && editor?.scopeId ? editor.scopeId : null;
       const scope = scopeId ? { id: scopeId } : await api.createScope({ query: workspace.query(page), ids });
@@ -418,8 +422,24 @@
     } catch (err) { report(err); }
   }
 
+  async function chooseProviderCover(id, image) {
+    if (!await flush()) return;
+    try {
+      const response = await fetch(image.dataUrl);
+      if (!response.ok) throw new Error('This cover is unavailable.');
+      const { coverId } = await api.uploadCover(await response.blob());
+      if (editor?.id !== id) return;
+      const before = editor.draft;
+      const updated = await api.patchDraft(id, { trackRevision: before.trackRevision, version: before.version, coverId });
+      if (editor?.id === id) {
+        editor.draft = updated;
+        drafts[id] = presentDraft(updated);
+      }
+    } catch (err) { report(err); }
+  }
+
   async function coverDraft(file) {
-    await flush();
+    if (!await flush()) return;
     const cover = file ? (await api.uploadCover(file)).coverId : '';
     if (bulk && editor.scopeId) {
       const scope = await api.scopeTracks(editor.scopeId, 0, 1);
@@ -456,7 +476,7 @@
     try { await api.cancelJob(job.id); job = await api.job(job.id); } catch (err) { report(err); }
   }
 
-  function lock() { void flush().then(onLock); }
+  async function lock() { if (await flush()) await onLock(); }
 </script>
 
 <div class="app-shell">
@@ -514,7 +534,7 @@
             <Editor tracks={editor.tracks} {drafts} editor={{ ids: [editor.id], activeId: editor.id, mode: editor.mode }}
               inbox={page === 'inbox'} production bind:tab bind:bulk
               search={matchResult || searchJob ? { ...matchResult, status: searchJob?.status, cursor: searchJob?.completed, total: searchJob?.total } : null}
-              onSearch={searchTracks} onPick={pickCandidate} onCancelSearch={cancelSearch} onCover={coverDraft} onPreview={openPreview}
+              onSearch={searchTracks} onPick={pickCandidate} onCancelSearch={cancelSearch} onCover={coverDraft} onProviderCover={chooseProviderCover} onPreview={openPreview}
               remoteNavigation={{ index: editor.index, step: stepEditor }} scopeCount={editor.total} {scopeValues}
               albumGroup={editor.album} folderGroup={editor.folder} duplicates={editor.duplicates}
               onClose={closeEditor} onActive={openTrack} onOpenFile={openTrack} onNext={saveAndNext}

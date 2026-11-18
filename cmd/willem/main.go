@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -24,8 +24,17 @@ import (
 )
 
 func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		ReplaceAttr: func(_ []string, attr slog.Attr) slog.Attr {
+			if attr.Key == slog.TimeKey {
+				attr.Key = "timestamp"
+			}
+			return attr
+		},
+	})))
 	if err := run(); err != nil {
-		log.Fatal(err)
+		slog.Error("willem stopped", "event", "service_exit", "outcome", "failed", "error", err.Error())
+		os.Exit(1)
 	}
 }
 
@@ -59,6 +68,11 @@ func run() error {
 	roots := library.Roots{Inbox: os.Getenv("WILLEM_INBOX"), Library: os.Getenv("WILLEM_LIBRARY"), Data: os.Getenv("WILLEM_DATA")}
 	if err := library.ValidateRoots(roots); err != nil {
 		return err
+	}
+	if scratch := os.Getenv("TMPDIR"); scratch == filepath.Join(roots.Data, "tmp") {
+		if err := os.MkdirAll(scratch, 0o700); err != nil {
+			return err
+		}
 	}
 	index, err := store.Open(filepath.Join(roots.Data, "willem.db"))
 	if err != nil {
@@ -128,14 +142,30 @@ func run() error {
 		return err
 	}
 	if recoverErr := engine.Recover(ctx); recoverErr != nil {
-		log.Print("file operation recovery requires attention")
+		slog.Warn("file operation recovery requires attention", "event", "startup_recovery", "outcome", "paused")
 	}
 	if _, scanErr := jobManager.StartScan(ctx); scanErr != nil {
-		log.Print("could not queue initial library scan")
+		slog.Warn("could not queue initial library scan", "event", "scan_start", "outcome", "failed")
 	}
 	if resumeErr := search.Resume(ctx); resumeErr != nil {
-		log.Print("could not resume metadata search")
+		slog.Warn("could not resume metadata search", "event", "search_resume", "outcome", "failed")
 	}
+	var maintenanceDone = make(chan struct{})
+	go func() {
+		defer close(maintenanceDone)
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for ctx.Err() == nil {
+			if err := index.PruneSearchCache(ctx, time.Now().Add(-24*time.Hour)); err != nil && ctx.Err() == nil {
+				slog.Warn("search cache cleanup failed", "event", "cache_cleanup", "outcome", "failed")
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
 	serverResult := make(chan error, 1)
 	go func() { serverResult <- server.Serve(listener) }()
 	select {
@@ -146,6 +176,7 @@ func run() error {
 	case err = <-serverResult:
 		stop()
 	}
+	<-maintenanceDone
 	jobManager.Wait()
 	search.Wait()
 	worker.Wait()

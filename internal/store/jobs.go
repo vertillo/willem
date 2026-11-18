@@ -49,12 +49,14 @@ func (s *Store) ActiveJobs(ctx context.Context) ([]jobs.Job, error) {
 }
 
 func (s *Store) SetJobStatus(ctx context.Context, id, status, message string) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE jobs SET status=?,message=? WHERE id=? AND NOT cancel_requested", status, message, id)
+	_, err := s.db.ExecContext(ctx, "UPDATE jobs SET status=?,message=? WHERE id=? AND (kind='changes' OR NOT cancel_requested)", status, message, id)
 	return err
 }
 
 func (s *Store) CancelJob(ctx context.Context, id string) error {
-	result, err := s.db.ExecContext(ctx, "UPDATE jobs SET cancel_requested=1,status='cancelled',message='Operation cancelled.' WHERE id=? AND status IN ('queued','running','paused')", id)
+	result, err := s.db.ExecContext(ctx, `UPDATE jobs SET cancel_requested=1,
+		status=CASE WHEN kind='changes' THEN status ELSE 'cancelled' END,
+		message=CASE WHEN kind='changes' THEN 'Stopping before the next file.' ELSE 'Operation cancelled.' END WHERE id=? AND status IN ('queued','running','paused')`, id)
 	if err != nil {
 		return err
 	}

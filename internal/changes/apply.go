@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,6 +48,7 @@ type Journal interface {
 	ReserveUndo(context.Context, string, int64) ([]string, error)
 	WriteCancelled(context.Context, string) (bool, error)
 	FinishBatch(context.Context, string) error
+	SetJobStatus(context.Context, string, string, string) error
 	ActiveBatches(context.Context) ([]string, error)
 	BeginUndo(context.Context, string) error
 	FinishUndo(context.Context, string, string) error
@@ -74,18 +76,23 @@ func (e *Engine) Apply(ctx context.Context, job string) error {
 	if quota <= 0 {
 		quota = UndoQuota
 	}
-	if err := e.preflight(ctx, job); err != nil {
+	stop, err := e.Store.WriteCancelled(ctx, job)
+	if err != nil {
 		return err
 	}
-	pruned, err := e.Store.ReserveUndo(ctx, job, quota)
+	var pruned []string
+	if !stop {
+		err = e.preflight(ctx, job, quota)
+		if err == nil {
+			pruned, err = e.Store.ReserveUndo(ctx, job, quota)
+		}
+	}
 	if err != nil {
 		if errors.Is(err, ErrUndoQuota) {
 			_ = e.eachRecord(ctx, job, func(record Record) error {
-				if record.Stage != "reserved" {
+				if record.Stage != "reserved" && record.Stage != "planned" {
 					return nil
 				}
-				e.removeSnapshot(record.SnapshotName)
-				record.SnapshotName, record.SnapshotBytes = "", 0
 				return e.fail(ctx, job, record, "UNDO_QUOTA", "The batch exceeds the retained undo quota.")
 			})
 			_ = e.Store.FinishBatch(ctx, job)
@@ -107,7 +114,8 @@ func (e *Engine) Apply(ctx context.Context, job string) error {
 			return err
 		}
 		if stop && record.Stage != "published" && record.Stage != "staged" {
-			record.Stage = "skipped"
+			e.removeSnapshot(record.SnapshotName)
+			record.Stage, record.SnapshotName, record.SnapshotBytes = "skipped", "", 0
 			return e.Store.UpdateRecord(ctx, job, record)
 		}
 		return e.applyOne(ctx, job, record)
@@ -128,15 +136,27 @@ func (e *Engine) Recover(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	var recoveryErr error
 	for _, id := range batches {
-		if err = e.Apply(ctx, id); err != nil {
-			return err
+		started := time.Now()
+		err = e.Apply(ctx, id)
+		if errors.Is(err, ErrUndoQuota) {
+			continue
 		}
-		if err = e.Store.FinishBatch(ctx, id); err != nil {
-			return err
+		if err == nil {
+			err = e.Store.FinishBatch(ctx, id)
 		}
+		if err != nil {
+			durable, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			statusErr := e.Store.SetJobStatus(durable, id, "paused", "File operation paused. Resume from History after clearing conflicts.")
+			cancel()
+			recoveryErr = errors.Join(recoveryErr, err, statusErr)
+			slog.Warn("file recovery paused", "event", "write_recovery", "batch_id", id, "outcome", "paused", "error_code", "RECOVERY_PAUSED", "retryable", true, "duration_ms", time.Since(started).Milliseconds())
+			continue
+		}
+		slog.Info("file recovery completed", "event", "write_recovery", "batch_id", id, "outcome", "complete", "duration_ms", time.Since(started).Milliseconds())
 	}
-	return nil
+	return recoveryErr
 }
 
 func (e *Engine) eachRecord(ctx context.Context, job string, visit func(Record) error) error {
@@ -159,8 +179,13 @@ func (e *Engine) eachRecord(ctx context.Context, job string, visit func(Record) 
 	}
 }
 
-func (e *Engine) preflight(ctx context.Context, job string) error {
+func (e *Engine) preflight(ctx context.Context, job string, quota int64) error {
+	var bytes int64
 	return e.eachRecord(ctx, job, func(record Record) error {
+		bytes += record.SnapshotBytes
+		if bytes > quota {
+			return ErrUndoQuota
+		}
 		if record.Stage != "planned" {
 			return nil
 		}
@@ -182,7 +207,14 @@ func (e *Engine) preflight(ctx context.Context, job string) error {
 			return err
 		}
 		record.SnapshotName, record.SnapshotBytes, record.Stage = name, size, "reserved"
-		return e.Store.UpdateRecord(ctx, job, record)
+		if err = e.Store.UpdateRecord(ctx, job, record); err != nil {
+			return err
+		}
+		bytes += size
+		if bytes > quota {
+			return ErrUndoQuota
+		}
+		return nil
 	})
 }
 
@@ -264,6 +296,10 @@ func (e *Engine) applyOne(ctx context.Context, job string, record Record) error 
 			if !hasStamp(from, record.Item.Before.RelativePath, record.Item.Stamp) {
 				_ = to.Remove(record.TempName)
 				return e.fail(ctx, job, record, "FILE_CHANGED", "The source file changed before publication.")
+			}
+			if !hasStamp(to, record.TempName, record.PublishedStamp) {
+				_ = to.Remove(record.TempName)
+				return e.fail(ctx, job, record, "STAGING_CHANGED", "The staged file changed and was not published.")
 			}
 			if same {
 				err = to.Rename(record.TempName, record.Item.After.RelativePath)
@@ -377,8 +413,15 @@ func syncParent(root *os.Root, path string) error {
 }
 
 func (e *Engine) fail(ctx context.Context, job string, record Record, code, message string) error {
+	slog.Warn("file write failed", "event", "write_file", "batch_id", job, "file_id", record.Item.ID, "stage", record.Stage, "outcome", "failed", "error_code", code, "retryable", true)
+	snapshot := record.SnapshotName
+	record.SnapshotName, record.SnapshotBytes = "", 0
 	record.Stage, record.ErrorCode, record.ErrorMessage = "failed", code, message
-	return e.Store.UpdateRecord(ctx, job, record)
+	if err := e.Store.UpdateRecord(ctx, job, record); err != nil {
+		return err
+	}
+	e.removeSnapshot(snapshot)
+	return nil
 }
 
 func (e *Engine) writeFailure(ctx context.Context, job string, record Record, err error) error {

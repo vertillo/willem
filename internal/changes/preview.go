@@ -141,7 +141,7 @@ func BuildItem(before library.Track, draft library.Draft, operation, pattern, fi
 		}
 		filename = strings.TrimSpace(filename)
 		if !validFilename(filename) {
-			item.issue("INVALID_NAME", "Choose a filename without paths or traversal, up to 220 bytes.")
+			item.issue("INVALID_NAME", "Choose a filename up to 220 bytes, without paths or the reserved .willem- prefix.")
 		}
 		after.RelativePath = filename + filepath.Ext(before.RelativePath)
 	}
@@ -161,7 +161,7 @@ func BuildItem(before library.Track, draft library.Draft, operation, pattern, fi
 }
 
 func validFilename(s string) bool {
-	return s != "" && s != "." && !strings.Contains(s, "..") && len(s) <= 220 &&
+	return s != "" && s != "." && !strings.HasPrefix(strings.ToLower(s), ".willem-") && !strings.Contains(s, "..") && len(s) <= 220 &&
 		!strings.ContainsAny(s, "/\\") && strings.IndexFunc(s, unicode.IsControl) < 0
 }
 

@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/tommyo123/mtag"
+	"github.com/tommyo123/mtag/id3v2"
 )
 
 func openFixture(t *testing.T, name string) *os.File {
@@ -189,5 +190,54 @@ func TestLocalSampleRoundTrip(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal("could not scan local samples")
+	}
+}
+
+func TestRejectTruncatedArtwork(t *testing.T) {
+	var buffer bytes.Buffer
+	if err := png.Encode(&buffer, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ValidateArtwork(buffer.Bytes()[:33]); err == nil {
+		t.Fatal("accepted artwork with no pixel data")
+	}
+}
+
+func TestClearNativeMP3DateRetainsYear(t *testing.T) {
+	source, err := os.CreateTemp(t.TempDir(), "native-*.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+	payload, err := os.ReadFile("testdata/original.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = source.Write(payload); err != nil {
+		t.Fatal(err)
+	}
+	tags, err := mtag.OpenWritableSource(source, int64(len(payload)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tags.ID3v2().SetText(id3v2.FrameRecordingTime, "2012-10-23")
+	if err := tags.SaveContext(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	before, err := Probe(t.Context(), source)
+	if err != nil || cell(before.Tags["date"]) != "2012-10-23" {
+		t.Fatalf("native date fixture missing: %+v %v", before.Tags, err)
+	}
+	changed, err := os.CreateTemp(t.TempDir(), "edited-*.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer changed.Close()
+	if err := Rewrite(t.Context(), source, changed, Edit{Clear: []string{"date"}}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := Probe(t.Context(), changed)
+	if err != nil || len(after.Tags["date"]) != 0 || cell(after.Tags["year"]) != "2012" {
+		t.Fatalf("clear date failed: %+v %v", after.Tags, err)
 	}
 }

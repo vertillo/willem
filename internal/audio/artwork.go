@@ -28,6 +28,9 @@ func ValidateArtwork(data []byte) (Artwork, error) {
 	if err != nil || size.Width < 1 || size.Height < 1 || size.Width > 4096 || size.Height > 4096 {
 		return Artwork{}, errors.New("choose a PNG, JPEG or WebP image up to 4096 pixels per side")
 	}
+	if _, _, err := image.Decode(bytes.NewReader(data)); err != nil {
+		return Artwork{}, errors.New("the cover image could not be decoded")
+	}
 	return Artwork{MIME: "image/" + kind, Width: size.Width, Height: size.Height, Data: data}, nil
 }
 

@@ -115,7 +115,7 @@ func (s *Store) CompleteSearchGroup(ctx context.Context, id string, entries []jo
 		if err != nil {
 			return err
 		}
-		update, err := tx.ExecContext(ctx, `UPDATE search_tracks SET searched=1,results=?,sources=? WHERE job_id=? AND track_id=? AND revision=? AND searched=0`, string(encoded), string(status), id, entry.TrackID, entry.Revision)
+		update, err := tx.ExecContext(ctx, `UPDATE search_tracks SET searched=1,results=?,sources=?,searched_at=? WHERE job_id=? AND track_id=? AND revision=? AND searched=0`, string(encoded), string(status), time.Now().Unix(), id, entry.TrackID, entry.Revision)
 		if err != nil {
 			return err
 		}
@@ -177,7 +177,10 @@ func (s *Store) PickCandidate(ctx context.Context, track, id, key string, revisi
 	if draft.TrackRevision != revision || draft.Version != version {
 		return draft, library.ErrStale
 	}
-	var data string
+	if err = draftWritable(ctx, tx, track); err != nil {
+		return draft, err
+	}
+	var data sql.NullString
 	err = tx.QueryRowContext(ctx, "SELECT results FROM search_tracks WHERE job_id=? AND track_id=? AND revision=? AND searched=1", id, track, revision).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return draft, library.ErrStale
@@ -185,8 +188,11 @@ func (s *Store) PickCandidate(ctx context.Context, track, id, key string, revisi
 	if err != nil {
 		return draft, err
 	}
+	if !data.Valid {
+		return draft, library.ErrStale
+	}
 	var items []storedCandidate
-	if err = json.Unmarshal([]byte(data), &items); err != nil {
+	if err = json.Unmarshal([]byte(data.String), &items); err != nil {
 		return draft, err
 	}
 	for _, item := range items {
@@ -198,11 +204,14 @@ func (s *Store) PickCandidate(ctx context.Context, track, id, key string, revisi
 		draft.Provider = item.Candidate.Source
 		draft.CandidateTags = library.Tags{}
 		for field, values := range item.Candidate.Tags {
-			if len(values) > 0 && strings.TrimSpace(values[0]) != "" {
+			if draft.Provider != "Spotify" && len(values) > 0 && strings.TrimSpace(values[0]) != "" {
 				draft.CandidateTags[field] = values
 			}
 		}
-		draft.CandidateDurationMS = item.Candidate.DurationMS
+		draft.CandidateDurationMS = 0
+		if draft.Provider != "Spotify" {
+			draft.CandidateDurationMS = item.Candidate.DurationMS
+		}
 		score := 100 * (1 - item.Distance)
 		draft.Score = &score
 		draft.Version++
@@ -219,7 +228,7 @@ func (s *Store) PickCandidate(ctx context.Context, track, id, key string, revisi
 }
 
 func (s *Store) SearchArtwork(ctx context.Context, id, track, key string) (string, error) {
-	var data string
+	var data sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT st.results FROM search_tracks st JOIN tracks t ON t.id=st.track_id AND t.revision=st.revision
 		WHERE st.job_id=? AND st.track_id=? AND st.searched=1`, id, track).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -228,8 +237,11 @@ func (s *Store) SearchArtwork(ctx context.Context, id, track, key string) (strin
 	if err != nil {
 		return "", err
 	}
+	if !data.Valid {
+		return "", library.ErrNotFound
+	}
 	var items []storedCandidate
-	if err = json.Unmarshal([]byte(data), &items); err != nil {
+	if err = json.Unmarshal([]byte(data.String), &items); err != nil {
 		return "", err
 	}
 	for _, item := range items {
@@ -274,6 +286,11 @@ func (s *Store) SearchGroup(ctx context.Context, id string, anchor library.Track
 	}
 	return entries, rows.Err()
 }
+func (s *Store) PruneSearchCache(ctx context.Context, before time.Time) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE search_tracks SET results=NULL,sources=NULL WHERE results IS NOT NULL AND searched_at<?", before.Unix())
+	return err
+}
+
 func firstValue(values []string) string {
 	if len(values) > 0 {
 		return values[0]

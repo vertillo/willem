@@ -30,6 +30,7 @@ export function createAPI(getToken) {
     patchDraft: (id, body) => request('/api/drafts/' + encode(id), { method: 'PATCH', body }),
     patchScope: (id, body) => request('/api/scopes/' + encode(id) + '/drafts', { method: 'PATCH', body }),
     related: (id, kind) => request('/api/tracks/' + encode(id) + '/related?' + new URLSearchParams({ kind })),
+    groupScope: (id, kind) => request('/api/tracks/' + encode(id) + '/group-scope?' + new URLSearchParams({ kind }), { method: 'POST' }),
     views: () => request('/api/views'),
     saveView: (body, id) => request('/api/views' + (id ? '/' + encode(id) : ''), { method: id ? 'PUT' : 'POST', body }),
     deleteView: id => request('/api/views/' + encode(id), { method: 'DELETE' }),

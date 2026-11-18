@@ -56,6 +56,45 @@ func (s *Store) CreateScope(ctx context.Context, selection library.Selection) (l
 	return scope, tx.Commit()
 }
 
+func (s *Store) CreateGroupScope(ctx context.Context, trackID, kind string) (library.Scope, error) {
+	if kind != "album" && kind != "folder" {
+		return library.Scope{}, library.ErrInvalid
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return library.Scope{}, err
+	}
+	defer tx.Rollback()
+	track, found, err := readTrack(tx.QueryRowContext(ctx, "SELECT "+trackSelection+" FROM tracks WHERE id=?", trackID))
+	if err != nil {
+		return library.Scope{}, err
+	}
+	if !found {
+		return library.Scope{}, library.ErrNotFound
+	}
+	query := library.Query{View: track.Root}
+	filter, err := json.Marshal(query)
+	if err != nil {
+		return library.Scope{}, err
+	}
+	id := newID()
+	if _, err = tx.ExecContext(ctx, "INSERT INTO selections(id,root,filter,modified_at) VALUES(?,?,?,?)", id, track.Root, string(filter), time.Now().Unix()); err != nil {
+		return library.Scope{}, err
+	}
+	condition, args, err := relatedFilter(track, kind)
+	if err != nil {
+		return library.Scope{}, err
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO selection_tracks(selection_id,track_id) SELECT ?,id FROM tracks WHERE "+condition, append([]any{id}, args...)...); err != nil {
+		return library.Scope{}, err
+	}
+	scope, err := scopeStats(ctx, tx, id, query)
+	if err != nil {
+		return scope, err
+	}
+	return scope, tx.Commit()
+}
+
 func includeTrack(ctx context.Context, tx *sql.Tx, scope, root, track string) error {
 	_, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO selection_tracks(selection_id,track_id) SELECT ?,id FROM tracks WHERE id=? AND root=?", scope, track, root)
 	return err

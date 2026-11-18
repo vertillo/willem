@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"willem/internal/changes"
 	"willem/internal/library"
 )
 
@@ -25,6 +26,7 @@ type LibraryStore interface {
 	PatchDraft(context.Context, string, library.DraftPatch) (library.Draft, error)
 	PatchScopeDrafts(context.Context, string, library.DraftPatch) (int, error)
 	Related(context.Context, string, string, int, int) ([]library.Track, error)
+	CreateGroupScope(context.Context, string, string) (library.Scope, error)
 	Views(context.Context) ([]library.SavedView, error)
 	SaveView(context.Context, library.SavedView) (library.SavedView, error)
 	DeleteView(context.Context, string) error
@@ -127,6 +129,10 @@ func (s *server) workflowRoutes(mux *http.ServeMux) {
 		data, err := db.Related(r.Context(), r.PathValue("id"), r.URL.Query().Get("kind"), offset, limit)
 		result(w, data, err)
 	})
+	s.workflow(mux, "POST /api/tracks/{id}/group-scope", true, func(w http.ResponseWriter, r *http.Request, db LibraryStore) {
+		scope, err := db.CreateGroupScope(r.Context(), r.PathValue("id"), r.URL.Query().Get("kind"))
+		result(w, scope, err)
+	})
 	s.workflow(mux, "GET /api/views", false, func(w http.ResponseWriter, r *http.Request, db LibraryStore) {
 		data, err := db.Views(r.Context())
 		result(w, data, err)
@@ -204,6 +210,8 @@ func result(w http.ResponseWriter, value any, err error) {
 		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "Check the request and try again.")
 	case errors.Is(err, library.ErrNotFound):
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "This resource was not found.")
+	case errors.Is(err, changes.ErrWorkerBusy):
+		writeError(w, http.StatusConflict, "WORKER_BUSY", "This track is part of an active file operation. Retry when it finishes.")
 	case errors.Is(err, library.ErrStale):
 		writeError(w, http.StatusConflict, "STALE_REVISION", "The library changed. Refresh the selection and try again.")
 	default:

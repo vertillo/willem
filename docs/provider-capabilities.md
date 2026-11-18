@@ -9,8 +9,9 @@ The opt-in live check exercised catalog search and release track lists with a pu
 | Deezer | Verified without credentials | Verified without credentials | The release includes an artwork URL |
 | Discogs | Verified with personal token | Verified | The release includes an artwork URL |
 
-The live check verifies the response contains a reference to artwork. The artwork fetch, its permitted retention and embedding into files have separate checks. Provider content is displayed with source attribution. License or retention limits need review before enabling permanent reuse in tags or embedded artwork.
+Search results expire after 24 hours, with hourly pruning. Spotify results are references with attribution and a source link. MusicBrainz, Deezer and Discogs can propose tags. The cover picker allows an explicit Cover Art Archive selection where the user has permission. Spotify, Deezer and Discogs covers are shown as references. Uploading a local cover is available for every writable track.
 
+- [Cover Art Archive usage guidance](https://musicbrainz.org/doc/Cover_Art_Archive)
 - [MusicBrainz API and rate limits](https://musicbrainz.org/doc/MusicBrainz_API)
 - [Spotify Developer Policy](https://developer.spotify.com/policy)
 - [Deezer developer terms](https://developers.deezer.com/termsofuse)

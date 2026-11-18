@@ -137,6 +137,9 @@ func applyFields(file *mtag.File, fields map[string][]string) error {
 		case "date":
 			if value == "" {
 				file.RemoveCustom("DATE")
+				if file.Container() == mtag.ContainerMP3 {
+					file.SetYear(file.Year())
+				}
 			} else {
 				file.SetCustomValues("DATE", value)
 			}

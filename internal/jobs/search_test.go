@@ -1,10 +1,13 @@
 package jobs_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"willem/internal/jobs"
 	"willem/internal/library"
@@ -17,7 +20,7 @@ type providerResult struct{ failure bool }
 
 func (p providerResult) Search(context.Context, providers.Query) ([]providers.Candidate, error) {
 	if p.failure {
-		return nil, errors.New("provider down")
+		return nil, errors.New("provider down: willem-credential-sentinel")
 	}
 	return []providers.Candidate{{Source: "Deezer", RecordingID: "catalog-id", Tags: library.Tags{"title": {"Catalog Title"}}}}, nil
 }
@@ -128,5 +131,40 @@ func TestFingerprintSerial(t *testing.T) {
 	results, err := db.SearchResults(t.Context(), job.ID, "track", 0, 10)
 	if err != nil || probes != 1 || len(results.Items) != 2 || results.Items[0].Candidate.RecordingID != "fingerprint" {
 		t.Fatalf("fingerprint was not incorporated into one completed work item: probes=%d %+v, %v", probes, results, err)
+	}
+}
+
+func TestOperationalLogsRedactSecrets(t *testing.T) {
+	var output bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	t.Run("provider failure", TestSearchContinuesAfterProviderFailure)
+	if !bytes.Contains(output.Bytes(), []byte(`"event":"provider_lookup"`)) ||
+		!bytes.Contains(output.Bytes(), []byte(`"provider":"MusicBrainz"`)) ||
+		bytes.Contains(output.Bytes(), []byte("willem-credential-sentinel")) {
+		t.Fatalf("unexpected operational logs: %s", output.Bytes())
+	}
+}
+
+func TestSearchCacheExpirationPreservesJob(t *testing.T) {
+	_, db, scope := searchIndex(t)
+	defer db.Close()
+	search := jobs.NewSearch(t.Context(), db, map[string]providers.Provider{"Deezer": providerResult{}}, nil)
+	job, err := search.Start(t.Context(), jobs.SearchRequest{ScopeID: scope.ID, Generation: scope.Generation, Mode: "single"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	search.Wait()
+	if err := db.PruneSearchCache(t.Context(), time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	result, err := db.SearchResults(t.Context(), job.ID, "track", 0, 10)
+	if err != nil || result.Total != 0 {
+		t.Fatalf("expired cache survived: %+v, %v", result, err)
+	}
+	current, err := db.Job(t.Context(), job.ID)
+	if err != nil || current.Status != "complete" {
+		t.Fatalf("cache cleanup modified job history: %+v, %v", current, err)
 	}
 }

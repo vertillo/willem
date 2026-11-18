@@ -55,7 +55,7 @@ func (e *Engine) validateUndo(ctx context.Context, record Record) error {
 		return err
 	}
 	source.Close()
-	if record.SnapshotName == "" {
+	if _, err := e.loadSnapshot(record.SnapshotName); err != nil {
 		return ErrConflict
 	}
 	before, after := record.Item.Before, record.Item.After
@@ -157,6 +157,13 @@ func (e *Engine) undoOne(ctx context.Context, job string, record Record) error {
 	if record.Stage == "undo-staged" {
 		if !hasStamp(to, before.RelativePath, record.Extra.UndoStamp) {
 			if !hasStamp(from, after.RelativePath, record.Extra.UndoSourceStamp) {
+				return ErrConflict
+			}
+			if !hasStamp(to, tempName, record.Extra.UndoStamp) {
+				record.Stage = "applied"
+				if err = e.Store.UpdateRecord(ctx, job, record); err != nil {
+					return err
+				}
 				return ErrConflict
 			}
 			if same {

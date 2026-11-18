@@ -191,7 +191,7 @@ func (s *Store) FinishBatch(ctx context.Context, id string) error {
 	if _, err = tx.ExecContext(ctx, "UPDATE jobs SET status=?,completed=? WHERE id=?", status, applied+failed, id); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE batches SET completed_at=? WHERE job_id=?", time.Now().UnixNano(), id); err != nil {
+	if _, err = tx.ExecContext(ctx, "UPDATE batches SET completed_at=?,undo_bytes=COALESCE((SELECT sum(snapshot_bytes) FROM batch_items WHERE job_id=? AND stage='applied'),0) WHERE job_id=?", time.Now().UnixNano(), id, id); err != nil {
 		return err
 	}
 	return tx.Commit()

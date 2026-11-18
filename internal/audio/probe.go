@@ -101,8 +101,10 @@ func Probe(ctx context.Context, file *os.File) (Metadata, error) {
 	}
 	if date := parsed.CustomValue("DATE"); date != "" {
 		tags["date"] = []string{date}
-	} else if date, ok := parsed.RecordingTime(); ok {
-		tags["date"] = []string{date.Format("2006-01-02")}
+	} else if tag := parsed.ID3v2(); tag != nil {
+		if date := tag.Text(id3v2.FrameRecordingTime); len(date) > 4 {
+			tags["date"] = []string{date}
+		}
 	}
 	return Metadata{
 		Format: FormatForPath(file.Name()), Tags: tags,

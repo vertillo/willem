@@ -225,3 +225,65 @@ func TestRecoverAfterProcessKill(t *testing.T) {
 		t.Fatal("destination disappeared")
 	}
 }
+
+func TestRecoveryRejectsChangedStagingFile(t *testing.T) {
+	db, roots, id, source, dest := confirmed(t)
+	engine := changes.Engine{Roots: roots, Store: db}
+	interrupted := errors.New("interrupted")
+	engine.AfterStep = func(stage string) error {
+		if stage == "staged" {
+			return interrupted
+		}
+		return nil
+	}
+	if err := engine.Apply(t.Context(), id); !errors.Is(err, interrupted) {
+		t.Fatal(err)
+	}
+	records, err := db.Records(t.Context(), id, "", 1)
+	if err != nil || len(records) != 1 {
+		t.Fatalf("records: %v %v", records, err)
+	}
+	if err := os.WriteFile(filepath.Join(roots.Library, records[0].TempName), []byte("corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	engine.AfterStep = nil
+	if err := engine.Recover(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(source); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dest); !os.IsNotExist(err) {
+		t.Fatal("the changed staged file was published")
+	}
+	job, err := db.Job(t.Context(), id)
+	if err != nil || job.Status != "failed" {
+		t.Fatalf("failed staging left an active job: %+v %v", job, err)
+	}
+}
+
+func TestPausedCancellationClosesBatchThroughRecovery(t *testing.T) {
+	db, roots, id, source, _ := confirmed(t)
+	ctx := t.Context()
+	if err := db.SetJobStatus(ctx, id, "paused", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CancelJob(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	job, err := db.Job(ctx, id)
+	if err != nil || job.Status != "paused" || !job.CancelRequested {
+		t.Fatalf("job prematurely ended: %+v %v", job, err)
+	}
+	engine := changes.Engine{Roots: roots, Store: db}
+	if err := engine.Recover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	active, err := db.ActiveBatches(ctx)
+	if err != nil || len(active) != 0 {
+		t.Fatalf("active batches: %+v %v", active, err)
+	}
+	if _, err := os.Stat(source); err != nil {
+		t.Fatal(err)
+	}
+}
