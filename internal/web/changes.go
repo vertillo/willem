@@ -23,6 +23,8 @@ type ChangeIndex interface {
 
 type ChangeWorker interface {
 	Start(context.Context, string) error
+	StartUndo(context.Context, string) error
+	Busy() bool
 }
 
 func (s *server) changeRoutes(mux *http.ServeMux) {
@@ -74,9 +76,17 @@ func (s *server) changeRoutes(mux *http.ServeMux) {
 			writeError(w, http.StatusServiceUnavailable, "WRITER_UNAVAILABLE", "The file writer is unavailable.")
 			return
 		}
+		if s.config.ChangeWorker.Busy() {
+			writeError(w, http.StatusConflict, "WORKER_BUSY", "A file operation is already running.")
+			return
+		}
 		job, err := index.ConfirmPreview(r.Context(), r.PathValue("id"), input.Version)
 		if err == nil && job.Status == "queued" {
 			err = s.config.ChangeWorker.Start(r.Context(), job.ID)
+		}
+		if errors.Is(err, changes.ErrWorkerBusy) {
+			writeError(w, http.StatusConflict, "WORKER_BUSY", "Finish or resume the earlier operation first.")
+			return
 		}
 		result(w, job, err)
 	}))

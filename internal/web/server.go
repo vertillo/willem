@@ -27,6 +27,7 @@ var assets embed.FS
 const sessionLifetime = 24 * time.Hour
 
 type Config struct {
+	History               HistoryStore
 	ChangeIndex           ChangeIndex
 	ChangeWorker          ChangeWorker
 	Covers                audio.CoverStore
@@ -93,6 +94,7 @@ func New(cfg Config) (http.Handler, error) {
 	s.jobRoutes(mux)
 	s.searchRoutes(mux)
 	s.changeRoutes(mux)
+	s.historyRoutes(mux)
 	mux.HandleFunc("/api/", s.requireSession(false, func(w http.ResponseWriter, _ *http.Request, _ session) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "This resource was not found.")
 	}))

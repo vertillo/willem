@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"willem/internal/audio"
+	"willem/internal/changes"
 	"willem/internal/jobs"
 	"willem/internal/library"
 	"willem/internal/providers"
@@ -66,7 +67,24 @@ func run() error {
 	defer index.Close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	gate := make(chan struct{}, 1)
+	covers := audio.CoverStore{Dir: filepath.Join(roots.Data, "covers")}
+	engine := &changes.Engine{Roots: roots, Store: index, Covers: covers}
+	worker := &changes.Worker{Engine: engine, Context: ctx, Gate: gate, SetStatus: index.SetJobStatus}
 	jobManager := jobs.New(ctx, index, func(ctx context.Context) error {
+		select {
+		case gate <- struct{}{}:
+			defer func() { <-gate }()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		active, err := index.ActiveBatches(ctx)
+		if err != nil {
+			return err
+		}
+		if len(active) > 0 {
+			return changes.ErrWorkerBusy
+		}
 		return library.Scan(ctx, roots, index, audio.Probe)
 	})
 	var identify jobs.FingerprintLookup
@@ -97,7 +115,9 @@ func run() error {
 		SearchIndex:           index,
 		Roots:                 roots,
 		ChangeIndex:           index,
-		Covers:                audio.CoverStore{Dir: filepath.Join(roots.Data, "covers")},
+		ChangeWorker:          worker,
+		History:               index,
+		Covers:                covers,
 	})
 	if err != nil {
 		return err
@@ -106,6 +126,9 @@ func run() error {
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		return err
+	}
+	if recoverErr := engine.Recover(ctx); recoverErr != nil {
+		log.Print("file operation recovery requires attention")
 	}
 	if _, scanErr := jobManager.StartScan(ctx); scanErr != nil {
 		log.Print("could not queue initial library scan")
@@ -125,5 +148,6 @@ func run() error {
 	}
 	jobManager.Wait()
 	search.Wait()
+	worker.Wait()
 	return err
 }

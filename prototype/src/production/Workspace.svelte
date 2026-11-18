@@ -5,6 +5,7 @@
   import Editor from '../components/Editor.svelte';
   import Settings from '../components/Settings.svelte';
   import Preview from '../components/Preview.svelte';
+  import History from './History.svelte';
   import { updateDraft } from '../lib/editing.js';
   import { createAPI } from './api.js';
   import { createPages, createWorkspace, presentTrack, presentDraft, presentCandidate } from './workspace.js';
@@ -28,6 +29,8 @@
   let preview = $state(null);
   let previewOffset = $state(0);
   let previewBusy = $state(false);
+  let historyPage = $state(0);
+  let operationHistory = $state(null);
   let drafts = $state({});
   let tab = $state('edit');
   let bulk = $state(false);
@@ -373,10 +376,46 @@
     try {
       job = await api.confirmPreview(preview.id, preview.version);
       view = 'history';
+      history.pushState({ willem: { page, view } }, '');
       revision++;
       editor = null;
     } catch (err) { report(err); }
     finally { previewBusy = false; }
+  }
+
+  async function refreshHistory(offset = historyPage) {
+    try {
+      operationHistory = await api.history(offset);
+      historyPage = offset;
+    } catch (err) { report(err); }
+  }
+
+  $effect(() => {
+    if (view === 'history') void refreshHistory(historyPage);
+  });
+
+  $effect(() => {
+    if (view !== 'history' || !operationHistory?.batches.some(batch =>
+      batch.undoStatus === 'running' || ['queued', 'running'].includes(batch.status))) return;
+    const timer = setTimeout(() => { void refreshHistory(); revision++; }, 1000);
+    return () => clearTimeout(timer);
+  });
+
+  async function historyAction(action, id) {
+    try {
+      await api[action](id);
+      await refreshHistory();
+    } catch (err) { report(err); }
+  }
+
+  async function retryPreview(id) {
+    try {
+      preview = await api.retryPreview(id);
+      previewOffset = 0;
+      page = preview.operation === 'move' ? 'inbox' : 'library';
+      view = 'preview';
+      history.pushState({ willem: { page, view, previewId: preview.id } }, '');
+    } catch (err) { report(err); }
   }
 
   async function coverDraft(file) {
@@ -440,7 +479,7 @@
       {#if error || sessionError}<p class="message error" role="alert">{error || sessionError}<button onclick={() => { error = ''; void flush(); }}>Dismiss</button></p>{/if}
       {#if notice}<p class="message" role="status">{notice}<button onclick={() => notice = ''}>Dismiss</button></p>{/if}
       {#if job && ['running', 'queued', 'paused'].includes(job.status)}
-        <p class="message" role="status">Library scan {job.status}<button onclick={cancel}>Cancel scan</button></p>
+        <p class="message" role="status">{job.kind==='scan'?'Library scan':'File operation'} {job.status}<button onclick={cancel}>{job.kind==='scan'?'Cancel scan':'Stop before next file'}</button></p>
       {/if}
       {#if searchJob && ['running', 'queued', 'paused'].includes(searchJob.status) && !editor}
         <p class="message" role="status">Finding matches · {searchJob.completed} of {searchJob.total}<button onclick={cancelSearch}>Cancel search</button></p>
@@ -454,8 +493,11 @@
           onApprove={track=>changePreview(id=>api.approvePreview(id,track))}/>
       {:else if view === 'settings' && settings}
         <Settings {settings} onSave={saveSettings} onScan={scan}/>
-      {:else if view === 'history'}
-        <section class="surface"><h1>History</h1><p>{job?.message || 'No completed operations.'}</p></section>
+      {:else if view === 'history' && operationHistory}
+        <History history={operationHistory} page={historyPage} onPage={refreshHistory}
+          onUndo={id => historyAction('undo', id)} onResume={id => historyAction('resume', id)}
+          onCancel={id => historyAction('cancelJob', id)} onRetry={retryPreview} onOpen={openTrack}
+          loadFiles={(id,offset)=>api.historyFiles(id,offset).catch(report)}/>
       {:else}
         <div class="library-layout" class:editing={!!editor}>
           {#key page}

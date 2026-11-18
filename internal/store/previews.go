@@ -312,6 +312,13 @@ func (s *Store) ConfirmPreview(ctx context.Context, id string, expected int64) (
 	if !errors.Is(err, sql.ErrNoRows) {
 		return job, err
 	}
+	var active int
+	if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM batches WHERE completed_at IS NULL OR undo_status IN('running','partial')").Scan(&active); err != nil {
+		return job, err
+	}
+	if active > 0 {
+		return job, changes.ErrWorkerBusy
+	}
 	job = jobs.Job{ID: newID(), Kind: "changes", Status: "queued"}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO jobs(id,kind,status,created_at) VALUES(?,?,?,?)", job.ID, job.Kind, job.Status, time.Now().Unix()); err != nil {
 		return job, err

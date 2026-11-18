@@ -50,6 +50,11 @@ export function createAPI(getToken) {
       if (!response.ok) throw Object.assign(new Error(data.message), { status: response.status });
       return data;
     },
+    history: offset => request('/api/history?' + new URLSearchParams({ offset, limit: 30 })),
+    historyFiles: (id, offset) => request('/api/history/' + encode(id) + '/files?' + new URLSearchParams({ offset, limit: 30 })),
+    undo: id => request('/api/history/' + encode(id) + '/undo', { method: 'POST' }),
+    resume: id => request('/api/history/' + encode(id) + '/resume', { method: 'POST' }),
+    retryPreview: id => request('/api/history/' + encode(id) + '/retry-preview', { method: 'POST' }),
     scan: () => request('/api/scans', { method: 'POST' }),
     activeJobs: () => request('/api/jobs/active'),
     job: id => request('/api/jobs/' + encode(id)),
