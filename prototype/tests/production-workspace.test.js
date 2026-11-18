@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { effectiveTrack } from '../src/lib/editing.js';
+import { createWorkspace, presentDraft } from '../src/production/workspace.js';
+
+test('reads only the requested window and restores the scroll anchor', async () => {
+  const calls = [];
+  const workspace = createWorkspace({ tracks: async (_, offset, limit) => {
+    calls.push([offset, limit]);
+    return { items: [], total: 100000 };
+  }});
+  await workspace.readRange('inbox', { offset: 90000, limit: 20 });
+  workspace.setPosition('inbox', { scrollTop: 5760000, anchorId: 'album-90000' });
+  assert.deepEqual(calls, [[90000, 20]]);
+  assert.equal(workspace.pages.inbox.list.anchorId, 'album-90000');
+  assert.equal(workspace.pages.library.list.scrollTop, 0);
+});
+
+test('selects all via a server scope and reports tracks outside the filter', async () => {
+  const workspace = createWorkspace({
+    createScope: async selection => ({ id: 'scope', selected: selection.all ? 3000 : 0, outsideFilter: 0 }),
+    editScope: async (_, { filter }) => ({ id: 'scope', selected: 3000, outsideFilter: filter.search ? 2000 : 0 }),
+  });
+  await workspace.selectAll('inbox');
+  workspace.setFilter('inbox', 'query', 'Beach');
+  await workspace.updateScopeFilter('inbox');
+  assert.equal(workspace.pages.inbox.selection.selected, 3000);
+  assert.equal(workspace.pages.inbox.selection.outsideFilter, 2000);
+});
+
+test('skips selected tracks not needing review and reaches the end of a queue', async () => {
+  const tracks = [{ id: 'a', writable: true }, { id: 'b', writable: false }, { id: 'c', writable: true }];
+  const workspace = createWorkspace({ scopeTracks: async (_, offset) => ({ items: tracks.slice(offset), total: 3 }) });
+  assert.equal((await workspace.nextReview('selected', 0)).track.id, 'c');
+  assert.equal(await workspace.nextReview('selected', 2), null);
+});
+
+test('restores a saved filter and order in a new workspace', () => {
+  const workspace = createWorkspace({});
+  const saved = { query: { view: 'library', sort: 'artist', search: 'Björk' } };
+  workspace.restoreView(saved);
+  assert.equal(workspace.pages.library.filters.query, 'Björk');
+  assert.equal(workspace.pages.library.sort, 'artist');
+});
+
+
+test('a server draft can be opened in the shared editor and explicitly clear a tag', () => {
+  const track = { id: 'a', tags: { title: 'Old', comment: 'Previous' } };
+  const parsed = presentDraft({ trackId: 'a', set: { title: ['New'] }, clear: ['comment'] });
+  assert.deepEqual(effectiveTrack(track, parsed).tags, { title: 'New', comment: '' });
+  assert.deepEqual(effectiveTrack(track, presentDraft({ trackId: 'a', set: {}, clear: null })).tags, track.tags);
+});

@@ -99,6 +99,7 @@ type Draft struct {
 	Set              Tags     `json:"set"`
 	Clear            []string `json:"clear"`
 	CoverID          *string  `json:"coverId"`
+	CandidateTags    Tags     `json:"candidateTags,omitempty"`
 	CandidateID      string   `json:"candidateId,omitempty"`
 	Provider         string   `json:"provider,omitempty"`
 	Score            *float64 `json:"score,omitempty"`
@@ -176,6 +177,11 @@ func DuplicateKey(text string) string {
 		}
 		return -1
 	}, text)
+}
+
+type FieldSummary struct {
+	Value []string `json:"value"`
+	Mixed bool     `json:"mixed"`
 }
 
 type Settings struct {

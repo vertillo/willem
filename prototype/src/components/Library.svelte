@@ -5,9 +5,11 @@
   import Artwork from './Artwork.svelte';
   import Icon from './Icon.svelte';
   let { readRange, page, filters, sort, filterOptions, reviewById, selection, list, onFilters, onSelection, onList, onEditTrack, onFindTrack, onEditSelection, onFindMatches, allIds = [], scale = false, scenario = 'normal', refreshKey = 0, busy, onMove,
-    savedViews, onSaveView, onRestoreView, onChangeView } = $props();
+    savedViews, onSaveView, onRestoreView, onChangeView, remoteTotal = null, onToggle, onSelectAll } = $props();
   let box = $state(), height = $state(470), rowHeight = $state(matchMedia('(max-width:760px)').matches ? 80 : 64);
-  let total = $derived(scale ? 100000 : allIds.length);
+  let remote = $derived(remoteTotal !== null);
+  let total = $derived(remote ? remoteTotal : scale ? 100000 : allIds.length);
+  let selectedCount = $derived(remote ? selection.selected : selection.ids.length);
   let inbox = $derived(page === 'inbox' && !scale);
   let title = $derived(scale ? 'Scale preview' : inbox ? 'Inbox' : 'Music library');
   let scrollTop = $state(untrack(()=>list.scrollTop || 0)), loaded = $state(untrack(()=>list.loadedCount || 12));
@@ -15,17 +17,18 @@
   let request = 0, retry = $state(0), lastFilter = '';
   let priorIds = [], restoring = false, visibleBox = true;
   let viewName = $state('');
+  let facets = $derived(filterOptions || {});
   const providers = ['MusicBrainz', 'Spotify', 'Deezer', 'Discogs'];
   const extraLabels = { folder: 'Source folder', album: 'Album', year: 'Year', genre: 'Genre', provider: 'Match source' };
-  let count = $derived(scale ? total : Math.min(total, loaded));
+  let count = $derived(remote || scale ? total : Math.min(total, loaded));
   let windowRange = $derived(getWindow({ scrollTop, viewportHeight: height, rowHeight, count }));
   let visible = $derived(cache.map((track,i)=>({ track, index: cacheOffset+i })).filter(row=>row.index>=windowRange.start && row.index<windowRange.end));
-  let hidden = $derived(selection.ids.filter(id=>!allIds.includes(id)).length);
+  let hidden = $derived(remote ? selection.outsideFilter : selection.ids.filter(id=>!allIds.includes(id)).length);
   const labels = { review:'Needs review', ready:'Ready to move', blocked:'Blocked' };
   function duration(n) { return Math.floor(n/60)+':'+String(n%60).padStart(2,'0'); }
-  function toggle(id) { onSelection(selection.ids.includes(id) ? selection.ids.filter(x=>x!==id) : [...selection.ids,id]); }
+  function toggle(id) { if(remote){ onToggle(id); return; } onSelection(selection.ids.includes(id) ? selection.ids.filter(x=>x!==id) : [...selection.ids,id]); }
   function recordPosition() {
-    onList({ scrollTop, loadedCount: loaded, anchorId: allIds[Math.floor(scrollTop / rowHeight)] ?? null,
+    onList({ scrollTop, loadedCount: loaded, anchorId: (remote ? cache[Math.floor(scrollTop / rowHeight) - cacheOffset]?.id : allIds[Math.floor(scrollTop / rowHeight)]) ?? null,
       anchorOffset: Math.round(scrollTop % rowHeight) });
   }
 
@@ -41,7 +44,7 @@
     loading = true;
     error = '';
     try {
-      await new Promise(resolve => setTimeout(resolve, 120));
+      if (!remote) await new Promise(resolve => setTimeout(resolve, 120));
       if (scenario === 'load error' && retry === 0) throw new Error('The next tracks could not be loaded. Try again.');
       const result = await readRange({ offset, limit });
       if (token !== request) return;
@@ -64,7 +67,8 @@
 
   function fetchAtPosition(restore) {
     const { start, end } = windowRange;
-    fetchRows(start, Math.max(12, end - start), restore);
+    const offset = remote && !total ? Math.max(0, Math.floor(scrollTop / rowHeight) - 6) : start;
+    fetchRows(offset, Math.max(12, end - start), restore);
   }
 
   $effect(() => {
@@ -76,7 +80,8 @@
         loaded = 12;
         cache = [];
       }
-      if (!scale) {
+      if (remote) scrollTop = reset ? 0 : list.scrollTop;
+      else if (!scale) {
         scrollTop = positionFor(currentIds, priorIds, reset);
         loaded = Math.min(Math.max(12, currentIds.length), Math.max(loaded, Math.ceil((scrollTop + height) / rowHeight) + 1));
       }
@@ -98,12 +103,12 @@
   function scrolled(event) {
     if (restoring || !event.currentTarget.clientHeight) return;
     scrollTop = event.currentTarget.scrollTop;
-    if (!scale && scrollTop + height >= loaded * rowHeight - 100 && loaded < total) loaded = Math.min(total, loaded + 12);
+    if (!remote && !scale && scrollTop + height >= loaded * rowHeight - 100 && loaded < total) loaded = Math.min(total, loaded + 12);
     recordPosition();
   }
 
   function more() {
-    if (scale) { box.scrollTop = Math.min((total - 1) * rowHeight, scrollTop + height); return; }
+    if (remote || scale) { box.scrollTop = Math.min((total - 1) * rowHeight, scrollTop + height); return; }
     loaded = Math.min(total, loaded + 12);
     recordPosition();
   }
@@ -116,7 +121,11 @@
       const restore = !visibleBox || next !== rowHeight || (restoring && size !== height);
       visibleBox = true;
       height = size;
-      if (!scale && restore) {
+      if (remote && restore) {
+        rowHeight = next;
+        restoring = true;
+        fetchAtPosition(true);
+      } else if (!scale && restore) {
         restoring = true;
         rowHeight = next;
         scrollTop = positionFor(allIds, priorIds, false);
@@ -130,10 +139,15 @@
 </script>
 {#snippet facet(key, values)}
   <label class="facet"><span>{extraLabels[key]}</span>
+    {#if remote && key !== 'provider'}
+      <input value={filters[key]} list={'filter-' + key} onchange={e=>onFilters(key,e.currentTarget.value)} />
+      <datalist id={'filter-' + key}>{#each values as value}<option {value}></option>{/each}</datalist>
+    {:else}
     <select value={filters[key]} onchange={e=>onFilters(key,e.currentTarget.value)}>
       <option value="">Any</option>
       {#each values as value}<option {value}>{value}</option>{/each}
     </select>
+    {/if}
   </label>
 {/snippet}
 <section class="library" aria-label={title}>
@@ -161,14 +175,14 @@
       <summary>More filters</summary>
       <div class="filter-grid">
         {#if inbox}
-          {@render facet('folder', filterOptions.folder)}
+          {@render facet('folder', facets.folder || [])}
           {@render facet('provider', providers)}
           <label class="facet">Min. similarity<input type="number" min="0" max="100" step="1" value={filters.minScore} oninput={e=>{if(e.currentTarget.validity.valid)onFilters('minScore',e.currentTarget.value);}}/></label>
           <label class="facet">Max. similarity<input type="number" min="0" max="100" step="1" value={filters.maxScore} oninput={e=>{if(e.currentTarget.validity.valid)onFilters('maxScore',e.currentTarget.value);}}/></label>
           <label class="checkbox-line"><input type="checkbox" checked={filters.missingTags} onchange={e=>onFilters('missingTags',e.currentTarget.checked)}/>Missing tags</label>
           <label class="checkbox-line"><input type="checkbox" checked={filters.moveIssues} onchange={e=>onFilters('moveIssues',e.currentTarget.checked)}/>Move issues</label>
         {:else}
-          {#each ['album','year','genre'] as key}{@render facet(key, filterOptions[key])}{/each}
+          {#each ['album','year','genre'] as key}{@render facet(key, facets[key] || [])}{/each}
           <label class="facet">Finalized from<input type="date" value={filters.finalizedFrom} onchange={e=>onFilters('finalizedFrom',e.currentTarget.value)}/></label>
           <label class="facet">Finalized to<input type="date" value={filters.finalizedTo} onchange={e=>onFilters('finalizedTo',e.currentTarget.value)}/></label>
         {/if}
@@ -191,15 +205,15 @@
         </form>
       {/each}
     </details>
-    <div class="selection-bar"><div aria-live="polite"><strong>{selection.ids.length ? selection.ids.length+' selected' : 'Select tracks to get started'}</strong>{#if hidden}<span class="muted"> · {hidden} outside this filter</span>{/if}</div>
-      <div class="selection-options"><button class="text-button" disabled={!allIds.length} onclick={()=>onSelection([...allIds])}>Select all {allIds.length} results</button>{#if selection.ids.length}<button class="text-button" onclick={()=>onSelection([])}>Clear</button>{/if}</div>
+    <div class="selection-bar"><div aria-live="polite"><strong>{selectedCount ? selectedCount+' selected' : 'Select tracks to get started'}</strong>{#if hidden}<span class="muted"> · {hidden} outside this filter</span>{/if}</div>
+      <div class="selection-options"><button class="text-button" disabled={!total} onclick={()=>remote?onSelectAll():onSelection([...allIds])}>Select all {total} results</button>{#if selectedCount}<button class="text-button" onclick={()=>onSelection([])}>Clear</button>{/if}</div>
     </div>
     <div class="bulk-actions">
       {#if inbox}
-        <button class="primary inbox-workflow-action" disabled={busy || !selection.ids.length} onclick={onMove}>Review move <Icon name="arrow" size={16}/></button>
+        <button class="primary inbox-workflow-action" disabled={busy || !selectedCount || !onMove} onclick={onMove}>Review move <Icon name="arrow" size={16}/></button>
       {/if}
-      {#if selection.ids.length}
-        <button disabled={busy} onclick={onFindMatches}><Icon name="search" size={16}/>Find matches</button><button disabled={busy} onclick={onEditSelection}>Edit selected ({selection.ids.length})</button>
+      {#if selectedCount}
+        <button disabled={busy || !onFindMatches} onclick={onFindMatches}><Icon name="search" size={16}/>Find matches</button><button disabled={busy} onclick={onEditSelection}>Edit selected ({selectedCount})</button>
       {/if}
     </div>
   {/if}
@@ -218,18 +232,18 @@
           <tr data-track-id={track.id} class:selectable={!scale} class:selected={selection.ids.includes(track.id)} aria-rowindex={index+2}
             onclick={event=>{if(!scale && !event.target.closest('button, label, input, dialog, [popover]')) toggle(track.id);}}>
             <td class="check-col"><label class="check-target"><input id={'track-select-'+track.id} type="checkbox" aria-label={'Select '+trackTitle} checked={selection.ids.includes(track.id)} onchange={()=>toggle(track.id)} disabled={scale}/></label></td>
-            <td><div class="track-info"><Artwork {track}/><div class="track-copy"><strong class="track-title" title={trackTitle}>{trackTitle}</strong><span>{track.tags.artist||'Unknown artist'}<span class="phone-meta"> · {track.format}</span></span>{#if inbox}<span class="inline-track-status">{labels[reviewById[track.id]?.status]}</span>{/if}</div></div></td>
-            <td class="album-col"><span title={track.tags.album}>{track.tags.album||'No album'}</span></td><td class="time-col">{duration(track.duration)}</td>{#if inbox}<td class="status-col"><span class={'status '+reviewById[track.id]?.status}>{labels[reviewById[track.id]?.status]}</span>{#if reviewById[track.id]?.reason}<span class="status-reason" title={reviewById[track.id].reason}>{reviewById[track.id].reason}</span>{/if}</td>{/if}
+            <td><div class="track-info"><Artwork {track}/><div class="track-copy"><strong class="track-title" title={trackTitle}>{trackTitle}</strong><span>{track.tags.artist||'Unknown artist'}<span class="phone-meta"> · {track.format}</span></span>{#if inbox}<span class="inline-track-status">{labels[(remote?track.status:reviewById[track.id]?.status)]}</span>{/if}</div></div></td>
+            <td class="album-col"><span title={track.tags.album}>{track.tags.album||'No album'}</span></td><td class="time-col">{duration(track.duration)}</td>{#if inbox}<td class="status-col"><span class={'status '+(remote?track.status:reviewById[track.id]?.status)}>{labels[(remote?track.status:reviewById[track.id]?.status)]}</span>{#if (remote?track.probeError:reviewById[track.id]?.reason)}<span class="status-reason" title={remote?track.probeError:reviewById[track.id].reason}>{remote?track.probeError:reviewById[track.id].reason}</span>{/if}</td>{/if}
             {#if !scale}
               <td class="actions-col">
                 <div class="row-actions">
                   <button id={'row-edit-'+track.id} aria-label={'Edit track '+trackTitle} title="Edit track" disabled={busy} onclick={event=>onEditTrack(track.id,event.currentTarget.id)}><Icon name="edit" size={16}/><span>Edit track</span></button>
-                  <button id={'row-find-'+track.id} aria-label={'Find match for '+trackTitle} title="Find match" disabled={busy} onclick={event=>onFindTrack(track.id,event.currentTarget.id)}><Icon name="search" size={16}/><span>Find match</span></button>
+                  <button id={'row-find-'+track.id} aria-label={'Find match for '+trackTitle} title="Find match" disabled={busy || !onFindTrack} onclick={event=>onFindTrack(track.id,event.currentTarget.id)}><Icon name="search" size={16}/><span>Find match</span></button>
                 </div>
                 <button class="row-actions-trigger" id={'row-actions-'+track.id} popovertarget={'row-menu-'+track.id} aria-label={'Actions for '+trackTitle} disabled={busy}><Icon name="more"/></button>
                 <div class="row-actions-menu" id={'row-menu-'+track.id} popover>
                   <button disabled={busy} popovertarget={'row-menu-'+track.id} popovertargetaction="hide" onclick={()=>onEditTrack(track.id,'row-actions-'+track.id)}><Icon name="edit" size={16}/>Edit track</button>
-                  <button disabled={busy} popovertarget={'row-menu-'+track.id} popovertargetaction="hide" onclick={()=>onFindTrack(track.id,'row-actions-'+track.id)}><Icon name="search" size={16}/>Find match</button>
+                  <button disabled={busy || !onFindTrack} popovertarget={'row-menu-'+track.id} popovertargetaction="hide" onclick={()=>onFindTrack(track.id,'row-actions-'+track.id)}><Icon name="search" size={16}/>Find match</button>
                 </div>
               </td>
             {/if}
@@ -240,5 +254,5 @@
     </table>
     {#if !total&&!loading&&!error}<div class="empty"><Icon name="search" size={26}/><h2>No tracks found</h2><p>Try a different search or clear your filters.</p><button onclick={()=>onFilters('reset','')}>Clear filters</button></div>{/if}
   </div>
-  <div class="list-footer" aria-live="polite">{#if error}<p class="error">{error}</p><button onclick={()=>retry++}>Retry loading</button>{:else if loading}<span>Loading tracks…</span>{:else}<span>{scale ? total.toLocaleString()+' logical rows · bounded cache' : Math.min(loaded,total)+' of '+total+' tracks loaded'}</span>{#if loaded<total||scale}<button onclick={more}>Load more</button>{:else}<span>End of library</span>{/if}{/if}</div>
+  <div class="list-footer" aria-live="polite">{#if error}<p class="error">{error}</p><button onclick={()=>retry++}>Retry loading</button>{:else if loading}<span>Loading tracks…</span>{:else}<span>{remote ? total.toLocaleString()+' tracks' : scale ? total.toLocaleString()+' logical rows · bounded cache' : Math.min(loaded,total)+' of '+total+' tracks loaded'}</span>{#if !remote&&(loaded<total||scale)}<button onclick={more}>Load more</button>{:else if !remote}<span>End of library</span>{/if}{/if}</div>
 </section>

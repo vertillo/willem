@@ -13,10 +13,14 @@ import (
 
 type LibraryStore interface {
 	TrackIndex
+	Facets(context.Context, string) (map[string][]string, error)
 	ListTracks(context.Context, library.Query, int, int) (library.Page, error)
 	CreateScope(context.Context, library.Selection) (library.Scope, error)
 	EditScope(context.Context, string, library.ScopeEdit) (library.Scope, error)
 	ScopeTracks(context.Context, string, int, int) (library.Page, error)
+	ScopeMembership(context.Context, string, []string) ([]string, error)
+	ScopePosition(context.Context, string, string) (int, int, error)
+	ScopeValues(context.Context, string) (map[string]library.FieldSummary, error)
 	GetDraft(context.Context, string) (library.Draft, error)
 	PatchDraft(context.Context, string, library.DraftPatch) (library.Draft, error)
 	PatchScopeDrafts(context.Context, string, library.DraftPatch) (int, error)
@@ -49,6 +53,10 @@ func (s *server) workflowRoutes(mux *http.ServeMux) {
 		data, err := db.ListTracks(r.Context(), q, offset, limit)
 		result(w, data, err)
 	})
+	s.workflow(mux, "GET /api/facets", false, func(w http.ResponseWriter, r *http.Request, db LibraryStore) {
+		values, err := db.Facets(r.Context(), r.URL.Query().Get("view"))
+		result(w, values, err)
+	})
 	s.workflow(mux, "POST /api/scopes", true, func(w http.ResponseWriter, r *http.Request, db LibraryStore) {
 		var input library.Selection
 		if !decode(w, r, &input) {
@@ -72,6 +80,22 @@ func (s *server) workflowRoutes(mux *http.ServeMux) {
 			return
 		}
 		data, err := db.ScopeTracks(r.Context(), r.PathValue("id"), offset, limit)
+		result(w, data, err)
+	})
+	s.workflow(mux, "POST /api/scopes/{id}/membership", true, func(w http.ResponseWriter, r *http.Request, db LibraryStore) {
+		var input struct{ IDs []string }
+		if !decode(w, r, &input) {
+			return
+		}
+		matches, err := db.ScopeMembership(r.Context(), r.PathValue("id"), input.IDs)
+		result(w, matches, err)
+	})
+	s.workflow(mux, "GET /api/scopes/{id}/position/{trackId}", false, func(w http.ResponseWriter, r *http.Request, db LibraryStore) {
+		position, total, err := db.ScopePosition(r.Context(), r.PathValue("id"), r.PathValue("trackId"))
+		result(w, map[string]int{"position": position, "total": total}, err)
+	})
+	s.workflow(mux, "GET /api/scopes/{id}/values", false, func(w http.ResponseWriter, r *http.Request, db LibraryStore) {
+		data, err := db.ScopeValues(r.Context(), r.PathValue("id"))
 		result(w, data, err)
 	})
 	s.workflow(mux, "GET /api/drafts/{id}", false, func(w http.ResponseWriter, r *http.Request, db LibraryStore) {

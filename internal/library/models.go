@@ -17,6 +17,7 @@ type Track struct {
 	Tags         Tags       `json:"tags"`
 	DurationMS   int64      `json:"durationMs"`
 	CoverID      string     `json:"coverId,omitempty"`
+	Status       string     `json:"status"`
 	Writable     bool       `json:"writable"`
 	ArrivedAt    time.Time  `json:"arrivedAt"`
 	FinalizedAt  *time.Time `json:"finalizedAt,omitempty"`

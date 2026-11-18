@@ -15,6 +15,8 @@ import (
 	"net/url"
 	"sync"
 	"time"
+
+	"willem/internal/jobs"
 )
 
 //go:embed all:dist
@@ -27,6 +29,8 @@ type Config struct {
 	PasswordHash          string
 	AllowInsecureLoopback bool
 	Library               LibraryStore
+	Jobs                  JobAPI
+	Scanner               *jobs.Manager
 	now                   func() time.Time
 }
 
@@ -78,6 +82,7 @@ func New(cfg Config) (http.Handler, error) {
 	}))
 	mux.HandleFunc("DELETE /api/session", s.requireSession(true, s.signOut))
 	s.workflowRoutes(mux)
+	s.jobRoutes(mux)
 	mux.HandleFunc("/api/", s.requireSession(false, func(w http.ResponseWriter, _ *http.Request, _ session) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "This resource was not found.")
 	}))

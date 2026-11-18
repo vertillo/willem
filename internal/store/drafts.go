@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"willem/internal/library"
 )
@@ -34,6 +35,7 @@ func readDraft(ctx context.Context, db queryRower, id string) (library.Draft, er
 	if draft.TrackRevision != current {
 		draft.TrackRevision = current
 		draft.CandidateID = ""
+		draft.CandidateTags = nil
 		draft.Provider = ""
 		draft.Score = nil
 		draft.ApprovedRevision = 0
@@ -151,4 +153,74 @@ func (s *Store) PatchScopeDrafts(ctx context.Context, id string, patch library.D
 		}
 	}
 	return total, tx.Commit()
+}
+
+type fieldSummary struct {
+	library.FieldSummary
+	seen int
+}
+
+func (s *Store) ScopeValues(ctx context.Context, id string) (map[string]library.FieldSummary, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT tags,drafts.content,drafts.base_revision,tracks.revision FROM selection_tracks
+		JOIN tracks ON tracks.id=selection_tracks.track_id LEFT JOIN drafts ON drafts.track_id=tracks.id
+		WHERE selection_id=?`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := map[string]fieldSummary{}
+	count := 0
+	for rows.Next() {
+		var tags library.Tags
+		var original string
+		var content sql.NullString
+		var base sql.NullInt64
+		var revision int64
+		if err = rows.Scan(&original, &content, &base, &revision); err != nil {
+			return nil, err
+		}
+		if err = json.Unmarshal([]byte(original), &tags); err != nil {
+			return nil, err
+		}
+		if tags == nil {
+			tags = library.Tags{}
+		}
+		if content.Valid {
+			var draft library.Draft
+			if err = json.Unmarshal([]byte(content.String), &draft); err != nil {
+				return nil, err
+			}
+			if base.Valid && base.Int64 == revision {
+				for field, value := range draft.CandidateTags {
+					tags[field] = value
+				}
+			}
+			for field, value := range draft.Set {
+				tags[field] = value
+			}
+			for _, field := range draft.Clear {
+				delete(tags, field)
+			}
+		}
+		for field, value := range tags {
+			entry := result[field]
+			if entry.seen == 0 {
+				entry.Value = value
+			} else if !slices.Equal(entry.Value, value) {
+				entry.Mixed = true
+			}
+			entry.seen++
+			result[field] = entry
+		}
+		count++
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	summaries := make(map[string]library.FieldSummary, len(result))
+	for field, entry := range result {
+		entry.Mixed = entry.Mixed || entry.seen != count
+		summaries[field] = entry.FieldSummary
+	}
+	return summaries, nil
 }

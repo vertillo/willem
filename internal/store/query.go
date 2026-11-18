@@ -42,7 +42,7 @@ func sqlFilter(q library.Query) (string, []any) {
 		clauses = append(clauses, "cover_id=''")
 	}
 	if q.View == "inbox" {
-		status := "CASE WHEN NOT writable OR probe_error<>'' THEN 'blocked' ELSE COALESCE((SELECT NULLIF(status,'') FROM drafts WHERE track_id=tracks.id AND base_revision=tracks.revision),'review') END"
+		status := reviewStatus
 		if q.Status != "" && q.Status != "all" {
 			add(status+"=?", q.Status)
 		}
@@ -120,7 +120,7 @@ func (s *Store) ListTracks(ctx context.Context, q library.Query, offset, limit i
 	if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM tracks WHERE "+filter, args...).Scan(&page.Total); err != nil {
 		return page, err
 	}
-	page.Items, err = tracksFromRows(tx.QueryContext(ctx, "SELECT "+trackColumns+" FROM tracks WHERE "+filter+" ORDER BY "+sortTracks(q)+" LIMIT ? OFFSET ?", append(args, pageLimit(limit), offset)...))
+	page.Items, err = tracksFromRows(tx.QueryContext(ctx, "SELECT "+trackSelection+" FROM tracks WHERE "+filter+" ORDER BY "+sortTracks(q)+" LIMIT ? OFFSET ?", append(args, pageLimit(limit), offset)...))
 	return page, err
 }
 
@@ -201,5 +201,40 @@ func (s *Store) Related(ctx context.Context, id, kind string, offset, limit int)
 	default:
 		return nil, library.ErrInvalid
 	}
-	return tracksFromRows(s.db.QueryContext(ctx, "SELECT "+trackColumns+" FROM tracks WHERE "+condition+" ORDER BY id LIMIT ? OFFSET ?", append(args, pageLimit(limit), offset)...))
+	return tracksFromRows(s.db.QueryContext(ctx, "SELECT "+trackSelection+" FROM tracks WHERE "+condition+" ORDER BY id LIMIT ? OFFSET ?", append(args, pageLimit(limit), offset)...))
+}
+
+func (s *Store) Facets(ctx context.Context, view string) (map[string][]string, error) {
+	var fields map[string]string
+	switch view {
+	case "inbox":
+		fields = map[string]string{"folder": "willem_folder(relative_path)"}
+	case "library":
+		fields = map[string]string{"album": "tags->>'$.album[0]'", "year": "tags->>'$.year[0]'", "genre": "tags->>'$.genre[0]'"}
+	default:
+		return nil, library.ErrInvalid
+	}
+	result := make(map[string][]string)
+	for field, expression := range fields {
+		rows, err := s.db.QueryContext(ctx, "SELECT DISTINCT "+expression+" AS value FROM tracks WHERE root=? AND value<>'' ORDER BY value LIMIT 100", view)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var value string
+			if err = rows.Scan(&value); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			if value != "." {
+				result[field] = append(result[field], value)
+			}
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return result, nil
 }

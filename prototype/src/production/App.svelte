@@ -1,5 +1,6 @@
 <script>
-  import { onMount, tick } from 'svelte';
+  import { onMount } from 'svelte';
+  import Workspace from './Workspace.svelte';
   import Icon from '../components/Icon.svelte';
 
   let theme = $state('light');
@@ -7,7 +8,6 @@
   let password = $state('');
   let error = $state('');
   let busy = $state(true);
-  let heading = $state(null);
 
   onMount(async () => {
     let savedTheme;
@@ -53,8 +53,6 @@
       }
       session = data;
       password = '';
-      await tick();
-      heading?.focus();
     } catch {
       error = 'The service is temporarily unavailable.';
     } finally {
@@ -80,17 +78,15 @@
 <svelte:head><title>{session ? 'Inbox' : 'Sign in'} · willem</title></svelte:head>
 <a class="skip-link" href="#main">Skip to content</a>
 
+{#if session}
+  <Workspace {session} {theme} onTheme={toggleTheme} onLock={signOut} onExpired={() => session = null} error={error}/>
+{:else}
 <main id="main" class="login-page">
   <div class="login-brand"><Icon name="audio" size={32} /><span>willem</span></div>
   <button class="theme-login icon-button" aria-label="Toggle color theme" onclick={toggleTheme}>
     <Icon name={theme === 'light' ? 'moon' : 'sun'} />
   </button>
   <section class="login-form">
-    {#if session}
-      <h1 tabindex="-1" bind:this={heading}>Inbox</h1>
-      {#if error}<p class="error" role="alert">{error}</p>{/if}
-      <button onclick={signOut}><Icon name="logout" size={17} />Lock library</button>
-    {:else}
       <h1>Your music.<br />A little more in order.</h1>
       <p>A personal workspace for your music library.</p>
       <form onsubmit={signIn}>
@@ -102,6 +98,6 @@
           Open your library <Icon name="arrow" size={18} />
         </button>
       </form>
-    {/if}
   </section>
 </main>
+{/if}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"willem/internal/audio"
+	"willem/internal/jobs"
 	"willem/internal/library"
 	"willem/internal/store"
 	"willem/internal/web"
@@ -62,11 +63,18 @@ func run() error {
 		return err
 	}
 	defer index.Close()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	jobManager := jobs.New(ctx, index, func(ctx context.Context) error {
+		return library.Scan(ctx, roots, index, audio.Probe)
+	})
 	handler, err := web.New(web.Config{
 		Origin:                os.Getenv("WILLEM_ORIGIN"),
 		PasswordHash:          os.Getenv("WILLEM_PASSWORD_HASH"),
 		AllowInsecureLoopback: local,
 		Library:               index,
+		Jobs:                  index,
+		Scanner:               jobManager,
 	})
 	if err != nil {
 		return err
@@ -76,15 +84,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	scanDone := make(chan struct{})
-	go func() {
-		defer close(scanDone)
-		if err := library.Scan(ctx, roots, index, audio.Probe); err != nil && ctx.Err() == nil {
-			log.Print("initial library scan failed")
-		}
-	}()
+	if _, scanErr := jobManager.StartScan(ctx); scanErr != nil {
+		log.Print("could not queue initial library scan")
+	}
 	serverResult := make(chan error, 1)
 	go func() { serverResult <- server.Serve(listener) }()
 	select {
@@ -95,6 +97,6 @@ func run() error {
 	case err = <-serverResult:
 		stop()
 	}
-	<-scanDone
+	jobManager.Wait()
 	return err
 }

@@ -1,0 +1,338 @@
+<script>
+  import { onMount, tick } from 'svelte';
+  import Icon from '../components/Icon.svelte';
+  import Library from '../components/Library.svelte';
+  import Editor from '../components/Editor.svelte';
+  import Settings from '../components/Settings.svelte';
+  import { updateDraft } from '../lib/editing.js';
+  import { createAPI } from './api.js';
+  import { createPages, createWorkspace, presentTrack, presentDraft } from './workspace.js';
+
+  let { session, theme, onTheme, onLock, onExpired, error: sessionError = '' } = $props();
+  const api = createAPI(() => session.csrfToken);
+  let pages = $state(createPages());
+  let saved = $state([]);
+  let settings = $state(null);
+  let facets = $state({});
+  let rowRequest = 0;
+  let page = $state('inbox');
+  let view = $state('list');
+  let error = $state('');
+  let notice = $state('');
+  let revision = $state(0);
+  let job = $state(null);
+  let editor = $state(null);
+  let drafts = $state({});
+  let tab = $state('edit');
+  let bulk = $state(false);
+  let scopeValues = $state(null);
+  let heading = $state(null);
+  let saving = Promise.resolve();
+  let saveTimer, filterTimer, returnFocus;
+  let pending = [];
+  let active = $derived(pages[page]);
+  const workspace = createWorkspace(api, pages);
+
+  function report(err) {
+    if (err.status === 401) onExpired();
+    else error = err.message;
+  }
+
+  function resolveHistory() {
+    const entry = history.state?.willem;
+    if (!entry) return;
+    page = entry.page;
+    view = entry.view;
+    if (entry.track) void openTrack(entry.track, null, false);
+    else editor = null;
+  }
+
+  onMount(() => {
+    history.replaceState({ willem: { page, view } }, '');
+    api.views().then(value => saved = value).catch(report);
+    api.settings().then(value => settings = value).catch(report);
+    api.activeJobs().then(items => job = items[0] || null).catch(report);
+    window.addEventListener('popstate', resolveHistory);
+    return () => {
+      clearTimeout(filterTimer);
+      clearTimeout(saveTimer);
+      window.removeEventListener('popstate', resolveHistory);
+    };
+  });
+
+  $effect(() => {
+    const activeJob = job;
+    if (!activeJob || !['queued', 'running', 'paused'].includes(activeJob.status)) return;
+    const timer = setTimeout(async () => {
+      try {
+        job = await api.job(activeJob.id);
+        if (!['queued', 'running', 'paused'].includes(job.status)) revision++;
+      } catch (err) { report(err); }
+    }, 1200);
+    return () => clearTimeout(timer);
+  });
+
+  async function navigate(target, section = 'list') {
+    await flush();
+    page = target;
+    view = section;
+    editor = null;
+    history.pushState({ willem: { page, view } }, '');
+    await tick();
+    heading?.focus();
+  }
+
+  $effect(() => {
+    const target = page;
+    revision;
+    let active = true;
+    api.facets(target).then(values => { if (active) facets = values; }).catch(report);
+    return () => { active = false; };
+  });
+
+  async function readRange(range) {
+    const request = ++rowRequest;
+    const target = page;
+    const { items, total } = await workspace.readRange(target, range);
+    const selected = pages[target].selection;
+    if (selected.id && items.length) {
+      const matches = await api.scopeMembership(selected.id, items.map(item => item.id));
+      if (request === rowRequest && target === page && selected.id === pages[target].selection.id) selected.ids = matches;
+    }
+    return { items: items.map(presentTrack), total };
+  }
+
+  function setFilters(field, value) {
+    workspace.setFilter(page, field, value);
+    clearTimeout(filterTimer);
+    const target = page;
+    filterTimer = setTimeout(() => workspace.updateScopeFilter(target).catch(report), 250);
+  }
+
+  async function changeSelection(id) {
+    try {
+      const selection = active.selection;
+      if (!selection.id) Object.assign(selection, await api.createScope({ query: workspace.query(page), ids: [] }));
+      const operation = selection.ids.includes(id) ? { exclude: [id] } : { include: [id] };
+      Object.assign(selection, await api.editScope(selection.id, operation));
+      selection.ids = operation.include ? [...selection.ids, id] : selection.ids.filter(value => value !== id);
+    } catch (err) { report(err); }
+  }
+
+  async function selectAll() {
+    try { await workspace.selectAll(page); revision++; } catch (err) { report(err); }
+  }
+
+  function clearSelection() {
+    active.selection = { id: '', selected: 0, outsideFilter: 0, ids: [] };
+  }
+
+  async function openTrack(id, trigger, record = true, scopeId = null, index = 0, total = 1) {
+    await flush();
+    try {
+      const [track, draft, album, folder, duplicates] = await Promise.all([
+        api.track(id), api.draft(id), api.related(id, 'album'), api.related(id, 'folder'), api.related(id, 'duplicates'),
+      ]);
+      if (!scopeId && active.selection.id && active.selection.ids.includes(id)) {
+        const position = await api.scopePosition(active.selection.id, id);
+        scopeId = active.selection.id;
+        index = position.position;
+        total = position.total;
+      }
+      page = track.root;
+      view = 'list';
+      returnFocus = trigger || returnFocus;
+      drafts = { [id]: presentDraft(draft) };
+      editor = { id, tracks: [presentTrack(track)], draft, scopeId, index, total, mode: 'single',
+        album: album.map(presentTrack), folder: folder.map(presentTrack), duplicates: duplicates.map(presentTrack) };
+      bulk = false;
+      tab = 'edit';
+      if (record) history.pushState({ willem: { page, view, track: id } }, '');
+      await tick();
+      document.getElementById('editor-heading')?.focus({ preventScroll: true });
+    } catch (err) { report(err); }
+  }
+
+  $effect(() => {
+    const scope = editor?.scopeId;
+    revision;
+    if (!bulk || !scope) return;
+    let current = true;
+    api.scopeValues(scope).then(result => {
+      if (!current) return;
+      scopeValues = Object.fromEntries(Object.entries(result).map(([field, item]) => [field, {
+        mixed: item.mixed,
+        value: field === 'compilation' ? item.value?.[0] === 'true' : (item.value || []).join('; '),
+      }]));
+    }).catch(report);
+    return () => { current = false; };
+  });
+
+  async function editSelection() {
+    try {
+      const scope = active.selection.id;
+      const { items, total } = await api.scopeTracks(scope, 0, 1);
+      if (items.length) await openTrack(items[0].id, null, true, scope, 0, total);
+    } catch (err) { report(err); }
+  }
+
+  async function stepEditor(direction) {
+    if (!editor?.scopeId) return;
+    const next = editor.index + direction;
+    if (next < 0 || next >= editor.total) return;
+    try {
+      const { items, total } = await api.scopeTracks(editor.scopeId, next, 1);
+      if (items.length) await openTrack(items[0].id, null, false, editor.scopeId, next, total);
+    } catch (err) { report(err); }
+  }
+
+  async function saveAndNext() {
+    await flush();
+    if (!editor?.scopeId) { notice = 'Draft saved.'; return; }
+    try {
+      const next = await workspace.nextReview(editor.scopeId, editor.index);
+      if (next) await openTrack(next.track.id, null, false, editor.scopeId, next.index, editor.total);
+      else notice = 'Draft saved. No more selected tracks to review.';
+    } catch (err) { report(err); }
+  }
+
+  async function closeEditor() {
+    await flush();
+    editor = null;
+    history.replaceState({ willem: { page, view } }, '');
+    await tick();
+    document.getElementById(returnFocus)?.focus({ preventScroll: true });
+  }
+
+  async function openGroup(kind) {
+    if (!editor) return;
+    try {
+      const scope = await api.createScope({ query: workspace.query(page), ids: editor[kind].map(track => track.id) });
+      const { items, total } = await api.scopeTracks(scope.id, 0, 1);
+      if (items.length) await openTrack(items[0].id, null, true, scope.id, 0, total);
+    } catch (err) { report(err); }
+  }
+
+  function changeDraft({ field, value, clear }) {
+    if (!editor) return;
+    const mode = bulk && editor.scopeId ? 'scope' : 'track';
+    const id = mode === 'scope' ? editor.scopeId : editor.id;
+    pending = pending.filter(item => item.id !== id || item.field !== field);
+    pending.push({ id, mode, field, value, clear });
+    if (mode === 'scope' && scopeValues) scopeValues[field] = { mixed: false, value: clear ? '' : value };
+    drafts[editor.id] = updateDraft(drafts[editor.id], { field, value, clear });
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => void flush(), 300);
+  }
+
+  function flush() {
+    clearTimeout(saveTimer);
+    if (!pending.length) return saving;
+    const queued = pending;
+    pending = [];
+    saving = saving.then(async () => {
+      const byID = Map.groupBy(queued, ({ id }) => id);
+      try {
+        for (const [id, entries] of byID) {
+          const patch = {
+            set: Object.fromEntries(entries.filter(item => !item.clear).map(item => [item.field, [String(item.value)]])),
+            clear: entries.filter(item => item.clear).map(item => item.field),
+          };
+          if (entries[0].mode === 'scope') {
+            const info = await api.scopeTracks(id, 0, 1);
+            await api.patchScope(id, { ...patch, generation: info.generation });
+            if (editor?.scopeId === id) editor.draft = await api.draft(editor.id);
+          } else {
+            const before = editor?.id === id ? editor.draft : await api.draft(id);
+            const after = await api.patchDraft(id, { ...patch, trackRevision: before.trackRevision, version: before.version });
+            if (editor?.id === id) editor.draft = after;
+          }
+        }
+        revision++;
+      } catch (err) {
+        pending = [...queued, ...pending];
+        report(err);
+      }
+    });
+    return saving;
+  }
+
+  async function saveView(name, id) {
+    try {
+      const old = saved.find(item => item.id === id);
+      await api.saveView({ name, query: old?.query || workspace.query(page) }, id);
+      saved = await api.views();
+    } catch (err) { report(err); }
+  }
+
+  async function changeView(id, name) {
+    if (name !== undefined) return saveView(name, id);
+    try { await api.deleteView(id); saved = await api.views(); } catch (err) { report(err); }
+  }
+
+  async function saveSettings(data) {
+    try { settings = await api.saveSettings(data); notice = 'Settings saved.'; } catch (err) { report(err); }
+  }
+
+  async function scan() {
+    try { job = await api.scan(); } catch (err) { report(err); }
+  }
+
+  async function cancel() {
+    try { await api.cancelJob(job.id); job = await api.job(job.id); } catch (err) { report(err); }
+  }
+
+  function lock() { void flush().then(onLock); }
+</script>
+
+<div class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="willem home"><Icon name="audio" size={27}/><span>willem</span></a>
+    <nav aria-label="Main navigation">
+      <button class="collection-nav" class:active={page === 'inbox' && view === 'list'} aria-label="Inbox" onclick={() => navigate('inbox')}><Icon name="inbox"/><span>Inbox</span></button>
+      <button class="collection-nav" class:active={page === 'library' && view === 'list'} aria-label="Music library" onclick={() => navigate('library')}><Icon name="folder"/><span>Music library</span><span class="short-label" aria-hidden="true">Library</span></button>
+      <button class:active={view === 'history'} aria-label="History" onclick={() => navigate(page, 'history')}><Icon name="reset"/>History</button>
+      <button class:active={view === 'settings'} aria-label="Settings" onclick={() => navigate(page, 'settings')}><Icon name="settings"/>Settings</button>
+    </nav>
+    <div class="sidebar-bottom"><button onclick={lock}><Icon name="logout" size={17}/>Lock library</button></div>
+  </aside>
+  <div class="main-column">
+    <header class="topbar"><strong tabindex="-1" bind:this={heading}>Your music, in order.</strong><div>
+      <button class="icon-button" aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'} onclick={onTheme}><Icon name={theme === 'light' ? 'moon' : 'sun'}/></button>
+      <button class="mobile-lock icon-button" aria-label="Lock library" onclick={lock}><Icon name="logout"/></button>
+    </div></header>
+    <main id="main" class="workspace">
+      {#if error || sessionError}<p class="message error" role="alert">{error || sessionError}<button onclick={() => { error = ''; void flush(); }}>Dismiss</button></p>{/if}
+      {#if notice}<p class="message" role="status">{notice}<button onclick={() => notice = ''}>Dismiss</button></p>{/if}
+      {#if job && ['running', 'queued', 'paused'].includes(job.status)}
+        <p class="message" role="status">Library scan {job.status}<button onclick={cancel}>Cancel scan</button></p>
+      {/if}
+      {#if view === 'settings' && settings}
+        <Settings {settings} onSave={saveSettings} onScan={scan}/>
+      {:else if view === 'history'}
+        <section class="surface"><h1>History</h1><p>{job?.message || 'No completed operations.'}</p></section>
+      {:else}
+        <div class="library-layout" class:editing={!!editor}>
+          {#key page}
+            <Library {page} readRange={readRange} filters={active.filters} sort={active.sort}
+              filterOptions={facets} reviewById={{}} selection={active.selection}
+              list={active.list} remoteTotal={active.total} refreshKey={revision} busy={false} onFilters={setFilters}
+              onSelection={clearSelection} onSelectAll={selectAll} onToggle={changeSelection}
+              onList={change => workspace.setPosition(page, change)}
+              onEditTrack={openTrack} onEditSelection={editSelection}
+              savedViews={saved.filter(item => item.query.view === page)} onSaveView={name => { void saveView(name); return true; }}
+              onChangeView={changeView} onRestoreView={saved => { workspace.restoreView(saved); void workspace.updateScopeFilter(page).catch(report); }}/>
+          {/key}
+          {#if editor}
+            <Editor tracks={editor.tracks} {drafts} editor={{ ids: [editor.id], activeId: editor.id, mode: editor.mode }}
+              inbox={page === 'inbox'} production bind:tab bind:bulk
+              remoteNavigation={{ index: editor.index, step: stepEditor }} scopeCount={editor.total} {scopeValues}
+              albumGroup={editor.album} folderGroup={editor.folder} duplicates={editor.duplicates}
+              onClose={closeEditor} onActive={openTrack} onOpenFile={openTrack} onNext={saveAndNext}
+              onChange={changeDraft} onMode={mode => editor.mode = mode} onGroup={openGroup}/>
+          {/if}
+        </div>
+      {/if}
+    </main>
+  </div>
+</div>

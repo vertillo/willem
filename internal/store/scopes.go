@@ -154,7 +154,7 @@ func (s *Store) ScopeTracks(ctx context.Context, id string, offset, limit int) (
 		return page, err
 	}
 	page.Total, page.Generation = stats.Selected, stats.Generation
-	page.Items, err = tracksFromRows(tx.QueryContext(ctx, "SELECT "+trackColumns+" FROM tracks WHERE id IN (SELECT track_id FROM selection_tracks WHERE selection_id=?) ORDER BY "+sortTracks(query)+" LIMIT ? OFFSET ?", id, pageLimit(limit), offset))
+	page.Items, err = tracksFromRows(tx.QueryContext(ctx, "SELECT "+trackSelection+" FROM tracks WHERE id IN (SELECT track_id FROM selection_tracks WHERE selection_id=?) ORDER BY "+sortTracks(query)+" LIMIT ? OFFSET ?", id, pageLimit(limit), offset))
 	return page, err
 }
 
@@ -190,4 +190,46 @@ func (s *Store) FreezeScope(ctx context.Context, id string, expected int64, visi
 		}
 	}
 	return rows.Err()
+}
+
+func (s *Store) ScopeMembership(ctx context.Context, id string, tracks []string) ([]string, error) {
+	if len(tracks) > 100 {
+		return nil, library.ErrInvalid
+	}
+	keys, err := json.Marshal(tracks)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, "SELECT track_id FROM selection_tracks WHERE selection_id=? AND track_id IN (SELECT value FROM json_each(?))", id, string(keys))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []string{}
+	for rows.Next() {
+		var track string
+		if err = rows.Scan(&track); err != nil {
+			return nil, err
+		}
+		result = append(result, track)
+	}
+	return result, rows.Err()
+}
+
+func (s *Store) ScopePosition(ctx context.Context, id, trackID string) (int, int, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+	query, err := scopeQuery(ctx, tx, id)
+	if err != nil {
+		return 0, 0, err
+	}
+	var position, total int
+	err = tx.QueryRowContext(ctx, "SELECT position,total FROM (SELECT id,row_number() OVER (ORDER BY "+sortTracks(query)+")-1 AS position,count(*) OVER () AS total FROM tracks WHERE id IN (SELECT track_id FROM selection_tracks WHERE selection_id=?)) WHERE id=?", id, trackID).Scan(&position, &total)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = library.ErrNotFound
+	}
+	return position, total, err
 }

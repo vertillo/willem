@@ -1,0 +1,101 @@
+import { defaultFilters } from '../lib/library.js';
+import { createDraft } from '../lib/editing.js';
+
+export function createPages() {
+  return Object.fromEntries(['inbox', 'library'].map(view => [view, {
+    filters: defaultFilters(view),
+    sort: view === 'inbox' ? 'arrival' : 'title',
+    list: { scrollTop: 0, loadedCount: 12, anchorId: null, anchorOffset: 0 },
+    selection: { id: '', selected: 0, outsideFilter: 0, ids: [] },
+    total: 0,
+  }]));
+}
+
+export function createWorkspace(api, pages = createPages()) {
+  function query(view) {
+    const { filters, sort } = pages[view];
+    const { query: search, minScore, maxScore, ...criteria } = filters;
+    return {
+      ...criteria, view, sort, search,
+      ...(minScore !== undefined && minScore !== '' ? { minScore: Number(minScore) } : {}),
+      ...(maxScore !== undefined && maxScore !== '' ? { maxScore: Number(maxScore) } : {}),
+    };
+  }
+
+  function setPosition(view, change) {
+    Object.assign(pages[view].list, change);
+  }
+
+  const readSequence = { inbox: 0, library: 0 };
+
+  return {
+    pages,
+    query,
+    setPosition,
+    async readRange(view, { offset, limit }) {
+      const token = ++readSequence[view];
+      const response = await api.tracks(query(view), offset, limit);
+      if (token === readSequence[view]) pages[view].total = response.total;
+      return response;
+    },
+    setFilter(view, field, value) {
+      if (field === 'reset') pages[view].filters = defaultFilters(view);
+      else if (field === 'sort') pages[view].sort = value;
+      else pages[view].filters[field] = value;
+      setPosition(view, { scrollTop: 0, loadedCount: 12, anchorId: null, anchorOffset: 0 });
+    },
+    async selectAll(view) {
+      const result = await api.createScope({ query: query(view), all: true });
+      Object.assign(pages[view].selection, result, { ids: [] });
+    },
+    async updateScopeFilter(view) {
+      const current = pages[view].selection;
+      if (current.id) {
+        const result = await api.editScope(current.id, { filter: query(view) });
+        if (current.id === result.id) Object.assign(current, result);
+      }
+    },
+    restoreView(saved) {
+      const { view, sort, search, ...filters } = saved.query;
+      pages[view].filters = { ...defaultFilters(view), ...filters, query: search || '',
+        ...('minScore' in filters ? { minScore: filters.minScore ?? '' } : {}),
+        ...('maxScore' in filters ? { maxScore: filters.maxScore ?? '' } : {}),
+      };
+      if (sort) pages[view].sort = sort;
+      setPosition(view, { scrollTop: 0, loadedCount: 12, anchorId: null, anchorOffset: 0 });
+    },
+    async nextReview(scope, index) {
+      let offset = index + 1;
+      for (;;) {
+        const { items, total } = await api.scopeTracks(scope, offset, 100);
+        const index = items.findIndex(track => track.writable && track.status !== 'ready' && !track.probeError);
+        if (index !== -1) return { track: items[index], index: offset + index };
+        offset += items.length;
+        if (!items.length || offset >= total) return null;
+      }
+    },
+  };
+}
+
+export function presentTrack(track) {
+  return {
+    ...track,
+    path: track.relativePath,
+    location: track.root === 'inbox' ? 'incoming' : 'destination',
+    duration: Math.round((track.durationMs || 0) / 1000),
+    tags: Object.fromEntries(Object.entries(track.tags || {}).map(([key, values]) => [
+      key, key === 'compilation' ? values?.[0] === 'true' : (values || []).join('; '),
+    ])),
+  };
+}
+
+export function presentDraft(draft) {
+  return {
+    ...createDraft({ id: draft.trackId }),
+    overrides: Object.fromEntries(Object.entries(draft.set || {}).map(([field, value]) => [
+      field, field === 'compilation' ? value[0] === 'true' : value.join('; '),
+    ])),
+    cleared: draft.clear || [],
+    approvedRevision: draft.approvedRevision,
+  };
+}

@@ -1,0 +1,43 @@
+function encode(value) {
+  return encodeURIComponent(value);
+}
+
+export function createAPI(getToken) {
+  async function request(path, options = {}) {
+    const { method = 'GET', body } = options;
+    const headers = {};
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (method !== 'GET' && getToken()) headers['X-CSRF-Token'] = getToken();
+    const response = await fetch(path, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (response.status === 204) return null;
+    const data = await response.json();
+    if (!response.ok) throw Object.assign(new Error(data.message || 'The request failed.'), { status: response.status });
+    return data;
+  }
+  return {
+    tracks: (query, offset, limit) => request('/api/tracks?' + new URLSearchParams({ filters: JSON.stringify(query), offset, limit })),
+    facets: view => request('/api/facets?view=' + encode(view)),
+    track: id => request('/api/tracks/' + encode(id)),
+    createScope: body => request('/api/scopes', { method: 'POST', body }),
+    editScope: (id, body) => request('/api/scopes/' + encode(id), { method: 'PATCH', body }),
+    scopeTracks: (id, offset, limit) => request('/api/scopes/' + encode(id) + '/tracks?' + new URLSearchParams({ offset, limit })),
+    scopeMembership: (id, ids) => request('/api/scopes/' + encode(id) + '/membership', { method: 'POST', body: { ids } }),
+    scopePosition: (id, track) => request('/api/scopes/' + encode(id) + '/position/' + encode(track)),
+    scopeValues: id => request('/api/scopes/' + encode(id) + '/values'),
+    draft: id => request('/api/drafts/' + encode(id)),
+    patchDraft: (id, body) => request('/api/drafts/' + encode(id), { method: 'PATCH', body }),
+    patchScope: (id, body) => request('/api/scopes/' + encode(id) + '/drafts', { method: 'PATCH', body }),
+    related: (id, kind) => request('/api/tracks/' + encode(id) + '/related?' + new URLSearchParams({ kind })),
+    views: () => request('/api/views'),
+    saveView: (body, id) => request('/api/views' + (id ? '/' + encode(id) : ''), { method: id ? 'PUT' : 'POST', body }),
+    deleteView: id => request('/api/views/' + encode(id), { method: 'DELETE' }),
+    settings: () => request('/api/settings'),
+    saveSettings: body => request('/api/settings', { method: 'PUT', body }),
+    scan: () => request('/api/scans', { method: 'POST' }),
+    activeJobs: () => request('/api/jobs/active'),
+    job: id => request('/api/jobs/' + encode(id)),
+    cancelJob: id => request('/api/jobs/' + encode(id) + '/cancel', { method: 'POST' }),
+  };
+}
