@@ -4,18 +4,19 @@ Apri [l’anteprima interattiva](http://127.0.0.1:1846/theme-preview.html) con i
 
 | Tema | Direzione | Dove rende meglio |
 | --- | --- | --- |
-| **Studio** | Interfaccia contemporanea con navigazione chiara, filtri a pillola e tabella sollevata. Le azioni per traccia appaiono come comandi testuali. | Revisione quotidiana, con l’accento blu riservato alle azioni e una tinta tenue per la selezione. |
-| **Archive** | Impaginazione da note di copertina. La navigazione diventa una testata orizzontale su desktop. Titoli e tracce in serif, filtri sottolineati e tabella aperta con sole righe orizzontali. | Sfogliare la collezione e leggere i metadati come un catalogo. |
-| **Hi-Fi** | Finitura da apparecchio stereo, pulsanti in rilievo, filtri in un vano incassato e indicatori color ambra. | Sessioni di tagging in cui servono confini visivi più netti fra azioni, filtri e dati. |
+| **Studio** | Filtri a pillola, tabella sollevata e comandi testuali per traccia. Blu e lilla in light. Grafite neutra e lilla in dark. | Revisione quotidiana, con accenti netti per azioni, selezione e scheda della traccia. |
+| **Hi-Fi** | Finitura satinata, pulsanti in rilievo e filtri incassati. L’ambra indica le azioni principali e il verde petrolio evidenzia il pannello della sezione. | Sessioni di tagging in cui servono confini visivi più netti fra azioni, filtri e dati. |
+| **Canopy** | Superfici crema, forme organiche, copertine circolari e accenti salvia e rame. In dark usa superfici opache e verde chiaro. | Consultazione della collezione e sessioni lunghe, con una palette calda e poco contrasto fra superfici adiacenti. |
+| **Label** | Bande lilla e pesca ispirate alle etichette discografiche, su superfici neutre con accenti bacca. In dark usa prugna e rosa. | Metadati e copertine, con sezioni riconoscibili grazie alla grafica e azioni facili da individuare. |
 
-Sceglierei **Studio** per l’uso quotidiano. È la variante che riduce maggiormente il peso della griglia conservando un accento netto per le azioni. La ricerca di `ui-ux-pro-max` ha orientato le proposte verso una griglia funzionale e ha guidato i controlli su contrasto, navigazione da tastiera e tabella su mobile.
+La disposizione è la stessa per tutte le proposte. Il colore si concentra su titoli di sezione, navigazione attiva, azioni e schede dell’editor. Lo sfondo della tabella e quello dei campi restano tranquilli. La ricerca di `ui-ux-pro-max` ha guidato le direzioni visive e i controlli su contrasto, tastiera e tabella su mobile.
 
 ## App esaminata
 
 - `prototype/package.json` e il lockfile fissano Svelte **5.57.3**, Vite **8.3.8** e `@sveltejs/vite-plugin-svelte` **7.3.1**. Gli stili sono in CSS nativo, con variabili, media query e container query.
 - L’entry `/` monta `App.svelte`. Inbox, Music library, History e Settings sono viste nello stato dell’app. L’editor si apre nella vista elenco e la conferma passa a `Preview.svelte`. La pagina usa la cronologia del browser per ripristinare la navigazione. `/?scale=100000` apre la vista di carico in sola lettura.
 - `Library.svelte`, `Editor.svelte`, `Preview.svelte`, `History.svelte` e `Settings.svelte` compongono le schermate. `Artwork.svelte` e `Icon.svelte` sono condivisi. `app.css` contiene gli stili delle interfacce e importa `tokens.css`, che usa `data-theme` per le varianti light e dark.
-- I token effettivi del branch di partenza descrivono il Brutalism. `DESIGN.md` documenta ancora Argento. La pagina di confronto carica un foglio di stile dedicato che riprende l’API dei token semantici e ridefinisce anche la presentazione di navigazione, filtri, tabelle e pannelli. Le tre direzioni usano la stessa struttura Svelte e la stessa logica di tagging.
+- I token effettivi del branch di partenza descrivono il Brutalism. `DESIGN.md` documenta ancora Argento. La pagina di confronto carica un foglio di stile dedicato che riprende l’API dei token semantici e ridefinisce anche la presentazione di navigazione, filtri, tabelle e pannelli. Le quattro direzioni usano la stessa struttura Svelte e la stessa logica di tagging.
 
 ## Cosa cambierei nella UX
 
