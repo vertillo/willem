@@ -93,17 +93,19 @@ type SavedView struct {
 }
 
 type Draft struct {
-	TrackID          string   `json:"trackId"`
-	TrackRevision    int64    `json:"trackRevision"`
-	Version          int64    `json:"version"`
-	Set              Tags     `json:"set"`
-	Clear            []string `json:"clear"`
-	CoverID          *string  `json:"coverId"`
-	CandidateTags    Tags     `json:"candidateTags,omitempty"`
-	CandidateID      string   `json:"candidateId,omitempty"`
-	Provider         string   `json:"provider,omitempty"`
-	Score            *float64 `json:"score,omitempty"`
-	ApprovedRevision int64    `json:"approvedRevision,omitempty"`
+	CandidateJobID      string   `json:"candidateJobId,omitempty"`
+	CandidateDurationMS int64    `json:"candidateDurationMs,omitempty"`
+	TrackID             string   `json:"trackId"`
+	TrackRevision       int64    `json:"trackRevision"`
+	Version             int64    `json:"version"`
+	Set                 Tags     `json:"set"`
+	Clear               []string `json:"clear"`
+	CoverID             *string  `json:"coverId"`
+	CandidateTags       Tags     `json:"candidateTags,omitempty"`
+	CandidateID         string   `json:"candidateId,omitempty"`
+	Provider            string   `json:"provider,omitempty"`
+	Score               *float64 `json:"score,omitempty"`
+	ApprovedRevision    int64    `json:"approvedRevision,omitempty"`
 }
 
 type DraftPatch struct {

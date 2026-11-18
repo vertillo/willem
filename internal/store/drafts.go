@@ -35,6 +35,7 @@ func readDraft(ctx context.Context, db queryRower, id string) (library.Draft, er
 	if draft.TrackRevision != current {
 		draft.TrackRevision = current
 		draft.CandidateID = ""
+		draft.CandidateJobID = ""
 		draft.CandidateTags = nil
 		draft.Provider = ""
 		draft.Score = nil

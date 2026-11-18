@@ -207,3 +207,40 @@ func scanFile(ctx context.Context, root *os.Root, kind, path string, info fs.Fil
 	}
 	return writer.Mark(track)
 }
+
+func OpenAudio(roots Roots, track Track) (*os.File, error) {
+	var path string
+	switch track.Root {
+	case "inbox":
+		path = roots.Inbox
+	case "library":
+		path = roots.Library
+	default:
+		return nil, ErrInvalid
+	}
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	visible, err := root.Lstat(track.RelativePath)
+	if err != nil {
+		return nil, err
+	}
+	if !visible.Mode().IsRegular() || Stamp(visible) != track.Stamp {
+		return nil, ErrStale
+	}
+	file, err := root.Open(track.RelativePath)
+	if err != nil {
+		return nil, err
+	}
+	info, err := file.Stat()
+	if err != nil || !os.SameFile(visible, info) || Stamp(info) != track.Stamp {
+		file.Close()
+		if err != nil {
+			return nil, err
+		}
+		return nil, ErrStale
+	}
+	return file, nil
+}

@@ -17,6 +17,7 @@ import (
 	"willem/internal/audio"
 	"willem/internal/jobs"
 	"willem/internal/library"
+	"willem/internal/providers"
 	"willem/internal/store"
 	"willem/internal/web"
 )
@@ -68,6 +69,23 @@ func run() error {
 	jobManager := jobs.New(ctx, index, func(ctx context.Context) error {
 		return library.Scan(ctx, roots, index, audio.Probe)
 	})
+	var identify jobs.FingerprintLookup
+	if key := os.Getenv("ACOUSTID_APP_KEY"); key != "" {
+		client := providers.NewAcoustID(providers.NewClient(&http.Client{}), key)
+		identify = func(ctx context.Context, track library.Track) ([]providers.Candidate, error) {
+			file, err := library.OpenAudio(roots, track)
+			if err != nil {
+				return nil, err
+			}
+			defer file.Close()
+			fingerprint, err := audio.CalcFingerprint(ctx, file)
+			if err != nil {
+				return nil, err
+			}
+			return client.Lookup(ctx, fingerprint)
+		}
+	}
+	search := jobs.NewSearch(ctx, index, providers.Configured(os.Getenv), identify)
 	handler, err := web.New(web.Config{
 		Origin:                os.Getenv("WILLEM_ORIGIN"),
 		PasswordHash:          os.Getenv("WILLEM_PASSWORD_HASH"),
@@ -75,6 +93,9 @@ func run() error {
 		Library:               index,
 		Jobs:                  index,
 		Scanner:               jobManager,
+		Search:                search,
+		SearchIndex:           index,
+		Roots:                 roots,
 	})
 	if err != nil {
 		return err
@@ -87,6 +108,9 @@ func run() error {
 	if _, scanErr := jobManager.StartScan(ctx); scanErr != nil {
 		log.Print("could not queue initial library scan")
 	}
+	if resumeErr := search.Resume(ctx); resumeErr != nil {
+		log.Print("could not resume metadata search")
+	}
 	serverResult := make(chan error, 1)
 	go func() { serverResult <- server.Serve(listener) }()
 	select {
@@ -98,5 +122,6 @@ func run() error {
 		stop()
 	}
 	jobManager.Wait()
+	search.Wait()
 	return err
 }

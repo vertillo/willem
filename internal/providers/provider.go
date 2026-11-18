@@ -30,6 +30,7 @@ func (q Query) searchText() string {
 }
 
 type Candidate struct {
+	HasArtwork      bool                `json:"hasArtwork"`
 	Source          string              `json:"source"`
 	RecordingID     string              `json:"recordingId"`
 	ReleaseID       string              `json:"releaseId"`

@@ -50,3 +50,14 @@ test('a server draft can be opened in the shared editor and explicitly clear a t
   assert.deepEqual(effectiveTrack(track, parsed).tags, { title: 'New', comment: '' });
   assert.deepEqual(effectiveTrack(track, presentDraft({ trackId: 'a', set: {}, clear: null })).tags, track.tags);
 });
+
+test('a searched candidate retains its source and the scoped artwork reference', async () => {
+  const { presentCandidate } = await import('../src/production/workspace.js');
+  const result = presentCandidate({
+    distance: 0.2,
+    candidate: { source: 'MusicBrainz', recordingId: 'recording', releaseId: 'release', hasArtwork: true, tags: { title: ['Catalog title'] } },
+  }, 'job', 'track');
+  assert.equal(result.score, 80);
+  assert.equal(result.tags.title, 'Catalog title');
+  assert.match(result.cover.dataUrl, /^\/api\/searches\/job\/artwork\?trackId=track&candidateId=/);
+});

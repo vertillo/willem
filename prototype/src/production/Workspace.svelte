@@ -6,7 +6,7 @@
   import Settings from '../components/Settings.svelte';
   import { updateDraft } from '../lib/editing.js';
   import { createAPI } from './api.js';
-  import { createPages, createWorkspace, presentTrack, presentDraft } from './workspace.js';
+  import { createPages, createWorkspace, presentTrack, presentDraft, presentCandidate } from './workspace.js';
 
   let { session, theme, onTheme, onLock, onExpired, error: sessionError = '' } = $props();
   const api = createAPI(() => session.csrfToken);
@@ -21,6 +21,8 @@
   let notice = $state('');
   let revision = $state(0);
   let job = $state(null);
+  let searchJob = $state(null);
+  let matchResult = $state(null);
   let editor = $state(null);
   let drafts = $state({});
   let tab = $state('edit');
@@ -51,7 +53,10 @@
     history.replaceState({ willem: { page, view } }, '');
     api.views().then(value => saved = value).catch(report);
     api.settings().then(value => settings = value).catch(report);
-    api.activeJobs().then(items => job = items[0] || null).catch(report);
+    api.activeJobs().then(items => {
+      job = items.find(item => item.kind === 'scan') || null;
+      searchJob = items.find(item => item.kind === 'search') || null;
+    }).catch(report);
     window.addEventListener('popstate', resolveHistory);
     return () => {
       clearTimeout(filterTimer);
@@ -71,6 +76,61 @@
     }, 1200);
     return () => clearTimeout(timer);
   });
+
+  $effect(() => {
+    const current = searchJob;
+    if (!current || !['queued', 'running', 'paused'].includes(current.status)) return;
+    const timer = setTimeout(async () => {
+      try {
+        searchJob = await api.job(current.id);
+        if (editor && searchJob.completed !== current.completed) await loadMatches(current.id, editor.id);
+      } catch (err) { report(err); }
+    }, 1000);
+    return () => clearTimeout(timer);
+  });
+
+  async function loadMatches(jobId, trackId) {
+    try {
+      const result = await api.candidates(jobId, trackId);
+      if (editor?.id !== trackId) return;
+      const items = result.items.map(item => presentCandidate(item, jobId, trackId));
+      matchResult = { candidatesById: { [trackId]: items }, sources: result.sources };
+    } catch (err) {
+      if (err.status !== 404) report(err);
+    }
+  }
+
+  async function searchTracks(ids, query = '', fingerprint = false, selected = false) {
+    await flush();
+    try {
+      const scopeId = selected ? active.selection.id : bulk && editor?.scopeId ? editor.scopeId : null;
+      const scope = scopeId ? { id: scopeId, ...(await api.scopeTracks(scopeId, 0, 1)) }
+        : await api.createScope({ query: workspace.query(page), ids: ids || [editor.id] });
+      if (editor) tab = 'matches';
+      matchResult = null;
+      searchJob = await api.search({ scopeId: scope.id, generation: scope.generation, mode: editor?.mode || 'single', query, fingerprint });
+    } catch (err) { report(err); }
+  }
+
+  async function searchRow(id, trigger) {
+    await openTrack(id, trigger);
+    if (editor?.id === id) await searchTracks([id]);
+  }
+
+  async function pickCandidate(id, candidate) {
+    await flush();
+    try {
+      const before = editor.draft;
+      const next = await api.pickCandidate(id, { jobId: candidate.jobId, candidateId: candidate.id, trackRevision: before.trackRevision, version: before.version });
+      editor.draft = next;
+      drafts[id] = { ...presentDraft(next), candidate };
+      revision++;
+    } catch (err) { report(err); }
+  }
+
+  async function cancelSearch() {
+    try { await api.cancelJob(searchJob.id); searchJob = await api.job(searchJob.id); } catch (err) { report(err); }
+  }
 
   async function navigate(target, section = 'list') {
     await flush();
@@ -147,6 +207,8 @@
         album: album.map(presentTrack), folder: folder.map(presentTrack), duplicates: duplicates.map(presentTrack) };
       bulk = false;
       tab = 'edit';
+      matchResult = null;
+      api.latestSearch(id).then(({ jobId }) => { if (jobId) return loadMatches(jobId, id); }).catch(report);
       if (record) history.pushState({ willem: { page, view, track: id } }, '');
       await tick();
       document.getElementById('editor-heading')?.focus({ preventScroll: true });
@@ -307,6 +369,9 @@
       {#if job && ['running', 'queued', 'paused'].includes(job.status)}
         <p class="message" role="status">Library scan {job.status}<button onclick={cancel}>Cancel scan</button></p>
       {/if}
+      {#if searchJob && ['running', 'queued', 'paused'].includes(searchJob.status) && !editor}
+        <p class="message" role="status">Finding matches · {searchJob.completed} of {searchJob.total}<button onclick={cancelSearch}>Cancel search</button></p>
+      {/if}
       {#if view === 'settings' && settings}
         <Settings {settings} onSave={saveSettings} onScan={scan}/>
       {:else if view === 'history'}
@@ -319,13 +384,15 @@
               list={active.list} remoteTotal={active.total} refreshKey={revision} busy={false} onFilters={setFilters}
               onSelection={clearSelection} onSelectAll={selectAll} onToggle={changeSelection}
               onList={change => workspace.setPosition(page, change)}
-              onEditTrack={openTrack} onEditSelection={editSelection}
+              onEditTrack={openTrack} onEditSelection={editSelection} onFindTrack={searchRow} onFindMatches={() => searchTracks(null, '', false, true)}
               savedViews={saved.filter(item => item.query.view === page)} onSaveView={name => { void saveView(name); return true; }}
               onChangeView={changeView} onRestoreView={saved => { workspace.restoreView(saved); void workspace.updateScopeFilter(page).catch(report); }}/>
           {/key}
           {#if editor}
             <Editor tracks={editor.tracks} {drafts} editor={{ ids: [editor.id], activeId: editor.id, mode: editor.mode }}
               inbox={page === 'inbox'} production bind:tab bind:bulk
+              search={matchResult || searchJob ? { ...matchResult, status: searchJob?.status, cursor: searchJob?.completed, total: searchJob?.total } : null}
+              onSearch={searchTracks} onPick={pickCandidate} onCancelSearch={cancelSearch}
               remoteNavigation={{ index: editor.index, step: stepEditor }} scopeCount={editor.total} {scopeValues}
               albumGroup={editor.album} folderGroup={editor.folder} duplicates={editor.duplicates}
               onClose={closeEditor} onActive={openTrack} onOpenFile={openTrack} onNext={saveAndNext}

@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
+
+	"willem/internal/audio"
 )
 
 func TestProviderThrottle(t *testing.T) {
@@ -120,4 +123,27 @@ func TestDiscogsReleaseTracksSkipHeadings(t *testing.T) {
 	if err != nil || len(release.Tracks) != 1 || release.Tracks[0].Tags["title"][0] != "Song" || release.Tracks[0].DurationMS != 225000 {
 		t.Fatalf("release tracks missing: %+v, %v", release.Tracks, err)
 	}
+}
+
+func TestLiveAcoustID(t *testing.T) {
+	if os.Getenv("WILLEM_LIVE") != "1" || os.Getenv("WILLEM_FINGERPRINT_FIXTURE") == "" {
+		t.Skip("live fingerprint lookup is opt-in")
+	}
+	payload, err := os.ReadFile(os.Getenv("WILLEM_FINGERPRINT_FIXTURE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		Duration    float64
+		Fingerprint string
+	}
+	if err = json.Unmarshal(payload, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	client := NewAcoustID(NewClient(&http.Client{}), os.Getenv("ACOUSTID_APP_KEY"))
+	matches, err := client.Lookup(t.Context(), audio.Fingerprint{Duration: int(math.Round(fixture.Duration)), Value: fixture.Fingerprint})
+	if err != nil {
+		t.Fatalf("lookup was not accepted: %v", err)
+	}
+	t.Logf("lookup accepted by AcoustID with %d candidates", len(matches))
 }

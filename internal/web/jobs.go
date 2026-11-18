@@ -34,6 +34,15 @@ func (s *server) jobRoutes(mux *http.ServeMux) {
 		result(w, job, err)
 	}))
 	mux.HandleFunc("POST /api/jobs/{id}/cancel", s.requireSession(true, func(w http.ResponseWriter, r *http.Request, _ session) {
-		result(w, nil, s.config.Scanner.Cancel(r.Context(), r.PathValue("id")))
+		id := r.PathValue("id")
+		job, err := s.config.Jobs.Job(r.Context(), id)
+		if err == nil {
+			if job.Kind == "search" && s.config.Search != nil {
+				err = s.config.Search.Cancel(r.Context(), id)
+			} else {
+				err = s.config.Scanner.Cancel(r.Context(), id)
+			}
+		}
+		result(w, nil, err)
 	}))
 }

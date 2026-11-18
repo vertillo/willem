@@ -13,6 +13,7 @@
   let effective=$derived(effectiveTrack(track,draft));
   let values=$derived(bulk && scopeValues ? scopeValues : bulkValues(bulk?selected.map(t=>effectiveTrack(t,drafts[t.id])):[effective]));
   let candidates=$derived(search?.candidatesById?.[track.id]||[]);
+  let searchTotal=$derived(search?.total ?? search?.ids?.length ?? 0);
   let searching=$derived(search?.status==='running');
   let groups=$derived(groupSelection(selected,editor.mode));
   const mainFields=[['title','Title'],['artist','Artist'],['album','Album'],['year','Year'],['genre','Genre']];
@@ -76,19 +77,20 @@
     </details>
   {/if}
   <div class="editor-tabs" aria-label="Editor section"><button class:active={tab==='matches'} aria-pressed={tab==='matches'} onclick={()=>tab='matches'}>Matches</button><button class:active={tab==='edit'} aria-pressed={tab==='edit'} onclick={()=>tab='edit'}>Edit tags</button></div>
-  {#if searching}<div class="search-progress" role="status"><p>Finding matches · {search.cursor} of {search.ids.length}</p><progress max={search.ids.length} value={search.cursor}></progress><button class="text-button" onclick={onCancelSearch}>Cancel search</button></div>{/if}
+  {#if searching}<div class="search-progress" role="status"><p>Finding matches · {search.cursor} of {searchTotal}</p><progress max={searchTotal} value={search.cursor}></progress><button class="text-button" onclick={onCancelSearch}>Cancel search</button></div>{/if}
   {#if search?.status==='paused'}<p class="message">Search paused after reload. Resume it from History.</p>{/if}
   {#if tab==='matches'}
     <p class="small">{production ? 'Compare version and duration before choosing.' : 'Simulated suggestions. Compare version and duration before choosing.'}</p>
     <form class="candidate-search" onsubmit={e=>{e.preventDefault();find();}}><label for="candidate-query">Search another match</label><input id="candidate-query" bind:value={query} placeholder="Title or artist" maxlength="500"/><div class="button-row"><button class="primary" disabled={searching || !onSearch}>Find matches</button><button type="button" disabled={searching || !onSearch} onclick={()=>{tab='matches';onSearch(bulk?editor.ids:[track.id],'',true);}}>{production ? 'Identify by fingerprint' : 'Fingerprint demo'}</button></div></form>
     {#if scenario==='provider unavailable'}<p class="message">Spotify is unavailable in this scenario. Other enabled sources are used.</p>{/if}
+    {#if production && search?.sources && Object.values(search.sources).some(value=>value!=='available')}<p class="message">{Object.entries(search.sources).filter(([,value])=>value!=='available').map(([name,value])=>name+' '+value).join(' · ')}</p>{/if}
     {#if !searching&&search&&candidates.length===0}<div class="empty compact"><h3>No matches found</h3><p>You can try another search or edit tags manually.</p><button onclick={()=>tab='edit'}>Edit manually</button></div>{/if}
     <div class="candidates">{#each candidates as candidate}
-      <button class="candidate" class:chosen={draft?.candidate?.id===candidate.id} aria-pressed={draft?.candidate?.id===candidate.id} onclick={()=>onPick(track.id,candidate)}>
+      <div class="candidate-result"><button class="candidate" class:chosen={draft?.candidate?.id===candidate.id} aria-pressed={draft?.candidate?.id===candidate.id} onclick={()=>onPick(track.id,candidate)}>
         <span class="candidate-top"><strong>{candidate.tags.title}</strong><span>Similarity {candidate.score}/100</span></span><span>{candidate.tags.artist} · {candidate.tags.album}</span><span class="small source-label"><Icon name={candidate.provider} size={16}/>{candidate.provider} · {candidate.version} · {duration(candidate.duration)}</span>
         {#if matchNeedsReview(track,candidate)}<span class="warning">Different duration · review this version</span>{/if}
         <span class="candidate-state">{draft?.candidate?.id===candidate.id?'Selected proposal':'Use this match'}</span>
-      </button>
+      </button>{#if production && candidate.sourceUrl}<a class="small source-label" href={candidate.sourceUrl} target="_blank" rel="noreferrer">Open on {candidate.provider}</a>{/if}</div>
     {/each}</div>
   {:else}
     {#if draft?.candidate}<div class="selected-match"><strong class="source-label"><Icon name={draft.candidate.provider} size={16}/>{draft.candidate.provider} · Similarity {draft.candidate.score}/100</strong><span>{draft.candidate.version}</span><button class="text-button" onclick={()=>tab='matches'}>Change match</button></div>{:else}<div class="manual-note">Manual editing · no match needed <button class="text-button" disabled={!onSearch} onclick={find}>Find matches</button></div>{/if}

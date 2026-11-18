@@ -1,0 +1,132 @@
+package jobs_test
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"testing"
+
+	"willem/internal/jobs"
+	"willem/internal/library"
+	"willem/internal/matching"
+	"willem/internal/providers"
+	"willem/internal/store"
+)
+
+type providerResult struct{ failure bool }
+
+func (p providerResult) Search(context.Context, providers.Query) ([]providers.Candidate, error) {
+	if p.failure {
+		return nil, errors.New("provider down")
+	}
+	return []providers.Candidate{{Source: "Deezer", RecordingID: "catalog-id", Tags: library.Tags{"title": {"Catalog Title"}}}}, nil
+}
+func (p providerResult) Release(context.Context, string) (providers.Release, error) {
+	return providers.Release{}, errors.New("release unavailable")
+}
+
+func searchIndex(t *testing.T) (string, *store.Store, library.Scope) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "willem.db")
+	db, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.UpdateScan(t.Context(), func(sc library.ScanWriter) error {
+		return sc.Mark(library.Track{ID: "track", Root: "inbox", RelativePath: "file.flac", Format: "FLAC", Revision: 1, Tags: library.Tags{"title": {"Local Title"}}})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := db.CreateScope(t.Context(), library.Selection{Query: library.Query{View: "inbox"}, All: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path, db, scope
+}
+
+func TestSearchContinuesAfterProviderFailure(t *testing.T) {
+	_, db, scope := searchIndex(t)
+	defer db.Close()
+	search := jobs.NewSearch(t.Context(), db, map[string]providers.Provider{"MusicBrainz": providerResult{failure: true}, "Deezer": providerResult{}}, nil)
+	job, err := search.Start(t.Context(), jobs.SearchRequest{ScopeID: scope.ID, Generation: scope.Generation, Mode: "single"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	search.Wait()
+	results, err := db.SearchResults(t.Context(), job.ID, "track", 0, 10)
+	if err != nil || len(results.Items) != 1 || results.Items[0].Candidate.Source != "Deezer" || results.Sources["MusicBrainz"] != "unavailable" {
+		t.Fatalf("search failed to keep successful results: %+v, %v", results, err)
+	}
+}
+
+func TestSearchResumeKeepsResults(t *testing.T) {
+	path, db, scope := searchIndex(t)
+	job, err := db.CreateSearch(t.Context(), jobs.SearchRequest{ScopeID: scope.ID, Generation: scope.Generation, Mode: "single"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := []matching.RankedCandidate{{Candidate: providers.Candidate{RecordingID: "already-searched", Source: "Deezer"}}}
+	if err = db.CompleteSearchTrack(t.Context(), job.ID, "track", 1, before, nil); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	db, err = store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	search := jobs.NewSearch(t.Context(), db, map[string]providers.Provider{"Deezer": providerResult{}}, nil)
+	if err = search.Resume(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	search.Wait()
+	results, err := db.SearchResults(t.Context(), job.ID, "track", 0, 10)
+	if err != nil || len(results.Items) != 1 || results.Items[0].Candidate.RecordingID != "already-searched" {
+		t.Fatalf("completed checkpoint was lost: %+v, %v", results, err)
+	}
+}
+
+func TestApplyCandidateKeepsOverrides(t *testing.T) {
+	_, db, scope := searchIndex(t)
+	defer db.Close()
+	draft, err := db.PatchDraft(t.Context(), "track", library.DraftPatch{TrackRevision: 1, Set: library.Tags{"title": {"Manual Title"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err = db.EditScope(t.Context(), scope.ID, library.ScopeEdit{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := db.CreateSearch(t.Context(), jobs.SearchRequest{ScopeID: scope.ID, Generation: scope.Generation, Mode: "single"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := matching.RankedCandidate{Candidate: providers.Candidate{Source: "Deezer", RecordingID: "picked", Tags: library.Tags{"title": {"Other Title"}, "album": {"New album"}}}}
+	if err = db.CompleteSearchTrack(t.Context(), job.ID, "track", 1, []matching.RankedCandidate{item}, nil); err != nil {
+		t.Fatal(err)
+	}
+	after, err := db.PickCandidate(t.Context(), "track", job.ID, item.Candidate.Key(), 1, draft.Version)
+	if err != nil || after.Set["title"][0] != "Manual Title" || after.CandidateTags["album"][0] != "New album" || after.ApprovedRevision != 0 {
+		t.Fatalf("selection failed or lost manual override: %+v, %v", after, err)
+	}
+}
+
+func TestFingerprintSerial(t *testing.T) {
+	_, db, scope := searchIndex(t)
+	defer db.Close()
+	probes := 0
+	search := jobs.NewSearch(t.Context(), db, map[string]providers.Provider{"Deezer": providerResult{}}, func(ctx context.Context, track library.Track) ([]providers.Candidate, error) {
+		probes++
+		return []providers.Candidate{{Source: "AcoustID", RecordingID: "fingerprint", Tags: library.Tags{"title": {"Local Title"}}}}, nil
+	})
+	job, err := search.Start(t.Context(), jobs.SearchRequest{ScopeID: scope.ID, Generation: scope.Generation, Mode: "single", Fingerprint: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	search.Wait()
+	results, err := db.SearchResults(t.Context(), job.ID, "track", 0, 10)
+	if err != nil || probes != 1 || len(results.Items) != 2 || results.Items[0].Candidate.RecordingID != "fingerprint" {
+		t.Fatalf("fingerprint was not incorporated into one completed work item: probes=%d %+v, %v", probes, results, err)
+	}
+}

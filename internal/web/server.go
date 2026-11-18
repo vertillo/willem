@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"willem/internal/jobs"
+	"willem/internal/library"
 )
 
 //go:embed all:dist
@@ -31,6 +32,9 @@ type Config struct {
 	Library               LibraryStore
 	Jobs                  JobAPI
 	Scanner               *jobs.Manager
+	Search                *jobs.Search
+	SearchIndex           SearchAPI
+	Roots                 library.Roots
 	now                   func() time.Time
 }
 
@@ -83,6 +87,7 @@ func New(cfg Config) (http.Handler, error) {
 	mux.HandleFunc("DELETE /api/session", s.requireSession(true, s.signOut))
 	s.workflowRoutes(mux)
 	s.jobRoutes(mux)
+	s.searchRoutes(mux)
 	mux.HandleFunc("/api/", s.requireSession(false, func(w http.ResponseWriter, _ *http.Request, _ session) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "This resource was not found.")
 	}))

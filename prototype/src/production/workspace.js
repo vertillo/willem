@@ -81,6 +81,7 @@ export function presentTrack(track) {
   return {
     ...track,
     path: track.relativePath,
+    cover: track.coverId ? { dataUrl: `/api/covers/${encodeURIComponent(track.coverId)}`, width: 1, height: 1 } : null,
     location: track.root === 'inbox' ? 'incoming' : 'destination',
     duration: Math.round((track.durationMs || 0) / 1000),
     tags: Object.fromEntries(Object.entries(track.tags || {}).map(([key, values]) => [
@@ -97,5 +98,27 @@ export function presentDraft(draft) {
     ])),
     cleared: draft.clear || [],
     approvedRevision: draft.approvedRevision,
+    candidate: draft.candidateId ? {
+      id: draft.candidateId,
+      provider: draft.provider,
+      score: Math.round(draft.score || 0),
+      duration: Math.round((draft.candidateDurationMs || 0) / 1000),
+      tags: presentTrack({ tags: draft.candidateTags }).tags,
+    } : null,
+  };
+}
+
+export function presentCandidate(row, jobId, trackId) {
+  const item = row.candidate;
+  const id = [item.source, item.recordingId || '', item.releaseId || ''].join('/');
+  const query = new URLSearchParams({ trackId, candidateId: id });
+  const sourceUrl = /^https:\/\//i.test(item.sourceUrl || '') ? item.sourceUrl : undefined;
+  return {
+    id, provider: item.source, sourceUrl, jobId,
+    score: Math.round(100 * (1 - row.distance)),
+    duration: Math.round((item.durationMs || 0) / 1000),
+    tags: presentTrack({ tags: item.tags }).tags,
+    cover: item.hasArtwork ? { dataUrl: `/api/searches/${encodeURIComponent(jobId)}/artwork?${query}`, width: 1, height: 1 } : null,
+    version: item.tags?.disambiguation?.[0] || item.tags?.album?.[0] || 'Recording',
   };
 }

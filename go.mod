@@ -7,6 +7,7 @@ require (
 	github.com/mozillazg/go-unidecode v0.2.0
 	github.com/tommyo123/mtag v1.0.2
 	golang.org/x/crypto v0.59.0
+	golang.org/x/image v0.48.0
 	modernc.org/sqlite v1.62.0
 )
 
