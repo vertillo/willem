@@ -1,8 +1,9 @@
 import { createDemoState, createPageState, providers } from './demo.js';
 import { editableFields as fields } from './editing.js';
-import { createDemoLibrary, defaultFilters, pageLocations, pageSorts } from './library.js';
+import { audioFormats, createDemoLibrary, defaultFilters, normalizeFormatFilter, pageLocations, pageSorts } from './library.js';
 const KEY='audio-tagger-demo:v3', PREVIOUS='audio-tagger-demo:v2', OLD='audio-tagger-demo:v1';
-const options={location:['all','incoming','destination'],status:['all','review','missing','processed'],format:['all','MP3','FLAC','M4A','OGG','OPUS','WAV','AIFF']};
+const retiredFormats = { OGG: 'FLAC', OPUS: 'M4A', AIFF: 'WAV' };
+const options={location:['all','incoming','destination'],status:['all','review','missing','processed'],format:['all', ...audioFormats, ...Object.keys(retiredFormats)]};
 const statuses=['running','paused','complete','partial','cancelled','undone','blocked'];
 const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value)&&!Object.keys(value).some(k=>['__proto__','constructor','prototype'].includes(k));
 const text=(value,max=10000)=>typeof value==='string'&&value.length<=max;
@@ -132,6 +133,34 @@ function valid(state, legacy = false){
     !Object.entries(search.candidatesById).every(([id,list])=>search.ids.includes(id)&&Array.isArray(list)&&list.length<=16&&list.every(candidate))))return false;
   return !(search?.status==='running'&&state.pendingBatch?.status==='running');
 }
+function migrateFormats(state) {
+  const batches = [...state.history, state.pendingBatch].filter(Boolean);
+  const tracks = [...state.tracks, ...batches.flatMap(batch => batch.items.flatMap(item => [item.before, item.after]))];
+  const occupied = new Set(tracks.map(track => track.path));
+  const replacements = new Map();
+  for (const track of tracks) {
+    if (!Object.hasOwn(retiredFormats, track.format)) continue;
+    const extension = '.' + track.format.toLowerCase();
+    const stem = track.path.toLowerCase().endsWith(extension) ? track.path.slice(0, -extension.length) : track.path;
+    const format = retiredFormats[track.format];
+    const suffix = '.' + format.toLowerCase();
+    if (!replacements.has(track.path)) {
+      let path = stem + suffix;
+      // Use the same unique replacement in the live library and every snapshot.
+      for (let copy = 1; occupied.has(path); copy++) path = `${stem} (${track.format} ${copy})${suffix}`;
+      replacements.set(track.path, path);
+      occupied.add(path);
+    }
+    track.path = replacements.get(track.path);
+    track.format = format;
+  }
+  for (const filters of [state.filters, ...Object.values(state.pages).flatMap(page =>
+    [page.filters, ...(page.savedViews ?? []).map(view => view.filters)])]) {
+    filters.format = normalizeFormatFilter(filters.format);
+  }
+  return state;
+}
+
 export function loadDemo(storage,onWarning=()=>{}) {
   try {
     const raw=storage.getItem(KEY) ?? storage.getItem(PREVIOUS);
@@ -144,7 +173,7 @@ export function loadDemo(storage,onWarning=()=>{}) {
       for (const view of library.savedViews ?? []) delete view.filters.artist;
       if(state.pendingBatch?.status==='running')state.pendingBatch.status='paused';
       if(state.pendingSearch?.status==='running')state.pendingSearch.status='paused';
-      return state;
+      return migrateFormats(state);
     }
     const old=JSON.parse(storage.getItem(OLD));
     if(old===null)return null;
@@ -153,7 +182,7 @@ export function loadDemo(storage,onWarning=()=>{}) {
     const state=createDemoState(['light','dark'].includes(s.theme)?s.theme:'light');
     state.tracks=createDemoLibrary({legacy:true});state.authenticated=s.authenticated;state.filters=s.filters;
     const ids=new Set(state.tracks.map(t=>t.id));state.selection.ids=[...new Set(s.selection.ids.filter(id=>ids.has(id)))];
-    state.list={scrollTop:(s.page-1)*12*64,loadedCount:s.page*12};return migratePages(state);
+    state.list={scrollTop:(s.page-1)*12*64,loadedCount:s.page*12};return migrateFormats(migratePages(state));
   } catch {onWarning('Saved demo data could not be read. Using a fresh demo; browser storage may be unavailable.');return null;}
 }
 export function saveDemo(storage,state) {

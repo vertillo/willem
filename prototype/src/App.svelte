@@ -10,7 +10,7 @@
   import { readCover } from './lib/covers.js';
   import { createDemoState,readScaleRange,demoCandidates,applyScenario } from './lib/demo.js';
   import { createDraft,updateDraft,chooseCandidate,approvalSummary,approveDraft,groupSelection,mapAlbum } from './lib/editing.js';
-  import { queryRange,matchingIds,defaultFilters,pageLocations,pageSorts,parentFolder,reconcilePageSelections,nearestTrackId,nextReviewId,captureView,reviewGroup,duplicateCandidates } from './lib/library.js';
+  import { queryRange,matchingIds,defaultFilters,normalizeFormatFilter,pageLocations,pageSorts,parentFolder,reconcilePageSelections,nearestTrackId,nextReviewId,captureView,reviewGroup,duplicateCandidates } from './lib/library.js';
   import { loadDemo,saveDemo,resetDemo } from './lib/persistence.js';
   import { createBatch,reserveHistory,stepBatch,cancelBatch,undoLatest,retryScope } from './lib/operations.js';
   let storage;try { storage=localStorage; } catch { storage=null; }
@@ -23,6 +23,7 @@
   let password=$state(''),loginError=$state(''),storageError=$state(''),notice=$state(loadWarnings.join(' '));
   let heading=$state(), editorSession=$state(0), listSession=$state(0);
   let reviewOrder = $state(null);
+  let editorOpener = $state();
   let editorTab = $state('edit');
   let editorBulk = $state(untrack(() => state.editor.ids.length > 1));
   let context = $derived(state.pages[state.page]);
@@ -42,6 +43,7 @@
   });
   let query = $derived({ page: state.page, filters: context.filters, sort: context.sort, reviewById });
   let ids = $derived(matchingIds(state.tracks, query));
+  let editorScope = $derived({ ...state.editor, ids: selectedReviewOrder(state.editor.ids) });
   let filterOptions = $derived.by(() => {
     const tracks = state.tracks.filter(track => track.location === (inbox ? 'incoming' : 'destination'));
     const values = key => [...new Set(tracks.map(track => String(track.tags[key] || '')).filter(Boolean))].sort();
@@ -75,7 +77,7 @@
     const { filters, sort, selection, list } = context;
     return { page: state.page, view: state.view, editor: $state.snapshot(state.editor),
       previewScope: state.view === 'preview' ? $state.snapshot(previewScope) : undefined,
-      reviewOrder: $state.snapshot(reviewOrder), editorTab, editorBulk, scrollY, back,
+      reviewOrder: $state.snapshot(reviewOrder), editorTab, editorBulk, editorOpener, scrollY, back,
       listContext: $state.snapshot({ filters, sort, selection, list }) };
   }
   function rememberNavigation() {
@@ -99,7 +101,7 @@
     if (entry.listContext) {
       const { filters, sort, selection, list } = entry.listContext;
       const pageState = state.pages[page];
-      pageState.filters = { ...filters };
+      pageState.filters = { ...filters, format: normalizeFormatFilter(filters.format) };
       pageState.sort = sort;
       pageState.selection.ids = selection.ids.filter(id => trackIds.has(id));
       pageState.list = { ...list, anchorId: trackIds.has(list.anchorId) ? list.anchorId : null };
@@ -109,6 +111,7 @@
     reviewOrder = entry.reviewOrder?.filter(id => trackIds.has(id)) ?? null;
     editorTab = entry.editorTab;
     editorBulk = entry.editorBulk && editorIds.length > 1;
+    editorOpener = entry.editorOpener;
     editorSession++;
     const scopeIds = scope?.ids.filter(id => trackIds.has(id));
     if (scopeIds?.length) state.previewScope = { ids: scopeIds, operation: scope.operation };
@@ -153,47 +156,70 @@
     navigate('library', () => {
       state.page = page;
       state.editor = { ids: [], activeId: null, mode: 'single' };
+      editorOpener = undefined;
       reviewOrder = null;
       delete state.previewScope;
     });
   }
-  async function focusEditor(){await tick();document.getElementById('editor-heading')?.focus({ preventScroll: true });}
+  async function focusEditor(){
+    await tick();
+    const panel = document.querySelector('.editor-panel');
+    const phone = matchMedia('(max-width: 760px)').matches;
+    if (!phone && panel?.getBoundingClientRect().bottom > innerHeight) panel.scrollIntoView({ block: 'nearest' });
+    document.querySelector('.editor-body')?.scrollTo({ top: 0 });
+    document.getElementById('editor-heading')?.focus({ preventScroll: !phone });
+  }
   async function closeEditor(){
     const id=state.editor.activeId;state.editor.activeId=null;reviewOrder=null;await tick();
-    (document.getElementById('track-link-'+id)||document.querySelector('#main h1'))?.focus({ preventScroll: true });
+    const opener = document.getElementById(editorOpener);
+    editorOpener = undefined;
+    const target = opener?.getClientRects().length && !opener.disabled ? opener : document.getElementById('track-link-'+id)||document.querySelector('#main h1');
+    target?.focus({ preventScroll: !matchMedia('(max-width: 760px)').matches });
   }
-  function selectedReviewOrder() {
-    const selected = new Set(context.selection.ids);
+  function selectedReviewOrder(selectionIds = context.selection.ids) {
+    const selected = new Set(selectionIds);
     const visible = new Set(ids);
-    return [...ids.filter(id => selected.has(id)), ...context.selection.ids.filter(id => !visible.has(id))];
+    return [...ids.filter(id => selected.has(id)), ...selectionIds.filter(id => !visible.has(id))];
   }
   function editTracks(trackIds, mode = 'single', continuing = false) {
     if (state.pendingBatch || !trackIds.length) return;
-    if (!continuing) reviewOrder = selectedReviewOrder();
+    if (!continuing) {
+      editorOpener = undefined;
+      reviewOrder = selectedReviewOrder();
+    }
     ensureDrafts(trackIds);
     state.editor = { ids: [...trackIds], activeId: trackIds[0], mode };
     editorTab = state.pendingSearch?.status === 'running' ? 'matches' : 'edit';
     editorBulk = trackIds.length > 1;
     editorSession++;
   }
-  function openTrack(id) { editTracks([id]); focusEditor(); }
-  function editSelection() { editTracks(context.selection.ids); focusEditor(); }
+  function openTrack(id, opener) {
+    editTracks([id]);
+    editorOpener = opener;
+    focusEditor();
+  }
+  function editSelection() { editTracks(selectedReviewOrder()); focusEditor(); }
   function saveAndNext() {
     if (busy || !activeTrack || !checkpoint($state.snapshot(state))) return;
     reviewOrder ??= selectedReviewOrder();
     const next = nextReviewId(context.selection.ids, activeTrack.id, reviewById, reviewOrder);
     if (next) {
       notice = '';
-      editTracks([next], 'single', true);
+      if (state.editor.ids.includes(next)) {
+        state.editor.activeId = next;
+        editorTab = 'edit';
+      } else editTracks([next], 'single', true);
       focusEditor();
     } else notice = 'Draft saved. No more selected tracks to review.';
   }
   function editGroup(kind) {
     if (!activeTrack || !inbox || busy) return;
+    const activeId = activeTrack.id;
     const group = reviewGroup(state.tracks, activeTrack, kind);
-    const members = [activeTrack.id, ...group.map(track => track.id).filter(id => id !== activeTrack.id)];
+    const members = [activeId, ...group.map(track => track.id).filter(id => id !== activeId)];
     context.selection.ids = members;
-    editTracks(members, kind === 'album' ? 'album' : 'single');
+    editTracks(selectedReviewOrder(), kind === 'album' ? 'album' : 'single');
+    state.editor.activeId = activeId;
     focusEditor();
   }
   function openFile(id) {
@@ -261,7 +287,18 @@
   function changeTags({ids,field,value,clear}){ensureDrafts(ids);for(const id of ids)state.drafts[id]=updateDraft(state.drafts[id],{field,value,clear});}
   function pick(id,candidate){ensureDrafts([id]);state.drafts[id]=chooseCandidate(state.drafts[id],candidate);}
   function beginSearch(ids,query='',fingerprint=false){if(state.pendingBatch||!ids.length){notice='Finish or cancel the current operation first.';return;}ensureDrafts(ids);state.pendingSearch={ids:[...ids],cursor:0,status:'running',query,fingerprint,mode:state.editor.mode,providers:[...state.settings.providers],candidatesById:{}};}
-  function findSelection(){editSelection();if(!state.pendingBatch){editorTab='matches';beginSearch(context.selection.ids);}}
+  function findSelection() {
+    if (busy || !context.selection.ids.length) return;
+    editSelection();
+    editorTab = 'matches';
+    beginSearch(state.editor.ids);
+  }
+  function findTrack(id, opener) {
+    if (busy) return;
+    openTrack(id, opener);
+    editorTab = 'matches';
+    beginSearch([id]);
+  }
   async function changeCover(file,ids){if(file===undefined)return;const cover=file===null?null:await readCover(file);ensureDrafts(ids);for(const id of ids)state.drafts[id]=updateDraft(state.drafts[id],{field:'cover',value:cover});}
   function filename(id,value){ensureDrafts([id]);const draft={...state.drafts[id]};if(value==='')delete draft.filenameOverride;else draft.filenameOverride=value;state.drafts[id]=draft;}
   function checkpoint(next){
@@ -416,12 +453,12 @@
               {filterOptions} {reviewById} allIds={ids} {scale} scenario={state.scenario}
               refreshKey={state.tracks.map(t=>t.id+':'+t.revision).join(',')+ids.join(',')}
               onFilters={setFilter} onSelection={selected=>context.selection.ids=selected}
-              onList={value=>{if(!scale)context.list=value;}} onOpenTrack={openTrack} onEditSelection={editSelection}
+              onList={value=>{if(!scale)context.list=value;}} onOpenTrack={openTrack} onFindTrack={findTrack} onEditSelection={editSelection}
               onFindMatches={findSelection} {busy}
               onMove={()=>openPreview(context.selection.ids)}
               savedViews={context.savedViews ?? []} onSaveView={saveView} onRestoreView={restoreView} onChangeView={changeView}/>
           {/key}
-          {#if activeTrack&&!state.pendingBatch}{#key editorSession}<Editor tracks={state.tracks} drafts={state.drafts} editor={state.editor} search={state.pendingSearch}
+          {#if activeTrack&&!state.pendingBatch}{#key editorSession}<Editor tracks={state.tracks} drafts={state.drafts} editor={editorScope} search={state.pendingSearch}
             bind:tab={editorTab} bind:bulk={editorBulk}
             scenario={state.scenario} {inbox} review={reviewById[activeTrack.id]}
             onChange={changeTags} onPick={pick} onSearch={beginSearch} onCancelSearch={()=>cancel('search')}

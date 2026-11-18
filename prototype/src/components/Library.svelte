@@ -1,10 +1,10 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
-  import { nearestTrackId } from '../lib/library.js';
+  import { audioFormats, nearestTrackId } from '../lib/library.js';
   import { getWindow } from '../lib/window.js';
   import Artwork from './Artwork.svelte';
   import Icon from './Icon.svelte';
-  let { readRange, page, filters, sort, filterOptions, reviewById, selection, list, onFilters, onSelection, onList, onOpenTrack, onEditSelection, onFindMatches, allIds = [], scale = false, scenario = 'normal', refreshKey = 0, busy, onMove,
+  let { readRange, page, filters, sort, filterOptions, reviewById, selection, list, onFilters, onSelection, onList, onOpenTrack, onFindTrack, onEditSelection, onFindMatches, allIds = [], scale = false, scenario = 'normal', refreshKey = 0, busy, onMove,
     savedViews, onSaveView, onRestoreView, onChangeView } = $props();
   let box = $state(), height = $state(470), rowHeight = $state(matchMedia('(max-width:760px)').matches ? 80 : 64);
   let total = $derived(scale ? 100000 : allIds.length);
@@ -63,8 +63,8 @@
   }
 
   function fetchAtPosition(restore) {
-    const offset = Math.max(0, Math.floor(scrollTop / rowHeight) - 6);
-    fetchRows(offset, Math.min(96, Math.max(12, Math.ceil(height / rowHeight) + 12)), restore);
+    const { start, end } = windowRange;
+    fetchRows(start, Math.max(12, end - start), restore);
   }
 
   $effect(() => {
@@ -113,7 +113,7 @@
       const size = box.clientHeight;
       if (!size) { visibleBox = false; return; }
       const next = matchMedia('(max-width:760px)').matches ? 80 : 64;
-      const restore = !visibleBox || next !== rowHeight;
+      const restore = !visibleBox || next !== rowHeight || (restoring && size !== height);
       visibleBox = true;
       height = size;
       if (!scale && restore) {
@@ -150,7 +150,7 @@
     {/if}
     <div class="filters">
       <div class="search-field"><Icon name="search" size={18}/><input id="library-search" name="query" aria-label="Search tracks" type="search" placeholder="Search title, artist, album or filename" maxlength="500" value={filters.query} oninput={e=>onFilters('query',e.currentTarget.value)}/></div>
-      <select aria-label="Format" value={filters.format} onchange={e=>onFilters('format',e.currentTarget.value)}><option value="all">All formats</option>{#each ['MP3','FLAC','M4A','OGG','OPUS','WAV','AIFF'] as f}<option>{f}</option>{/each}</select>
+      <select aria-label="Format" value={filters.format} onchange={e=>onFilters('format',e.currentTarget.value)}><option value="all">All formats</option>{#each audioFormats as f}<option>{f}</option>{/each}</select>
       <select aria-label="Sort" value={sort} onchange={e=>onFilters('sort',e.currentTarget.value)}>
         {#each inbox ? [['arrival','Newest arrivals'],['review','Review first']] : [['title','Title'],['artist','Artist'],['year','Year'],['finalized','Recently finalized']] as [value,label]}
           <option {value}>Sort: {label}</option>
@@ -209,16 +209,30 @@
     onkeydown={e=>{if(e.target===box && ['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(e.key))stopRestore();}}
     data-cache-size={cache.length} aria-label="Track list">
     <table aria-rowcount={total+1}><caption class="sr-only">Music tracks. Select rows or checkboxes for bulk actions. Open a title to edit.</caption>
-      <thead><tr><th class="check-col"><span class="sr-only">Select</span></th><th class="title-col">Title</th><th class="album-col">Album</th><th class="time-col">Time</th>{#if inbox}<th class="status-col">Status</th>{/if}</tr></thead>
+      <thead><tr><th class="check-col"><span class="sr-only">Select</span></th><th class="title-col">Title</th><th class="album-col">Album</th><th class="time-col">Time</th>{#if inbox}<th class="status-col">Status</th>{/if}{#if !scale}<th class="actions-col"><span class="sr-only">Actions</span></th>{/if}</tr></thead>
       <tbody>
         {#if windowRange.paddingTop}<tr aria-hidden="true" class="spacer"><td style:height={windowRange.paddingTop+'px'}></td></tr>{/if}
         {#each visible as {track,index} (track.id)}
+          {@const trackTitle = track.tags.title || track.path.split('/').at(-1)}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (The checkbox is the keyboard-accessible selection control.) -->
           <tr data-track-id={track.id} class:selectable={!scale} class:selected={selection.ids.includes(track.id)} aria-rowindex={index+2}
-            onclick={event=>{if(!scale && !event.target.closest('button, label, input, dialog')) toggle(track.id);}}>
+            onclick={event=>{if(!scale && !event.target.closest('button, label, input, dialog, [popover]')) toggle(track.id);}}>
             <td class="check-col"><label class="check-target"><input type="checkbox" aria-label={'Select '+(track.tags.title||track.path.split('/').at(-1))} checked={selection.ids.includes(track.id)} onchange={()=>toggle(track.id)} disabled={scale}/></label></td>
-            <td><div class="track-info"><Artwork {track}/><div class="track-copy"><button id={'track-link-'+track.id} class="track-link" title={track.tags.title||track.path} onclick={()=>onOpenTrack(track.id)} disabled={scale}>{track.tags.title||track.path.split('/').at(-1)}</button><span>{track.tags.artist||'Unknown artist'}<span class="phone-meta"> · {track.format}</span></span></div></div></td>
+            <td><div class="track-info"><Artwork {track}/><div class="track-copy"><button id={'track-link-'+track.id} class="track-link" title={track.tags.title||track.path} onclick={()=>onOpenTrack(track.id)} disabled={scale}>{trackTitle}</button><span>{track.tags.artist||'Unknown artist'}<span class="phone-meta"> · {track.format}</span></span>{#if inbox}<span class="inline-track-status">{labels[reviewById[track.id]?.status]}</span>{/if}</div></div></td>
             <td class="album-col"><span title={track.tags.album}>{track.tags.album||'No album'}</span></td><td class="time-col">{duration(track.duration)}</td>{#if inbox}<td class="status-col"><span class={'status '+reviewById[track.id]?.status}>{labels[reviewById[track.id]?.status]}</span>{#if reviewById[track.id]?.reason}<span class="status-reason" title={reviewById[track.id].reason}>{reviewById[track.id].reason}</span>{/if}</td>{/if}
+            {#if !scale}
+              <td class="actions-col">
+                <div class="row-actions">
+                  <button id={'row-edit-'+track.id} aria-label={'Edit tags for '+trackTitle} title="Edit tags" disabled={busy} onclick={event=>onOpenTrack(track.id,event.currentTarget.id)}><Icon name="edit" size={16}/><span>Edit tags</span></button>
+                  <button id={'row-find-'+track.id} aria-label={'Find match for '+trackTitle} title="Find match" disabled={busy} onclick={event=>onFindTrack(track.id,event.currentTarget.id)}><Icon name="search" size={16}/><span>Find match</span></button>
+                </div>
+                <button class="row-actions-trigger" id={'row-actions-'+track.id} popovertarget={'row-menu-'+track.id} aria-label={'Actions for '+trackTitle} disabled={busy}><Icon name="more"/></button>
+                <div class="row-actions-menu" id={'row-menu-'+track.id} popover>
+                  <button disabled={busy} popovertarget={'row-menu-'+track.id} popovertargetaction="hide" onclick={()=>onOpenTrack(track.id,'row-actions-'+track.id)}><Icon name="edit" size={16}/>Edit tags</button>
+                  <button disabled={busy} popovertarget={'row-menu-'+track.id} popovertargetaction="hide" onclick={()=>onFindTrack(track.id,'row-actions-'+track.id)}><Icon name="search" size={16}/>Find match</button>
+                </div>
+              </td>
+            {/if}
           </tr>
         {/each}
         {#if windowRange.paddingBottom}<tr aria-hidden="true" class="spacer"><td style:height={windowRange.paddingBottom+'px'}></td></tr>{/if}

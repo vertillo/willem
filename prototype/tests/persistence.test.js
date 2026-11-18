@@ -2,6 +2,8 @@ import { createDemoState } from '../src/lib/demo.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadDemo, saveDemo, resetDemo } from '../src/lib/persistence.js';
+import { createDraft, updateDraft } from '../src/lib/editing.js';
+import { createBatch, stepBatch, undoLatest } from '../src/lib/operations.js';
 
 function memoryStorage() {
   const entries = new Map();
@@ -61,4 +63,54 @@ test('removing the Artist facet preserves other live and saved filters', () => {
   assert.equal(restored.savedViews[0].sort, 'artist');
   assert.equal(Object.hasOwn(restored.filters, 'artist'), false);
   assert.equal(Object.hasOwn(restored.savedViews[0].filters, 'artist'), false);
+});
+
+test('retired demo formats migrate without breaking saved drafts, resume or undo', () => {
+  const storage = memoryStorage();
+  const current = state();
+  const [first, second, third] = current.tracks;
+  for (const [track, format] of [[first, 'OGG'], [second, 'OPUS'], [third, 'AIFF']]) {
+    track.path = track.path.replace(/\.[^.]+$/, '.' + format.toLowerCase());
+    track.format = format;
+  }
+  current.drafts[first.id] = updateDraft(createDraft(first), { field: 'title', value: 'Draft title' });
+  current.pages.inbox.selection.ids = [first.id, second.id];
+  current.pages.inbox.filters.format = 'OGG';
+  current.filters.format = 'AIFF';
+  current.pages.inbox.savedViews = [{ id: 'v1', name: 'Old files', sort: 'arrival', filters: { ...current.pages.inbox.filters, format: 'OPUS', query: 'Blue Hours' } }];
+  const batch = createBatch({
+    applicableIds: [first.id, second.id],
+    items: [first, second].map(before => ({
+      id: before.id, before, after: { ...before, path: '/music/' + before.path.split('/').at(-1), location: 'destination' },
+      expectedRevision: before.revision, errors: [], warnings: [],
+    })),
+  }, { id: 'b1', createdAt: '2026-11-18' });
+  const partial = stepBatch(current.tracks, batch);
+  current.tracks = partial.tracks;
+  current.tracks[36].path = current.tracks[0].path.replace(/\.ogg$/, '.flac');
+  current.pendingBatch = partial.batch;
+  storage.setItem('audio-tagger-demo:v3', JSON.stringify({ version: 3, state: current }));
+
+  const restored = loadDemo(storage);
+  assert.deepEqual(restored.tracks.slice(0, 3).map(track => track.format), ['FLAC', 'M4A', 'WAV']);
+  assert.deepEqual(restored.pages.inbox.selection.ids, [first.id, second.id]);
+  assert.deepEqual(restored.drafts[first.id], current.drafts[first.id]);
+  assert.equal(restored.filters.format, 'all');
+  assert.equal(restored.pages.inbox.filters.format, 'all');
+  assert.equal(restored.pages.inbox.savedViews[0].filters.format, 'all');
+  assert.equal(restored.pages.inbox.savedViews[0].filters.query, 'Blue Hours');
+  assert.equal(restored.pendingBatch.status, 'paused');
+  assert.notEqual(restored.tracks[0].path, restored.tracks[36].path);
+  assert.equal(restored.tracks[0].path, restored.pendingBatch.items[0].after.path);
+  const resumed = stepBatch(restored.tracks, { ...restored.pendingBatch, status: 'running' });
+  assert.equal(resumed.batch.status, 'complete');
+  const undone = undoLatest(resumed.tracks, [resumed.batch]);
+  assert.equal(undone.ok, true);
+  assert.equal(undone.tracks[0].path, first.path.replace(/\.ogg$/, '.flac'));
+  assert.equal(undone.tracks[1].path, second.path.replace(/\.opus$/, '.m4a'));
+  assert.deepEqual(saveDemo(storage, restored), { ok: true });
+});
+
+test('new demo tracks use only MP3, FLAC, M4A and WAV', () => {
+  assert.deepEqual(new Set(createDemoState().tracks.map(track => track.format)), new Set(['MP3', 'FLAC', 'M4A', 'WAV']));
 });

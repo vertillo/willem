@@ -12,12 +12,12 @@ function finish(tracks,b){let result={tracks,batch:b};while(result.batch.status=
 const content=tracks=>tracks.map(({revision,...t})=>t);
 test('frozen scope applies one file at a time and is idempotent after completion',()=>{
  assert.equal(typeof operations.createBatch,'function');
- const tracks=createDemoLibrary(),original=JSON.stringify(tracks),b=batch(tracks,['track-01','track-05']);
+ const tracks=createDemoLibrary(),original=JSON.stringify(tracks),b=batch(tracks,['track-01','track-07']);
  assert.deepEqual(b.items.map(i=>i.id),['track-01']);
  const result=operations.stepBatch(tracks,b);
  assert.equal(result.tracks[0].path,'/music/Nina Vale - After the Rain.flac');
  assert.equal(result.tracks[0].revision,2);
- assert.deepEqual(result.tracks[4],tracks[4]);
+ assert.deepEqual(result.tracks[6],tracks[6]);
  assert.equal(JSON.stringify(tracks),original);
  assert.deepEqual(operations.stepBatch(result.tracks,result.batch),result);
 });

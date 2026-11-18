@@ -23,7 +23,7 @@ test('all filtered ids include unloaded tracks and survive filter changes', () =
   assert.equal(ids.length,36);
   library.queryRange(tracks,{location:'destination'});
   assert.deepEqual(library.resolveSelection(tracks,{ids}),ids);
-  assert.equal(library.queryRange(tracks,{query:'夜',format:'M4A'}).items.length,1);
+  assert.deepEqual(library.queryRange(tracks,{query:'夜',format:'M4A'}).items.map(track => track.id), ['track-19', 'track-22']);
 });
 test('row window contains visible rows and has bounded size at deep offsets', () => {
   const win=windows.getWindow({scrollTop:64000,viewportHeight:900,rowHeight:64,count:100000});

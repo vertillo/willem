@@ -8,14 +8,16 @@ const albums = [
   { artist: '', album: '', year: '', genre: '', titles: ['', '', '', '', 'A Very Long Title for a Very Late Night (Unreleased Extended Warehouse Session)', 'Signal / Noise', 'Déjà Vu', 'First Light'] },
   { artist: 'The Small Hours', album: 'Sunday Sessions', year: '2020', genre: 'Acoustic', titles: ['A Familiar Place', 'Two Cups', 'Sunday Morning', 'Open Door', 'Quiet Company', 'Home Again', 'Take Your Time', 'Until Tomorrow'] }
 ];
-const formats = ['FLAC', 'FLAC', 'M4A', 'MP3', 'OGG', 'OPUS', 'WAV', 'AIFF'];
+export const audioFormats = ['MP3', 'FLAC', 'M4A', 'WAV'];
+const demoFormats = ['FLAC', 'FLAC', 'M4A', 'MP3', 'FLAC', 'M4A', 'WAV', 'WAV'];
+export const normalizeFormatFilter = format => audioFormats.includes(format) ? format : 'all';
 const compilationArtists = ['Marin Wells', 'Kite Society', 'Owen Reed', 'Alma North', 'June Atlas', 'Pale Current', 'Lena Stone', 'Nico Gray'];
 
 export function createDemoLibrary({ legacy = false } = {}) {
   return albums.flatMap((album, group) => album.titles.map((title, position) => {
     const index = group * 8 + position;
     const number = String(index + 1).padStart(2, '0');
-    const format = formats[index % formats.length];
+    const format = demoFormats[index % demoFormats.length];
     const artist = !legacy && index === 35 ? 'The Small Hours' : group === 3 ? compilationArtists[position] : album.artist;
     const trackTitle = !legacy && index === 35 ? 'Sunday Morning' : title;
     const cover = !legacy && [0, 42].includes(index)

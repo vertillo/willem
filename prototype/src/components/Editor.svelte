@@ -1,11 +1,13 @@
 <script>
+  import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import Artwork from './Artwork.svelte';
   import { effectiveTrack,bulkValues,groupSelection,matchNeedsReview } from '../lib/editing.js';
   let { tracks, drafts, editor, search, scenario, inbox = false, review, tab = $bindable('edit'), bulk = $bindable(false), onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onNext, albumGroup, folderGroup, onGroup, duplicates, onOpenFile, onCover = ()=>{} } = $props();
   let query=$state('');
-  let selected=$derived(tracks.filter(t=>editor.ids.includes(t.id)));
+  let selected=$derived(editor.ids.map(id=>tracks.find(t=>t.id===id)).filter(Boolean));
   let track=$derived(tracks.find(t=>t.id===editor.activeId)||selected[0]);
+  let position=$derived(selected.indexOf(track));
   let draft=$derived(drafts[track.id]);
   let effective=$derived(effectiveTrack(track,draft));
   let values=$derived(bulkValues(bulk?selected.map(t=>effectiveTrack(t,drafts[t.id])):[effective]));
@@ -18,12 +20,36 @@
   function change(field,value,clear=false){onChange({ids:bulk?editor.ids:[track.id],field,value,clear});}
   function find(){tab='matches';onSearch(bulk?editor.ids:[track.id],query);}
   function labelValue(field){return values[field]?.mixed?'':(values[field]?.value??'');}
+  function selectTrack(id){
+    if (!id) return;
+    bulk = false;
+    onActive(id);
+  }
   let uploadError=$state('');
+  let panel;
+
+  onMount(() => {
+    function fitPanel() {
+      const top = Math.max(20, panel.getBoundingClientRect().top);
+      panel.style.setProperty('--editor-top', top + 'px');
+    }
+    const observer = new ResizeObserver(fitPanel);
+    observer.observe(panel.closest('main'));
+    window.addEventListener('scroll', fitPanel, { passive: true });
+    window.addEventListener('resize', fitPanel);
+    fitPanel();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', fitPanel);
+      window.removeEventListener('resize', fitPanel);
+    };
+  });
 </script>
-<aside class="editor-panel" aria-label="Metadata editor">
+<aside class="editor-panel" aria-label="Metadata editor" bind:this={panel}>
+  <div class="editor-body">
   <div class="panel-heading"><h2 id="editor-heading" tabindex="-1">{bulk?'Edit '+selected.length+' tracks':'Edit metadata'}</h2><button class="icon-button" aria-label="Close editor" onclick={onClose}><Icon name="close"/></button></div>
   <div class="editor-track"><Artwork {track} cover={effective.cover} label="Proposed cover" large/><div><h3>{track.tags.title||track.path.split('/').at(-1)}</h3><p>{track.tags.artist||'Unknown artist'} · {track.format}</p></div></div>
-  {#if editor.ids.length>1}<div class="editor-scope"><label><input type="checkbox" bind:checked={bulk}/> Edit all {selected.length} selected tracks</label><label for="active-track">Review one track</label><select id="active-track" value={track.id} onchange={e=>{bulk=false;onActive(e.currentTarget.value);}}>{#each selected as t}<option value={t.id}>{t.tags.title||t.path.split('/').at(-1)}</option>{/each}</select><label for="group-mode">Match grouping</label><select id="group-mode" value={editor.mode} onchange={e=>onMode(e.currentTarget.value)}><option value="single">Individual tracks</option><option value="album">Albums</option></select>
+  {#if editor.ids.length>1}<div class="editor-scope"><label><input type="checkbox" bind:checked={bulk}/> Edit all {selected.length} selected tracks</label><label for="active-track">Review one track</label><select id="active-track" value={track.id} onchange={e=>selectTrack(e.currentTarget.value)}>{#each selected as t}<option value={t.id}>{t.tags.title||t.path.split('/').at(-1)}</option>{/each}</select><label for="group-mode">Match grouping</label><select id="group-mode" value={editor.mode} onchange={e=>onMode(e.currentTarget.value)}><option value="single">Individual tracks</option><option value="album">Albums</option></select>
   {#if editor.mode==='album'}{#each groups as group}<p class="small">{group.id} · {group.trackIds.length} files{#if group.missingPositions.length} · Missing positions: {group.missingPositions.join(', ')}{/if}</p><details><summary>Review album mapping</summary><ul class="file-results">{#each selected.filter(t=>group.trackIds.includes(t.id)) as member}<li><span>{member.tags.title||'Untitled'}</span><span>{drafts[member.id]?.candidate?.tags.title||'Unmatched'}</span></li>{/each}</ul></details>{/each}{/if}</div>{/if}
   {#if inbox}
     {#each [['album', 'Review album', albumGroup], ['folder', 'Review source folder', folderGroup]] as [kind, label, members]}
@@ -79,7 +105,15 @@
   {#if inbox && matchNeedsReview(track, draft?.candidate) && draft?.approvedRevision !== track.revision}
     <p class="message warning">The proposed version has a different duration. Compare it before approving.</p>
   {/if}
+  </div>
   <div class="editor-footer">
+    {#if selected.length > 1}
+      <div class="editor-pagination" role="group" aria-label="Browse selected tracks">
+        <button class="icon-button" aria-label="Previous track" title="Previous track" aria-disabled={position===0} onclick={()=>selectTrack(selected[position-1]?.id)}><Icon name="left" size={16}/></button>
+        <span aria-live="polite"><span class="sr-only">{track.tags.title || track.path.split('/').at(-1)}, track </span>{position+1} of {selected.length}</span>
+        <button class="icon-button" aria-label="Next track" title="Next track" aria-disabled={position===selected.length-1} onclick={()=>selectTrack(selected[position+1]?.id)}><Icon name="right" size={16}/></button>
+      </div>
+    {/if}
     {#if inbox}
       {#if !bulk}
         <button disabled={searching} onclick={onNext}>Save &amp; next</button>

@@ -20,7 +20,7 @@ test('patterns reject traversal, unknown tokens and path separators',()=>{
 });
 test('missing naming data and unsupported formats are excluded with reasons',()=>{
  const tracks=createDemoLibrary();
- const result=preview.buildPreview(tracks,{}, {ids:['track-33','track-05'],pattern});
+ const result=preview.buildPreview(tracks,{}, {ids:['track-33','track-07'],pattern});
  assert.deepEqual(result.applicableIds,[]);
  assert.ok(result.items[0].errors.some(e=>e.code==='MISSING_FIELD'));
  assert.ok(result.items[1].errors.some(e=>e.code==='UNSUPPORTED_FORMAT'));
