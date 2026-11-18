@@ -24,7 +24,8 @@
   --accent-text: #18171e;
   --link: var(--accent-ink-light);
   --focus: var(--link);
-  --selection: color-mix(in srgb, var(--accent) 23%, var(--base-surface));
+  --selection-color: var(--accent);
+  --selection: color-mix(in srgb, var(--selection-color) 23%, var(--base-surface));
   --section: color-mix(in srgb, var(--secondary) 15%, var(--base-surface));
   --control-radius: 12px;
   --panel-radius: 17px;
@@ -49,7 +50,7 @@
   --line: #464653;
   --border: #838392;
   --link: var(--accent-ink-dark);
-  --selection: color-mix(in srgb, var(--accent) 17%, var(--base-surface));
+  --selection: color-mix(in srgb, var(--selection-color) 17%, var(--base-surface));
   --section: color-mix(in srgb, var(--secondary) 17%, var(--base-surface));
   --shadow: 0 6px 24px rgb(0 0 0 / 24%);
 }
@@ -60,6 +61,31 @@
   --secondary: #42dba3;
   --accent-ink-light: #355600;
   --accent-ink-dark: #dcf998;
+}
+
+:root[data-preview-theme='on-air-lime-tonic'] {
+  --base-page: #f2f3ed;
+  --base-surface: #fcfcf8;
+  --base-rail: #e9ebe2;
+  --soft: #e8eae0;
+  --line: #cdd1c2;
+  --border: #7d8272;
+  --accent: #d2f648;
+  --accent-hover: #e2fc81;
+  --secondary: #b2bf83;
+  --selection-color: var(--secondary);
+  --accent-ink-light: #425626;
+  --accent-ink-dark: #d9e9a7;
+  --billboard: #23251e;
+}
+
+:root[data-preview-theme='on-air-lime-tonic'][data-theme='dark'] {
+  --base-page: #151611;
+  --base-surface: #1e201a;
+  --base-rail: #191b16;
+  --soft: #2d3027;
+  --line: #484d40;
+  --border: #858c76;
 }
 
 :root[data-preview-theme='on-air-ultraviolet'] {
@@ -163,6 +189,7 @@
 [data-preview-theme^='on-air-'] .track-scroll th { font-weight: 600; }
 [data-preview-theme^='on-air-'] .track-scroll .artwork { border-radius: 7px; }
 [data-preview-theme^='on-air-'] .track-title { font-size: 14px; font-weight: 650; }
+[data-preview-theme='on-air-lime-tonic'] .editor-track { background: var(--selection); }
 [data-preview-theme^='on-air-'] .row-actions button:not(:disabled) {
   color: var(--link);
   border-color: transparent;

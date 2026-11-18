@@ -8,13 +8,15 @@ Apri [l’anteprima interattiva](http://127.0.0.1:1846/theme-preview.html) con i
 | **Hi-Fi** | Finitura satinata, pulsanti in rilievo e filtri incassati. L’ambra indica le azioni principali e il verde petrolio evidenzia il pannello della sezione. | Sessioni di tagging in cui servono confini visivi più netti fra azioni, filtri e dati. |
 | **Canopy** | Superfici crema, forme organiche, copertine circolari e accenti salvia e rame. In dark usa superfici opache e verde chiaro. | Consultazione della collezione e sessioni lunghe, con una palette calda e poco contrasto fra superfici adiacenti. |
 | **Label** | Bande lilla e pesca ispirate alle etichette discografiche, su superfici neutre con accenti bacca. In dark usa prugna e rosa. | Metadati e copertine, con sezioni riconoscibili grazie alla grafica e azioni facili da individuare. |
-| **On Air** | Titoli più grandi, intestazioni con cerchi ispirati ai solchi di un disco e controlli a pillola. Quattro palette con superfici chiare o carbone. | Un look da piattaforma musicale, con intensità del colore regolabile per la consultazione e l’editing. |
+| **On Air** | Titoli più grandi, intestazioni con cerchi ispirati ai solchi di un disco e controlli a pillola. Cinque palette in light e dark. | Un look da piattaforma musicale, con intensità del colore regolabile per la consultazione e l’editing. |
 
 La disposizione è la stessa per tutte le proposte. Il colore si concentra su titoli di sezione, navigazione attiva, azioni e schede dell’editor. Lo sfondo della tabella e quello dei campi restano tranquilli. La ricerca di `ui-ux-pro-max` ha guidato le direzioni visive e i controlli su contrasto, tastiera e tabella su mobile.
 
 ### On Air
 
-Il selettore raggruppa **Acid** (lime e menta), **Ultraviolet** (orchidea e viola elettrico), **Tangerine** (arancio e corallo) e **Tidal** (ciano e blu). Ognuna funziona in light e dark e offre tre distribuzioni del colore:
+Il selettore raggruppa **Acid** (lime e menta), **Lime Tonic** (lime, oliva tenue e neutri caldi), **Ultraviolet** (orchidea e viola elettrico), **Tangerine** (arancio e corallo) e **Tidal** (ciano e blu). Per confrontare Acid e Lime Tonic, usa **Sections and actions**. Entrambe conservano lo stesso lime sulle azioni principali. In Lime Tonic, la riga selezionata e la scheda con copertina, titolo e artista in **Edit metadata** condividono lo stesso neutro leggermente olivastro.
+
+Ogni palette funziona in light e dark e offre tre distribuzioni del colore:
 
 - **Actions only** concentra il colore sulle azioni principali e sui controlli attivi.
 - **Sections and actions** lo estende all’intestazione, alla scheda della traccia e alla selezione.
