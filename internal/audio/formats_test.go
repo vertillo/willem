@@ -1,0 +1,193 @@
+package audio
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"image"
+	"image/color"
+	"image/png"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"testing"
+
+	"github.com/tommyo123/mtag"
+)
+
+func openFixture(t *testing.T, name string) *os.File {
+	t.Helper()
+	f, err := os.Open(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.Close() })
+	return f
+}
+
+func TestAudioRoundTrip(t *testing.T) {
+	for _, ext := range []string{"mp3", "flac", "m4a"} {
+		t.Run(ext, func(t *testing.T) {
+			source := openFixture(t, "original."+ext)
+			snapshot, err := ReadSnapshot(t.Context(), source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			changed, err := os.CreateTemp(t.TempDir(), "edited-*."+ext)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer changed.Close()
+			small := image.NewRGBA(image.Rect(0, 0, 8, 8))
+			small.Set(1, 1, color.RGBA{R: 255, A: 255})
+			var art bytes.Buffer
+			if err = png.Encode(&art, small); err != nil {
+				t.Fatal(err)
+			}
+			artwork, err := ValidateArtwork(art.Bytes())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = Rewrite(t.Context(), source, changed, Edit{Set: map[string][]string{"title": {"Changed ✓"}, "artist": {"One", "Two"}},
+				Clear: []string{"album"}, Cover: &artwork}); err != nil {
+				t.Fatal(err)
+			}
+			metadata, err := Probe(t.Context(), changed)
+			if err != nil || cell(metadata.Tags["title"]) != "Changed ✓" || len(metadata.Tags["album"]) != 0 ||
+				!slices.Equal(metadata.Tags["artist"], []string{"One", "Two"}) || cell(metadata.Tags["comment"]) != "untouched" {
+				t.Fatalf("unexpected write: %+v %v", metadata, err)
+			}
+			cover, err := EmbeddedArtwork(changed)
+			if err != nil || !bytes.Equal(cover.Data, artwork.Data) {
+				t.Fatalf("cover not embedded: %v", err)
+			}
+			restored, err := os.CreateTemp(t.TempDir(), "restored-*."+ext)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer restored.Close()
+			if err = Restore(t.Context(), changed, restored, snapshot); err != nil {
+				t.Fatal(err)
+			}
+			before, err := os.ReadFile(source.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			after, err := os.ReadFile(restored.Name())
+			if err != nil || sha256.Sum256(after) != sha256.Sum256(before) {
+				t.Fatalf("round-trip did not preserve payload and container metadata: %v", err)
+			}
+		})
+	}
+}
+
+func TestReadOnlyFormats(t *testing.T) {
+	f := openFixture(t, "original.wav")
+	metadata, err := Probe(t.Context(), f)
+	if err != nil || metadata.Writable || metadata.DurationMS != 1000 {
+		t.Fatalf("unexpected WAV metadata: %+v %v", metadata, err)
+	}
+	if _, err = ReadSnapshot(t.Context(), f); err == nil {
+		t.Fatal("an unsupported writer accepted WAV")
+	}
+}
+
+func TestRewritePreservesOpaqueNativeValues(t *testing.T) {
+	source := openFixture(t, "original.flac")
+	data, err := os.ReadFile(source.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.CreateTemp(t.TempDir(), "opaque-*.flac")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err = f.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	opened, err := mtag.OpenWritableSource(f, int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened.SetCustomValues("WILLEM_UNEXPOSED", "first", "second")
+	if err = opened.SaveContext(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	opened.Close()
+	dst, err := os.CreateTemp(t.TempDir(), "opaque-result-*.flac")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+	if err = Rewrite(t.Context(), f, dst, Edit{Set: map[string][]string{"title": {"new title"}}}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := dst.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := mtag.OpenSource(dst, info.Size())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parsed.Close()
+	if got := parsed.CustomValues("WILLEM_UNEXPOSED"); !slices.Equal(got, []string{"first", "second"}) {
+		t.Fatalf("opaque values changed: %v", got)
+	}
+}
+
+func TestLocalSampleRoundTrip(t *testing.T) {
+	root := os.Getenv("WILLEM_AUDIO_SAMPLES")
+	if root == "" {
+		t.Skip("local sample checks are opt-in")
+	}
+	checked := map[string]int{}
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		format := FormatForPath(path)
+		if entry.IsDir() || entry.Type()&fs.ModeSymlink != 0 || !Writable(format) || checked[format] >= 2 {
+			return nil
+		}
+		checked[format]++
+		t.Run(format+"-"+strconv.Itoa(checked[format]), func(t *testing.T) {
+			f, err := os.Open(path)
+			if err != nil {
+				t.Fatal("could not open sample")
+			}
+			defer f.Close()
+			snapshot, err := ReadSnapshot(t.Context(), f)
+			if err != nil {
+				t.Fatal("sample snapshot failed:", err)
+			}
+			ext := filepath.Ext(path)
+			temp, err := os.CreateTemp(t.TempDir(), "edited-*"+ext)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer temp.Close()
+			if err = Rewrite(t.Context(), f, temp, Edit{Set: map[string][]string{"title": {"Willem sample check"}}}); err != nil {
+				t.Fatal("sample rewrite failed:", err)
+			}
+			restore, err := os.CreateTemp(t.TempDir(), "restored-*"+ext)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer restore.Close()
+			if err = Restore(t.Context(), temp, restore, snapshot); err != nil {
+				t.Fatal("sample restore failed:", err)
+			}
+			m, err := Probe(t.Context(), temp)
+			if err != nil || cell(m.Tags["title"]) != "Willem sample check" {
+				t.Fatal("sample title was not written")
+			}
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal("could not scan local samples")
+	}
+}

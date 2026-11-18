@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/tommyo123/mtag"
+	"github.com/tommyo123/mtag/id3v2"
 )
 
 type Metadata struct {
@@ -61,6 +62,35 @@ func Probe(ctx context.Context, file *os.File) (Metadata, error) {
 			tags[key] = []string{value}
 		}
 	}
+	if len(tags["comment"]) == 0 {
+		for _, name := range []string{"COMMENT", "comment"} {
+			if value := parsed.CustomValue(name); value != "" {
+				tags["comment"] = []string{value}
+				break
+			}
+		}
+	}
+	for field, kind := range map[string]mtag.MusicBrainzField{"musicbrainz_recording_id": mtag.MusicBrainzRecordingID, "musicbrainz_album_id": mtag.MusicBrainzReleaseID} {
+		if id := parsed.MusicBrainzID(kind); id != "" {
+			tags[field] = []string{id}
+		}
+	}
+	switch parsed.Container() {
+	case mtag.ContainerMP3:
+		if tag := parsed.ID3v2(); tag != nil {
+			if value, ok := tag.Find(id3v2.FrameArtist).(*id3v2.TextFrame); ok && len(value.Values) > 0 {
+				tags["artist"] = value.Values
+			}
+		}
+	case mtag.ContainerFLAC:
+		if values := parsed.CustomValues("ARTIST"); len(values) > 0 {
+			tags["artist"] = values
+		}
+	case mtag.ContainerMP4:
+		if values := parsed.CustomValues("ARTISTS"); len(values) > 0 {
+			tags["artist"] = values
+		}
+	}
 	for key, value := range map[string]int{"track": parsed.Track(), "tracktotal": parsed.TrackTotal(), "disc": parsed.Disc(), "disctotal": parsed.DiscTotal(), "year": parsed.Year()} {
 		if value > 0 {
 			tags[key] = []string{strconv.Itoa(value)}
@@ -69,12 +99,15 @@ func Probe(ctx context.Context, file *os.File) (Metadata, error) {
 	if parsed.IsCompilation() {
 		tags["compilation"] = []string{"true"}
 	}
-	if date, ok := parsed.RecordingTime(); ok {
+	if date := parsed.CustomValue("DATE"); date != "" {
+		tags["date"] = []string{date}
+	} else if date, ok := parsed.RecordingTime(); ok {
 		tags["date"] = []string{date.Format("2006-01-02")}
 	}
 	return Metadata{
 		Format: FormatForPath(file.Name()), Tags: tags,
 		DurationMS: parsed.AudioProperties().Duration.Milliseconds(),
 		HasCover:   len(parsed.ImageSummaries()) > 0,
+		Writable:   Writable(FormatForPath(file.Name())),
 	}, nil
 }

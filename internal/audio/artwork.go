@@ -49,5 +49,10 @@ func EmbeddedArtwork(file *os.File) (Artwork, error) {
 	if len(images) == 0 {
 		return Artwork{}, errors.New("no supported embedded cover")
 	}
+	for _, image := range images {
+		if image.Type == mtag.PictureCoverFront {
+			return ValidateArtwork(image.Data)
+		}
+	}
 	return ValidateArtwork(images[0].Data)
 }

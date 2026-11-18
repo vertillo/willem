@@ -153,7 +153,7 @@ func scanFile(ctx context.Context, root *os.Root, kind, path string, info fs.Fil
 		return err
 	}
 	stamp := Stamp(info)
-	if found && track.Stamp == stamp && track.ProbeError == "" {
+	if found && track.Stamp == stamp && track.Writable == audio.Writable(track.Format) && track.ProbeError == "" {
 		return writer.Keep(track.ID)
 	}
 	file, err := root.Open(path)
