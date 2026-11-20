@@ -1,9 +1,12 @@
 <script>
   import { tick } from 'svelte';
-  let { track, cover = undefined, large = false, label = 'Album cover' } = $props();
+  let { track, cover = undefined, large = false, label = 'Album cover', showLoadError = false } = $props();
   let art = $derived(cover === undefined ? track?.cover : cover);
   let group = $derived(Math.floor(((Number(track?.id?.replace(/\D/g,'')) || 1) - 1) / 8) % 6);
   let initials = $derived((track?.tags?.album || 'No cover').split(' ').slice(0,2).map(t=>t[0]).join(''));
+  let failedSource = $state('');
+  let source = $derived(art?.thumbnailUrl || art?.dataUrl);
+  let unavailable = $derived(showLoadError && !!source && failedSource === source);
   let ratio = $state(1);
   let open = $state(false), dialog = $state(), trigger = $state();
   async function show() {
@@ -18,10 +21,10 @@
   }
 </script>
 
-{#if art}
+{#if art && !unavailable}
   <button type="button" class="artwork art-{group}" class:large bind:this={trigger}
     aria-label={'View ' + label.toLowerCase()} onclick={show}>
-    <img src={art.thumbnailUrl || art.dataUrl} alt="" loading="lazy" />
+    <img src={source} alt="" loading="lazy" onerror={() => { failedSource = source; }} />
   </button>
   {#if open}
     <dialog class="cover-dialog" aria-label={label} bind:this={dialog} onclose={close}>
@@ -30,5 +33,6 @@
     </dialog>
   {/if}
 {:else}
-  <div class="artwork art-{group}" class:large aria-label="No embedded cover"><span>{initials}</span></div>
+  <div class="artwork art-{group}" class:large aria-label={unavailable ? 'Cover unavailable' : 'No embedded cover'}><span>{initials}</span></div>
+  {#if unavailable}<span class="small">Cover could not be loaded</span>{/if}
 {/if}

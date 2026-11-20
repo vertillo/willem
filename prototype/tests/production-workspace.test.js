@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { effectiveTrack } from '../src/lib/editing.js';
-import { createWorkspace, presentDraft, workspaceRoute, workspaceURL } from '../src/production/workspace.js';
+import { createWorkspace, presentDraft, presentPreviewItem, workspaceRoute, workspaceURL } from '../src/production/workspace.js';
 
 test('reads only the requested window and restores the scroll anchor', async () => {
   const calls = [];
@@ -149,4 +149,17 @@ test('rapid selections share the same server scope', async () => {
   await Promise.all([workspace.toggleSelection('inbox', 'a'), workspace.toggleSelection('inbox', 'b')]);
   assert.deepEqual(requests, [['a'], ['scope', 'b']]);
   assert.deepEqual(workspace.pages.inbox.selection.ids, ['a', 'b']);
+});
+
+
+test('presents the exact cover that will be written', () => {
+  const before = { id: 'track', coverId: 'track', revision: 4 };
+  const present = coverId => presentPreviewItem({ before, after: { ...before, coverId: coverId ?? before.coverId }, edit: { coverId } });
+  assert.equal(present(undefined).before.cover.dataUrl, '/api/tracks/track/artwork?revision=4');
+  assert.deepEqual(present(undefined).after.cover, present(undefined).before.cover);
+  assert.equal(present('stored').after.cover.dataUrl, '/api/covers/stored');
+  assert.equal(present('stored').coverChange, 'replaced');
+  assert.equal(present('').after.cover, null);
+  assert.equal(present('').coverChange, 'removed');
+  assert.equal(presentPreviewItem({ before: {}, after: {}, edit: {} }).after.cover, null);
 });

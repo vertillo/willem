@@ -110,7 +110,8 @@
           {#if production && candidate.sourceUrl}<a class="small" href={candidate.sourceUrl} target="_blank" rel="noreferrer">Open on {candidate.provider}</a>{/if}
           {#if production && candidate.cover}
             {#if candidate.provider === 'MusicBrainz' && onProviderCover}
-              <button class="text-button" onclick={()=>onProviderCover(track.id,candidate.cover)}>Use this cover if permitted</button>
+              <button class="text-button" onclick={()=>onProviderCover(track.id,candidate.cover)}>Add cover to draft</button>
+              <span class="small">Use this cover only if you have permission to embed it.</span>
             {:else}<span class="small">Reference cover</span>{/if}
           {/if}
         </div>

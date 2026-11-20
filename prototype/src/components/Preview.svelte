@@ -39,7 +39,11 @@
         {#each Object.keys({...item.before.tags,...item.after.tags}) as field}
           <tr class:changed={different(item.before.tags[field],item.after.tags[field])}><th>{labels[field]||field}</th><td>{text(item.before.tags[field])}</td><td>{text(item.after.tags[field])}{#if drafts[item.id]?.overrides?.[field]!==undefined}<span class="small override-note">Manual override</span>{/if}</td></tr>
         {/each}
-        <tr class:changed={different(item.before.cover,item.after.cover)}><th>Cover</th><td><Artwork track={item.before} label="Current cover" large/><span class="small">{item.before.cover?'Embedded cover':'No cover'}</span></td><td><Artwork track={item.after} label="Proposed cover" large/><span class="small">{item.after.cover?'Embed this cover':'No cover'}</span></td></tr>
+        <tr class:changed={item.coverChange ? item.coverChange !== 'unchanged' : different(item.before.cover,item.after.cover)}>
+          <th>Cover</th>
+          <td><Artwork track={item.before} label="Current cover" large showLoadError/><span class="small">{item.before.cover ? 'Embedded cover' : 'No cover'}</span></td>
+          <td><Artwork track={item.after} label="Proposed cover" large showLoadError/><span class="small">{item.coverChange === 'removed' ? 'Remove cover' : item.after.cover ? (item.coverChange === 'unchanged' ? 'Keep current cover' : 'Embed this cover') : 'No cover'}</span></td>
+        </tr>
         <tr class:changed={item.before.path!==item.after.path}><th>Path</th><td class="path">{item.before.path}</td><td class="path">{item.after.path}</td></tr>
       </tbody></table></div>
       <div class="filename-field"><label for={'filename-'+item.id}>{moving?'Custom filename (without extension)':'Rename file (optional)'}</label><input id={'filename-'+item.id} value={drafts[item.id]?.filenameOverride??''} placeholder={item.after.path.split('/').at(-1).replace(/\.[^.]+$/,'')} maxlength="220" oninput={e=>{if(!remote)onFilename(item.id,e.currentTarget.value);}} onchange={e=>{if(remote)onFilename(item.id,e.currentTarget.value);}}/><span class="small">{moving?'Leave blank to use the pattern.':'Leave blank to keep the current filename.'} The original extension is kept.</span></div>

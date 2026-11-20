@@ -173,6 +173,16 @@ export function presentTrack(track, options) {
   };
 }
 
+export function presentPreviewItem(item) {
+  const coverId = item.edit.coverId;
+  const before = presentTrack(item.before);
+  const after = presentTrack({ ...item.after, coverId: coverId ?? item.before.coverId }, { embedded: coverId == null });
+  return {
+    ...item, before, after,
+    coverChange: coverId == null ? 'unchanged' : coverId ? 'replaced' : 'removed',
+  };
+}
+
 export function presentDraft(draft) {
   return {
     ...createDraft({ id: draft.trackId }),

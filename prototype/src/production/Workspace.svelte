@@ -8,7 +8,7 @@
   import History from './History.svelte';
   import { updateDraft } from '../lib/editing.js';
   import { createAPI } from './api.js';
-  import { createPages, createWorkspace, workspaceRoute, workspaceURL, presentTrack, presentDraft } from './workspace.js';
+  import { createPages, createWorkspace, workspaceRoute, workspaceURL, presentTrack, presentDraft, presentPreviewItem } from './workspace.js';
 
   let { session, theme, onTheme, onLock, onExpired, error: sessionError = '' } = $props();
   const api = createAPI(() => session.csrfToken);
@@ -469,7 +469,7 @@
   }
 
   function displayPreview(value) {
-    const items = value.items.map(item => ({ ...item, before: presentTrack(item.before), after: presentTrack(item.after, { embedded: item.edit.coverId == null }) }));
+    const items = value.items.map(presentPreviewItem);
     return { ...value, items, approvalRequiredIds: items.filter(item => item.errors.length === 1 && item.errors[0].code === 'APPROVAL_REQUIRED').map(item => item.id),
       applicableIds: items.filter(item => !item.errors.length).map(item => item.id),
       excludedIds: items.filter(item => item.errors.length).map(item => item.id) };
