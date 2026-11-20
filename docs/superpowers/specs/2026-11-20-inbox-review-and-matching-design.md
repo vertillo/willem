@@ -6,12 +6,12 @@ Dalla selezione in Inbox, l’utente può cercare proposte, scegliere un match p
 
 ## Approcci
 
-- **Intera selezione in Review move.** L’utente ha scelto questa opzione. Il pulsante indica quante tracce verranno incluse. Le modifiche dei tag in blocco hanno un controllo separato.
+- **Intera selezione in Review move.** L’utente ha scelto questa opzione. Il pulsante indica quante tracce verranno incluse. La checkbox `Edit all` viene rimossa. Le modifiche dei tag in blocco si aprono dalla tabella con un’azione esplicita.
 - **Due azioni, una per la traccia aperta e una per la selezione.** Rendono accessibili entrambi i flussi dall’editor, al costo di una decisione aggiuntiva a ogni revisione. Per rivedere una sola traccia si può partire da una singola selezione.
 
 ## Selezione, approvazione, storico e undo
 
-- Aprendo l’editor dalla selezione, il contesto conserva tutte le tracce selezionate, comprese quelle fuori dal filtro visibile. Le frecce cambiano la traccia attiva. `Review move` usa sempre l’intera selezione valida. `Edit all` riguarda solo le modifiche condivise ai tag. Scegliere una proposta aggiorna la bozza della traccia attiva.
+- Aprendo l’editor dalla selezione, il contesto conserva tutte le tracce selezionate, comprese quelle fuori dal filtro visibile. Le frecce cambiano la traccia attiva. `Review move` usa sempre l’intera selezione valida. L’editor aperto dalla ricerca o dalla navigazione modifica solo la traccia attiva. Per cambiare un tag su tutta la selezione si parte dalla tabella con `Edit tags for N tracks`, che apre la modalità di modifica in blocco e mostra il conteggio. Scegliere una proposta aggiorna la bozza della traccia attiva.
 - Presentare in anteprima il numero di tracce, quelle da approvare e gli impedimenti. Dopo l’approvazione di una traccia, aprire la prossima ancora da approvare, anche oltre la pagina corrente. Se sono terminate, lasciare visibile il riepilogo e il comando di conferma.
 - Proposta da confermare: consentire lo spostamento parziale con un comando che indichi quante tracce approvate e valide verranno spostate, per esempio `Move 1 approved track`. Le altre restano selezionate in Inbox se sono ancora valide.
 - Ricontrollare posizione, revisione ed esistenza del file prima dello spostamento. Riconciliare gli ID e il conteggio di Inbox dopo ogni aggiornamento dell’operazione. Conservare selezionate le tracce ancora valide che non sono state spostate. Segnalare i file diventati indisponibili durante la revisione e rimuoverli dalle selezioni di Inbox quando l’indice conferma che sono assenti o si trovano in Library.
