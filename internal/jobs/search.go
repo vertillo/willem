@@ -202,6 +202,40 @@ func lookupFailure(source, trackID string, err error) string {
 	return status
 }
 
+func searchCatalog(ctx context.Context, provider providers.Provider, query providers.Query, input matching.Input) ([]providers.Candidate, error) {
+	rows, err := provider.Search(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	if albums, ok := provider.(interface {
+		SearchAlbums(context.Context, providers.Query) ([]providers.Candidate, error)
+	}); ok {
+		ranked := matching.Rank(input, rows)
+		if len(ranked) == 0 || ranked[0].Recommendation == "low" || ranked[0].Recommendation == "none" {
+			if releases, err := albums.SearchAlbums(ctx, query); err == nil {
+				rows = append(rows, releases...)
+			}
+		}
+	}
+	var normalized []providers.Candidate
+	releases := 0
+	for _, item := range rows {
+		if item.RecordingID != "" {
+			normalized = append(normalized, item)
+			continue
+		}
+		if item.ReleaseID == "" || releases >= 3 {
+			continue
+		}
+		releases++
+		release, err := provider.Release(ctx, item.ReleaseID)
+		if err == nil {
+			normalized = append(normalized, release.Tracks...)
+		}
+	}
+	return normalized, nil
+}
+
 func (s *Search) lookup(ctx context.Context, track library.Track, request SearchRequest, names []string) ([]matching.RankedCandidate, map[string]string) {
 	status := make(map[string]string, len(names))
 	if request.SourceURL != "" {
@@ -245,26 +279,7 @@ func (s *Search) lookup(ctx context.Context, track library.Track, request Search
 			continue
 		}
 		wg.Go(func() {
-			rows, err := provider.Search(ctx, query)
-			if err == nil {
-				var normalized []providers.Candidate
-				releases := 0
-				for _, item := range rows {
-					if item.RecordingID != "" {
-						normalized = append(normalized, item)
-						continue
-					}
-					if item.ReleaseID == "" || releases >= 3 {
-						continue
-					}
-					releases++
-					release, releaseErr := provider.Release(ctx, item.ReleaseID)
-					if releaseErr == nil {
-						normalized = append(normalized, release.Tracks...)
-					}
-				}
-				rows = normalized
-			}
+			rows, err := searchCatalog(ctx, provider, query, matching.Input{Track: track})
 			results <- response{name, rows, err}
 		})
 	}

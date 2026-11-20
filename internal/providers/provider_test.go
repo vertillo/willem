@@ -147,3 +147,20 @@ func TestLiveAcoustID(t *testing.T) {
 	}
 	t.Logf("lookup accepted by AcoustID with %d candidates", len(matches))
 }
+
+func TestDeezerAlbumFallbackEndpoint(t *testing.T) {
+	query := "project one love is not enough"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/search/album" || r.URL.Query().Get("q") != query {
+			t.Errorf("unexpected request: %s", r.URL)
+		}
+		fmt.Fprint(w, `{"data":[{"id":1121323762,"title":"Love Is Not Enough","artist":{"name":"Project One"}}]}`)
+	}))
+	defer server.Close()
+	provider := NewDeezer(NewClient(server.Client()))
+	provider.base = server.URL
+	rows, err := provider.SearchAlbums(t.Context(), Query{Text: query})
+	if err != nil || len(rows) != 1 || rows[0].ReleaseID != "1121323762" || rows[0].Source != "Deezer" {
+		t.Fatalf("unexpected album results: %+v, %v", rows, err)
+	}
+}

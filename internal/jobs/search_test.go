@@ -222,3 +222,56 @@ func TestDirectLinkDoesNotFallBackWhenProviderIsDisabled(t *testing.T) {
 		t.Fatalf("unexpected direct result: %+v, %v", result, err)
 	}
 }
+
+type deezerAlbumSearch struct {
+	providerResult
+	rows []providers.Candidate
+	fail bool
+}
+
+func (p deezerAlbumSearch) Search(context.Context, providers.Query) ([]providers.Candidate, error) {
+	return p.rows, nil
+}
+
+func (p deezerAlbumSearch) SearchAlbums(_ context.Context, query providers.Query) ([]providers.Candidate, error) {
+	if query.Text != "project one love is not enough" || p.fail {
+		return nil, providers.ErrUnavailable
+	}
+	return []providers.Candidate{{Source: "Deezer", ReleaseID: "1121323762"}}, nil
+}
+
+func (p deezerAlbumSearch) Release(_ context.Context, id string) (providers.Release, error) {
+	return providers.Release{Tracks: []providers.Candidate{{
+		Source: "Deezer", ReleaseID: id, RecordingID: "project-one",
+		Tags: library.Tags{"title": {"Love Is Not Enough"}, "artist": {"Project One"}},
+	}}}, nil
+}
+
+func TestDeezerAlbumFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rows []providers.Candidate
+		fail bool
+		want string
+	}{
+		{name: "track search empty", want: "project-one"},
+		{name: "keep useful track result", rows: []providers.Candidate{{Source: "Deezer", RecordingID: "useful", Tags: library.Tags{"title": {"Local Title"}}}}, want: "useful"},
+		{name: "keep track result on album search failure", rows: []providers.Candidate{{Source: "Deezer", RecordingID: "weak", Tags: library.Tags{"title": {"Unrelated"}}}}, fail: true, want: "weak"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, db, scope := searchIndex(t)
+			defer db.Close()
+			ctx := t.Context()
+			search := jobs.NewSearch(ctx, db, map[string]providers.Provider{"Deezer": deezerAlbumSearch{rows: tc.rows, fail: tc.fail}}, nil)
+			job, err := search.Start(ctx, jobs.SearchRequest{ScopeID: scope.ID, Generation: scope.Generation, Mode: "single", Query: "project one love is not enough"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			search.Wait()
+			result, err := db.SearchResults(ctx, job.ID, "track", 0, 10)
+			if err != nil || len(result.Items) != 1 || result.Items[0].Candidate.RecordingID != tc.want {
+				t.Fatalf("unexpected results: %+v, %v", result, err)
+			}
+		})
+	}
+}

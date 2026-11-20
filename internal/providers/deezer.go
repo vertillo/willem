@@ -67,6 +67,27 @@ func (p *Deezer) Search(ctx context.Context, q Query) ([]Candidate, error) {
 	return result, nil
 }
 
+func (p *Deezer) SearchAlbums(ctx context.Context, q Query) ([]Candidate, error) {
+	var response struct {
+		Data  []deezerRelease
+		Error any
+	}
+	params := url.Values{"q": {q.searchText()}, "limit": {"3"}}
+	if err := p.client.JSON(ctx, http.MethodGet, endpoint(p.base, "/search/album", params), nil, nil, &response); err != nil {
+		return nil, err
+	}
+	if response.Error != nil {
+		return nil, ErrUnavailable
+	}
+	var rows []Candidate
+	for _, release := range response.Data {
+		if release.ID > 0 {
+			rows = append(rows, Candidate{Source: "Deezer", ReleaseID: strconv.FormatInt(release.ID, 10)})
+		}
+	}
+	return rows, nil
+}
+
 func (p *Deezer) Release(ctx context.Context, id string) (Release, error) {
 	if err := emptyID(id); err != nil {
 		return Release{}, err
