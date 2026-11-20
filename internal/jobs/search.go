@@ -68,8 +68,12 @@ func NewSearch(ctx context.Context, db SearchStore, sources map[string]providers
 
 func (s *Search) Start(ctx context.Context, request SearchRequest) (Job, error) {
 	if request.SourceURL != "" {
-		if _, err := providers.ParseCatalogLink(request.SourceURL); err != nil {
+		link, err := providers.ParseCatalogLink(request.SourceURL)
+		if err != nil {
 			return Job{}, err
+		}
+		if link.Source != "Spotify" && request.Query != "" {
+			return Job{}, library.ErrInvalid
 		}
 	}
 	s.mu.Lock()
@@ -318,6 +322,14 @@ func (s *Search) lookup(ctx context.Context, track library.Track, request Search
 	}
 	ranked := matching.Rank(matching.Input{Track: track}, combined)
 	if len(reference) > 0 {
+		best := reference[0]
+		if len(reference) == 1 || (best.Recommendation == "strong" && reference[1].Distance-best.Distance >= 0.04) {
+			// Compare versions here; outbound queries use only the user's file or entered text.
+			target := track
+			target.Tags = best.Candidate.Tags
+			target.DurationMS = best.Candidate.DurationMS
+			ranked = matching.Rank(matching.Input{Track: target, IncludeAlbum: true}, combined)
+		}
 		return append(reference, ranked[:min(len(ranked), 30-len(reference))]...), status
 	}
 	if s.identify != nil && (request.Fingerprint || len(ranked) == 0 || ranked[0].Recommendation == "none") && ctx.Err() == nil {

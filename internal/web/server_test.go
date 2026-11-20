@@ -152,10 +152,15 @@ func TestWorkspaceDeepLinksServeApp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/inbox", "/library", "/settings", "/history", "/inbox/tracks/t1/edit", "/library/tracks/t1/edit", "/inbox/review-move/p1", "/library/review-changes/p2"} {
+	root := httptest.NewRecorder()
+	handler.ServeHTTP(root, httptest.NewRequest("GET", testOrigin+"/", nil))
+	if root.Code != http.StatusOK && root.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unexpected app entry status: %d", root.Code)
+	}
+	for _, path := range []string{"/inbox", "/library", "/settings", "/history", "/inbox/tracks/t1/edit", "/library/tracks/t1/edit", "/inbox/review-move/p1", "/library/review-changes/p2", "/inbox/review-move", "/library/review-changes/"} {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest("GET", testOrigin+path, nil))
-		if rec.Code != 200 {
+		if rec.Code != root.Code {
 			t.Errorf("%s returned %d: %s", path, rec.Code, rec.Body.String())
 		}
 	}

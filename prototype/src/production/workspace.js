@@ -5,16 +5,18 @@ const reviewPaths = { inbox: 'review-move', library: 'review-changes' };
 
 export function workspaceRoute(path, collection = 'inbox') {
   if (path === '/settings' || path === '/history') return { page: collection, view: path.slice(1) };
-  const [, root, section, id, action] = path.split('/');
+  const parts = path.split('/');
+  const [, root, section, id, action] = parts;
   const page = root === 'library' ? 'library' : 'inbox';
   if (root === page && id && !path.endsWith('/')) {
     try {
-      if (section === 'tracks' && action === 'edit' && path.split('/').length === 5) return { page, view: 'list', track: decodeURIComponent(id) };
-      if (section === reviewPaths[page] && path.split('/').length === 4) return { page, view: 'preview', previewId: decodeURIComponent(id) };
+      if (section === 'tracks' && action === 'edit' && parts.length === 5) return { page, view: 'list', track: decodeURIComponent(id) };
+      if (section === reviewPaths[page] && parts.length === 4) return { page, view: 'preview', previewId: decodeURIComponent(id) };
     } catch {
       // A malformed identifier must not be sent to the API.
     }
   }
+  if (root === page && section === reviewPaths[page] && !id) return { page, view: 'preview' };
   return { page, view: 'list' };
 }
 
@@ -74,6 +76,23 @@ export function createWorkspace(api, pages = createPages()) {
       if (token !== readSequence[view]) return null;
       pages[view].total = response.total;
       return response;
+    },
+    async refreshRangeSelection(view, ids, accepts) {
+      while (accepts()) {
+        await selectionPending[view];
+        if (!accepts()) return false;
+        const selection = pages[view].selection;
+        const { id, generation } = selection;
+        if (!id || !ids.length) return true;
+        const matches = await api.scopeMembership(id, ids);
+        await selectionPending[view];
+        if (!accepts()) return false;
+        if (selection === pages[view].selection && id === selection.id && generation === selection.generation) {
+          selection.ids = matches;
+          return true;
+        }
+      }
+      return false;
     },
     setFilter(view, field, value) {
       readSequence[view]++;

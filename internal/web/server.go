@@ -111,7 +111,8 @@ func New(cfg Config) (http.Handler, error) {
 	}
 	for _, path := range []string{"/{$}", "/inbox", "/library", "/settings", "/history",
 		"/inbox/tracks/{id}/edit", "/library/tracks/{id}/edit",
-		"/inbox/review-move/{id}", "/library/review-changes/{id}"} {
+		"/inbox/review-move/{id}", "/library/review-changes/{id}",
+		"/inbox/review-move", "/inbox/review-move/{$}", "/library/review-changes", "/library/review-changes/{$}"} {
 		mux.HandleFunc("GET "+path, serveApp)
 	}
 	files := http.FileServerFS(static)

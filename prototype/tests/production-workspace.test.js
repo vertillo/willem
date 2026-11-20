@@ -109,6 +109,11 @@ test('round-trips editor and saved review URLs', () => {
   }
 });
 
+test('recognizes review routes that are missing an identifier', () => {
+  assert.deepEqual(workspaceRoute('/inbox/review-move'), { page: 'inbox', view: 'preview' });
+  assert.deepEqual(workspaceRoute('/library/review-changes/'), { page: 'library', view: 'preview' });
+});
+
 test('loads only the current track results when older responses arrive late', async () => {
   let finishOld;
   const workspace = createWorkspace({ candidates: (job, track) => track === 'old'
@@ -172,4 +177,23 @@ test('discards rows from a previous filter before the next read starts', async (
   finish({ items: [{ id: 'old' }], total: 1 });
   assert.equal(await old, null);
   assert.equal(workspace.pages.inbox.total, 0);
+});
+
+test('resolves visible row membership again after a concurrent toggle', async () => {
+  let finishFirst;
+  let calls = 0;
+  const workspace = createWorkspace({
+    scopeMembership: () => ++calls === 1
+      ? new Promise(resolve => { finishFirst = resolve; })
+      : Promise.resolve(['new-row']),
+    editScope: async () => ({ id: 'scope', selected: 20, generation: 2 }),
+  });
+  Object.assign(workspace.pages.inbox.selection, { id: 'scope', selected: 21, generation: 1, ids: ['old-row'] });
+  const reading = workspace.refreshRangeSelection('inbox', ['new-row'], () => true);
+  await Promise.resolve();
+  await workspace.toggleSelection('inbox', 'old-row');
+  finishFirst([]);
+  assert.equal(await reading, true);
+  assert.equal(calls, 2);
+  assert.deepEqual(workspace.pages.inbox.selection.ids, ['new-row']);
 });

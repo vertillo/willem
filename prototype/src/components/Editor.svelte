@@ -23,7 +23,8 @@
   const advanced=[['albumartist','Album artist'],['date','Release date'],['track','Track number'],['tracktotal','Total tracks'],['disc','Disc number'],['disctotal','Total discs'],['composer','Composer'],['comment','Comment']];
   function duration(seconds) { if (!seconds) return '—'; return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'); }
   function change(field,value,clear=false){onChange({ids:bulk?editor.ids:[track.id],field,value,clear});}
-  let spotifyReference=$derived(candidates.some(candidate => candidate.provider === 'Spotify') && /^https:\/\/open\.spotify\.com\//i.test(lookup?.sourceUrl || ''));
+  const isSpotifyLink = value => /^https:\/\/open\.spotify\.com\//i.test(value);
+  let spotifyReference=$derived(candidates.some(candidate => candidate.provider === 'Spotify') && isSpotifyLink(lookup?.sourceUrl || ''));
   function find(){
     tab='matches';
     if (spotifyReference) onSearch?.([track.id], query, false, false, 'single', lookup.sourceUrl);
@@ -58,7 +59,7 @@
 <aside class="editor-panel" aria-label="Metadata editor" bind:this={panel}>
   <div class="editor-body">
   <div class="panel-heading"><h2 id="editor-heading" tabindex="-1">{bulk?'Edit '+total+' tracks':'Edit metadata'}</h2><button class="icon-button" aria-label="Close editor" onclick={onClose}><Icon name="close"/></button></div>
-  <div class="editor-track"><Artwork {track} cover={effective.cover} label="Proposed cover" large/><div><h3>{track.tags.title||track.path.split('/').at(-1)}</h3><p>{track.tags.artist||'Unknown artist'} · {track.format}{#if production} · {duration(track.duration)}{/if}</p>{#if production}<p>{track.tags.album || 'No album'}</p>{/if}</div></div>
+  <div class="editor-track"><Artwork {track} cover={effective.cover} label="Proposed cover" large/><div><h3>{track.tags.title||track.path.split('/').at(-1)}</h3><p>{track.tags.artist||'Unknown artist'} · {track.format}{production ? ' · ' + duration(track.duration) : ''}</p>{#if production}<p>{track.tags.album || 'No album'}</p>{/if}</div></div>
   {#if total>1 && !production}<div class="editor-scope">{#if !production}<label><input type="checkbox" bind:checked={bulk}/> Edit all {total} selected tracks</label><label for="active-track">Review one track</label><select id="active-track" value={track.id} onchange={e=>selectTrack(e.currentTarget.value)}>{#each selected as t}<option value={t.id}>{t.tags.title||t.path.split('/').at(-1)}</option>{/each}</select><label for="group-mode">Match grouping</label><select id="group-mode" value={editor.mode} onchange={e=>onMode(e.currentTarget.value)}><option value="single">Individual tracks</option><option value="album">Albums</option></select>{/if}
   {#if editor.mode==='album'}{#each groups as group}<p class="small">{group.id} · {group.trackIds.length} files{#if group.missingPositions.length} · Missing positions: {group.missingPositions.join(', ')}{/if}</p><details><summary>Review album mapping</summary><ul class="file-results">{#each selected.filter(t=>group.trackIds.includes(t.id)) as member}<li><span>{member.tags.title||'Untitled'}</span><span>{drafts[member.id]?.candidate?.tags.title||'Unmatched'}</span></li>{/each}</ul></details>{/each}{/if}</div>{/if}
   {#if inbox}
@@ -91,7 +92,11 @@
     <p class="small">{production ? 'Compare version and duration before choosing.' : 'Simulated suggestions. Compare version and duration before choosing.'}</p>
     <form class="candidate-search" onsubmit={e=>{e.preventDefault();find();}}><label for="candidate-query">Search another match</label><input id="candidate-query" bind:value={query} placeholder="Title or artist" maxlength="500"/><div class="button-row"><button class="primary" disabled={searching || !onSearch}>Find matches</button><button type="button" disabled={searching || !onSearch} onclick={()=>{tab='matches';onSearch(bulk?editor.ids:[track.id],'',true);}}>{production ? 'Identify by fingerprint' : 'Fingerprint demo'}</button></div></form>
     {#if production}
-      <form class="candidate-search source-lookup" onsubmit={event=>{event.preventDefault();onSearch([track.id], query, false, false, 'single', sourceUrl.trim());}}>
+      <form class="candidate-search source-lookup" onsubmit={event=>{
+        event.preventDefault();
+        const link = sourceUrl.trim();
+        onSearch([track.id], isSpotifyLink(link) ? query : '', false, false, 'single', link);
+      }}>
         <label for="source-link">Paste track or release link</label>
         <input id="source-link" type="url" autocomplete="off" maxlength="2048" bind:value={sourceUrl} placeholder="https://…" required/>
         <button disabled={searching || !sourceUrl.trim()}>Look up link</button>

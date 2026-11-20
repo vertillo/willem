@@ -219,6 +219,18 @@ func TestInboxExplicitApprovalSurvivesReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkStatus(reopened, "review")
+	preview, err = reopened.CreatePreview(ctx, changes.PreviewRequest{ScopeID: scope.ID, Operation: changes.Move}, occupied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = reopened.ApprovePreview(ctx, preview.ID, "a", occupied); err != nil {
+		t.Fatal(err)
+	}
+	checkStatus(reopened, "ready")
+	if _, err = reopened.db.ExecContext(ctx, "UPDATE tracks SET revision=revision+1 WHERE id='a'"); err != nil {
+		t.Fatal(err)
+	}
+	checkStatus(reopened, "review")
 }
 
 func TestGroupScopeIncludesAllFolderTracks(t *testing.T) {

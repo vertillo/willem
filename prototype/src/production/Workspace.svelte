@@ -25,7 +25,6 @@
   let saved = $state([]);
   let settings = $state(null);
   let facets = $state({});
-  let rowRequest = 0;
   let editorRequest = 0;
   let matchRequest = 0;
   const initialRoute = workspaceRoute(window.location.pathname);
@@ -98,6 +97,8 @@
         if (err.status === 401) report(err);
         else routeError = err.message;
       }
+    } else if (entry.view === 'preview') {
+      routeError = 'This review link is missing its identifier.';
     } else if (entry.track) {
       await openTrack(entry.track, null, false, entry.scopeId, entry.index, entry.total, entry.bulk, entry.tab, true, entry.page);
     }
@@ -266,18 +267,12 @@
   });
 
   async function readRange(range, accept) {
-    const request = ++rowRequest;
     const target = page;
     const result = await workspace.readRange(target, range);
-    if (!result || target !== page || !accept(result)) return null;
-    const selected = pages[target].selection;
-    const scope = selected.id;
-    const generation = selected.generation;
-    if (scope && result.items.length) {
-      const matches = await api.scopeMembership(scope, result.items.map(item => item.id));
-      if (request === rowRequest && target === page && selected.id === scope && selected.generation === generation && accept(result)) selected.ids = matches;
-    }
-    return { items: result.items.map(presentTrack), total: result.total };
+    if (!result) return null;
+    const accepts = () => target === page && accept(result);
+    const selected = await workspace.refreshRangeSelection(target, result.items.map(item => item.id), accepts);
+    return selected ? { items: result.items.map(presentTrack), total: result.total } : null;
   }
 
   function setFilters(field, value) {

@@ -281,7 +281,7 @@ type spotifyRecording struct{ providerResult }
 func (spotifyRecording) Recording(context.Context, string) ([]providers.Candidate, error) {
 	return []providers.Candidate{{
 		Source: "Spotify", RecordingID: "4WKGd7naDX5LV3YhNA57e9",
-		Tags: library.Tags{"title": {"Spotify-only value"}, "artist": {"Catalog Artist"}},
+		Tags: library.Tags{"title": {"Spotify-only value"}, "artist": {"Catalog Artist"}, "album": {"Live"}},
 	}}, nil
 }
 
@@ -291,7 +291,7 @@ type localCatalog struct {
 }
 
 func (p localCatalog) Search(_ context.Context, query providers.Query) ([]providers.Candidate, error) {
-	if query.Track != "Local Title" || query.Text != "" || query.Artist != "" {
+	if query.Track != "Local Title" || query.Text != "Refined lookup" || query.Artist != "" {
 		p.t.Errorf("independent catalog received a nonlocal query: %+v", query)
 	}
 	return []providers.Candidate{
@@ -309,15 +309,15 @@ func TestSpotifyLinkFindsWritableCatalogCandidates(t *testing.T) {
 	}, nil)
 	job, err := search.Start(ctx, jobs.SearchRequest{
 		ScopeID: scope.ID, Generation: scope.Generation, Mode: "single",
-		SourceURL: "https://open.spotify.com/track/4WKGd7naDX5LV3YhNA57e9",
+		SourceURL: "https://open.spotify.com/track/4WKGd7naDX5LV3YhNA57e9", Query: "Refined lookup",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	search.Wait()
 	result, err := db.SearchResults(ctx, job.ID, "track", 0, 10)
-	if err != nil || len(result.Items) != 3 || result.Items[0].Candidate.Source != "Spotify" {
-		t.Fatalf("expected Spotify reference and both catalog versions: %+v, %v", result, err)
+	if err != nil || len(result.Items) != 3 || result.Items[0].Candidate.Source != "Spotify" || result.Items[1].Candidate.RecordingID != "live" {
+		t.Fatalf("expected Spotify reference and the matching version first: %+v, %v", result, err)
 	}
 	if _, err = db.PickCandidate(ctx, "track", job.ID, result.Items[0].Candidate.Key(), 1, 0); !errors.Is(err, library.ErrInvalid) {
 		t.Fatalf("Spotify reference was selectable: %v", err)

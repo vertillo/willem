@@ -53,7 +53,7 @@ func (s *Store) CreateSearch(ctx context.Context, request jobs.SearchRequest) (j
 	if err != nil {
 		return job, err
 	}
-	if total == 0 || (request.SourceURL != "" && (total != 1 || request.Mode != "single" || request.Fingerprint || request.Query != "")) {
+	if total == 0 || (request.SourceURL != "" && (total != 1 || request.Mode != "single" || request.Fingerprint)) {
 		return job, library.ErrInvalid
 	}
 	job.Total = int(total)

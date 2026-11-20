@@ -7,7 +7,10 @@ import (
 	"willem/internal/providers"
 )
 
-type Input struct{ Track library.Track }
+type Input struct {
+	Track        library.Track
+	IncludeAlbum bool
+}
 
 type RankedCandidate struct {
 	Candidate      providers.Candidate `json:"candidate"`
@@ -16,9 +19,16 @@ type RankedCandidate struct {
 }
 
 func Rank(input Input, candidates []providers.Candidate) []RankedCandidate {
+	distance := func(candidate providers.Candidate) Distance {
+		d := TrackDistance(input.Track, candidate, true)
+		if album := firstOptional(input.Track.Tags, "album"); input.IncludeAlbum && album != nil && *album != "" {
+			d.add("album", StringDistance(album, firstOptional(candidate.Tags, "album")))
+		}
+		return d
+	}
 	results := make([]RankedCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
-		results = append(results, RankedCandidate{Candidate: candidate, Distance: TrackDistance(input.Track, candidate, true).Value()})
+		results = append(results, RankedCandidate{Candidate: candidate, Distance: distance(candidate).Value()})
 	}
 	sort.SliceStable(results, func(i, j int) bool { return results[i].Distance < results[j].Distance })
 	if len(results) > 0 {
@@ -26,7 +36,7 @@ func Rank(input Input, candidates []providers.Candidate) []RankedCandidate {
 		if len(results) > 1 {
 			second = &results[1].Distance
 		}
-		results[0].Recommendation = recommendation(TrackDistance(input.Track, results[0].Candidate, true), second)
+		results[0].Recommendation = recommendation(distance(results[0].Candidate), second)
 	}
 	return results
 }
