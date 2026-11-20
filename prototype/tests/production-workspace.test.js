@@ -163,3 +163,13 @@ test('presents the exact cover that will be written', () => {
   assert.equal(present('').coverChange, 'removed');
   assert.equal(presentPreviewItem({ before: {}, after: {}, edit: {} }).after.cover, null);
 });
+
+test('discards rows from a previous filter before the next read starts', async () => {
+  let finish;
+  const workspace = createWorkspace({ tracks: () => new Promise(resolve => { finish = resolve; }) });
+  const old = workspace.readRange('inbox', { offset: 0, limit: 100 });
+  workspace.setFilter('inbox', 'query', 'new');
+  finish({ items: [{ id: 'old' }], total: 1 });
+  assert.equal(await old, null);
+  assert.equal(workspace.pages.inbox.total, 0);
+});

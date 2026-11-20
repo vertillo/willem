@@ -265,16 +265,19 @@
     return () => { active = false; };
   });
 
-  async function readRange(range) {
+  async function readRange(range, accept) {
     const request = ++rowRequest;
     const target = page;
-    const { items, total } = await workspace.readRange(target, range);
+    const result = await workspace.readRange(target, range);
+    if (!result || target !== page || !accept(result)) return null;
     const selected = pages[target].selection;
-    if (selected.id && items.length) {
-      const matches = await api.scopeMembership(selected.id, items.map(item => item.id));
-      if (request === rowRequest && target === page && selected.id === pages[target].selection.id) selected.ids = matches;
+    const scope = selected.id;
+    const generation = selected.generation;
+    if (scope && result.items.length) {
+      const matches = await api.scopeMembership(scope, result.items.map(item => item.id));
+      if (request === rowRequest && target === page && selected.id === scope && selected.generation === generation && accept(result)) selected.ids = matches;
     }
-    return { items: items.map(presentTrack), total };
+    return { items: result.items.map(presentTrack), total: result.total };
   }
 
   function setFilters(field, value) {

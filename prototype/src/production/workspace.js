@@ -71,10 +71,12 @@ export function createWorkspace(api, pages = createPages()) {
     async readRange(view, { offset, limit }) {
       const token = ++readSequence[view];
       const response = await api.tracks(query(view), offset, limit);
-      if (token === readSequence[view]) pages[view].total = response.total;
+      if (token !== readSequence[view]) return null;
+      pages[view].total = response.total;
       return response;
     },
     setFilter(view, field, value) {
+      readSequence[view]++;
       if (field === 'reset') pages[view].filters = defaultFilters(view);
       else if (field === 'sort') pages[view].sort = value;
       else pages[view].filters[field] = value;
@@ -138,6 +140,7 @@ export function createWorkspace(api, pages = createPages()) {
     },
     restoreView(saved) {
       const { view, sort, search, ...filters } = saved.query;
+      readSequence[view]++;
       pages[view].filters = { ...defaultFilters(view), ...filters, query: search || '',
         ...('minScore' in filters ? { minScore: filters.minScore ?? '' } : {}),
         ...('maxScore' in filters ? { maxScore: filters.maxScore ?? '' } : {}),

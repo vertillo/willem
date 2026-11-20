@@ -1,7 +1,7 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import { audioFormats, nearestTrackId } from '../lib/library.js';
-  import { getWindow } from '../lib/window.js';
+  import { getWindow, planRowRange } from '../lib/window.js';
   import Artwork from './Artwork.svelte';
   import Icon from './Icon.svelte';
   let { readRange, page, filters, sort, filterOptions, reviewById, selection, list, onFilters, onSelection, onList, onEditTrack, onFindTrack, onEditSelection, onFindMatches, allIds = [], scale = false, scenario = 'normal', refreshKey = 0, busy, onMove,
@@ -22,7 +22,12 @@
   const extraLabels = { folder: 'Source folder', album: 'Album', year: 'Year', genre: 'Genre', provider: 'Match source' };
   let count = $derived(remote || scale ? total : Math.min(total, loaded));
   let windowRange = $derived(getWindow({ scrollTop, viewportHeight: height, rowHeight, count }));
-  let visible = $derived(cache.map((track,i)=>({ track, index: cacheOffset+i })).filter(row=>row.index>=windowRange.start && row.index<windowRange.end));
+  let visible = $derived(remote
+    ? Array.from({ length: windowRange.end - windowRange.start }, (_, position) => {
+      const index = windowRange.start + position;
+      return { track: cache[index - cacheOffset], index };
+    })
+    : cache.map((track, i) => ({ track, index: cacheOffset + i })).filter(row => row.index >= windowRange.start && row.index < windowRange.end));
   let hidden = $derived(remote ? selection.outsideFilter : selection.ids.filter(id=>!allIds.includes(id)).length);
   const labels = $derived({ review:'Needs review', ready:remote?'Approved · not moved':'Ready to move', blocked:'Blocked' });
   function duration(n) { if (!n) return '—'; return Math.floor(n/60)+':'+String(n%60).padStart(2,'0'); }
@@ -46,8 +51,16 @@
     try {
       if (!remote) await new Promise(resolve => setTimeout(resolve, 120));
       if (scenario === 'load error' && retry === 0) throw new Error('The next tracks could not be loaded. Try again.');
-      const result = await readRange({ offset, limit });
-      if (token !== request) return;
+      function accept(result) {
+        if (token !== request) return false;
+        if (!remote || restore && restoring || !result.total) return true;
+        const { start, end } = windowRange;
+        const resultEnd = offset + result.items.length;
+        const covered = start >= cacheOffset && end <= cacheOffset + cache.length;
+        return covered ? offset <= start && resultEnd >= end : offset < end && resultEnd > start;
+      }
+      const result = await readRange({ offset, limit }, accept);
+      if (!result || !accept(result)) return;
       cache = result.items;
       cacheOffset = offset;
       if (restore && restoring && box?.clientHeight) {
@@ -67,8 +80,13 @@
 
   function fetchAtPosition(restore) {
     const { start, end } = windowRange;
-    const offset = remote && !total ? Math.max(0, Math.floor(scrollTop / rowHeight) - 6) : start;
-    fetchRows(offset, Math.max(12, end - start), restore);
+    if (remote) {
+      const target = total ? start : Math.max(0, Math.floor(scrollTop / rowHeight) - 6);
+      const range = planRowRange({ start: target, end: total ? end : target }, total || target + 100);
+      void fetchRows(range.offset, range.limit, restore);
+    } else {
+      void fetchRows(start, Math.max(12, end - start), restore);
+    }
   }
 
   $effect(() => {
@@ -79,8 +97,12 @@
       if (reset) {
         loaded = 12;
         cache = [];
+        cacheOffset = 0;
       }
-      if (remote) scrollTop = reset ? 0 : list.scrollTop;
+      if (remote) {
+        scrollTop = reset ? 0 : list.scrollTop;
+        if (reset && box) box.scrollTop = 0;
+      }
       else if (!scale) {
         scrollTop = positionFor(currentIds, priorIds, reset);
         loaded = Math.min(Math.max(12, currentIds.length), Math.max(loaded, Math.ceil((scrollTop + height) / rowHeight) + 1));
@@ -94,8 +116,13 @@
 
   $effect(() => {
     const { start, end } = windowRange;
-    if (total && !loading && !error && (start < cacheOffset || end > cacheOffset + cache.length))
+    if (!total || loading || error) return;
+    if (remote) {
+      const range = planRowRange({ start, end }, total, cacheOffset, cache.length);
+      if (range) untrack(() => fetchRows(range.offset, range.limit));
+    } else if (start < cacheOffset || end > cacheOffset + cache.length) {
       untrack(() => fetchRows(start, Math.max(12, end - start)));
+    }
   });
 
   function stopRestore() { restoring = false; }
@@ -122,9 +149,13 @@
       visibleBox = true;
       height = size;
       if (remote && restore) {
+        scrollTop = scrollTop * next / rowHeight;
         rowHeight = next;
-        restoring = true;
-        fetchAtPosition(true);
+        if (!restoring) {
+          box.scrollTop = scrollTop;
+          scrollTop = box.scrollTop;
+          recordPosition();
+        }
       } else if (!scale && restore) {
         restoring = true;
         rowHeight = next;
@@ -226,7 +257,8 @@
       <thead><tr><th class="check-col"><span class="sr-only">Select</span></th><th class="title-col">Title</th><th class="album-col">Album</th><th class="time-col">Time</th>{#if inbox}<th class="status-col">Status</th>{/if}{#if !scale}<th class="actions-col"><span class="sr-only">Actions</span></th>{/if}</tr></thead>
       <tbody>
         {#if windowRange.paddingTop}<tr aria-hidden="true" class="spacer"><td style:height={windowRange.paddingTop+'px'}></td></tr>{/if}
-        {#each visible as {track,index} (track.id)}
+        {#each visible as {track,index} (track?.id ?? index)}
+          {#if track}
           {@const trackTitle = track.tags.title || track.path.split('/').at(-1)}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (The checkbox is the keyboard-accessible selection control.) -->
           <tr data-track-id={track.id} class:selectable={!scale && !selectionLocked} class:selected={selection.ids.includes(track.id)} aria-rowindex={index+2}
@@ -248,6 +280,9 @@
               </td>
             {/if}
           </tr>
+          {:else}
+            <tr aria-hidden="true" class="spacer"><td style:height={rowHeight+'px'}></td></tr>
+          {/if}
         {/each}
         {#if windowRange.paddingBottom}<tr aria-hidden="true" class="spacer"><td style:height={windowRange.paddingBottom+'px'}></td></tr>{/if}
       </tbody>

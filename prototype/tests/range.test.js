@@ -53,3 +53,13 @@ test('initial demo includes serializable full workflow state',()=>{
   assert.equal(state.settings.pattern,'{artist} - {title}');
   assert.equal('password' in state,false);
 });
+
+test('prefetch reuses room around the view and keeps row reads bounded', () => {
+  assert.deepEqual(windows.planRowRange({ start: 0, end: 0 }, 0), { offset: 0, limit: 100 });
+  assert.equal(windows.planRowRange({ start: 51, end: 71 }, 500, 0, 100), null);
+  const next = windows.planRowRange({ start: 67, end: 87 }, 500, 0, 100);
+  assert.deepEqual(next, { offset: 27, limit: 100 });
+  assert.equal(windows.planRowRange({ start: 51, end: 71 }, 500, next.offset, 100), null);
+  assert.deepEqual(windows.planRowRange({ start: 480, end: 500 }, 500, 0, 100), { offset: 400, limit: 100 });
+  assert.equal(windows.planRowRange({ start: 480, end: 500 }, 500, 400, 100), null);
+});
