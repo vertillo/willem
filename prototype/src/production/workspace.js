@@ -1,6 +1,15 @@
 import { defaultFilters } from '../lib/library.js';
 import { createDraft } from '../lib/editing.js';
 
+export function workspaceRoute(path, collection = 'inbox') {
+  if (path === '/settings' || path === '/history') return { page: collection, view: path.slice(1) };
+  return { page: path === '/library' ? 'library' : 'inbox', view: 'list' };
+}
+
+export function workspaceURL(page, view) {
+  return '/' + (view === 'settings' || view === 'history' ? view : page);
+}
+
 export function createPages() {
   return Object.fromEntries(['inbox', 'library'].map(view => [view, {
     filters: defaultFilters(view),

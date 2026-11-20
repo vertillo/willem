@@ -8,7 +8,7 @@
   import History from './History.svelte';
   import { updateDraft } from '../lib/editing.js';
   import { createAPI } from './api.js';
-  import { createPages, createWorkspace, presentTrack, presentDraft, presentCandidate } from './workspace.js';
+  import { createPages, createWorkspace, workspaceRoute, workspaceURL, presentTrack, presentDraft, presentCandidate } from './workspace.js';
 
   let { session, theme, onTheme, onLock, onExpired, error: sessionError = '' } = $props();
   const api = createAPI(() => session.csrfToken);
@@ -17,8 +17,9 @@
   let settings = $state(null);
   let facets = $state({});
   let rowRequest = 0;
-  let page = $state('inbox');
-  let view = $state('list');
+  const initialRoute = workspaceRoute(window.location.pathname);
+  let page = $state(initialRoute.page);
+  let view = $state(initialRoute.view);
   let error = $state('');
   let notice = $state('');
   let revision = $state(0);
@@ -49,8 +50,7 @@
   }
 
   function resolveHistory() {
-    const entry = history.state?.willem;
-    if (!entry) return;
+    const entry = history.state?.willem ?? workspaceRoute(window.location.pathname);
     page = entry.page;
     view = entry.view;
     if (entry.previewId) api.preview(entry.previewId).then(value => preview = value).catch(report);
@@ -59,7 +59,7 @@
   }
 
   onMount(() => {
-    history.replaceState({ willem: { page, view } }, '');
+    history.replaceState({ willem: { page, view } }, '', workspaceURL(page, view));
     api.views().then(value => saved = value).catch(report);
     api.settings().then(value => settings = value).catch(report);
     api.activeJobs().then(items => {
@@ -149,7 +149,7 @@
     page = target;
     view = section;
     editor = null;
-    history.pushState({ willem: { page, view } }, '');
+    history.pushState({ willem: { page, view } }, '', workspaceURL(page, view));
     await tick();
     heading?.focus();
   }
@@ -222,7 +222,7 @@
       tab = 'edit';
       matchResult = null;
       api.latestSearch(id).then(({ jobId }) => { if (jobId) return loadMatches(jobId, id); }).catch(report);
-      if (record) history.pushState({ willem: { page, view, track: id } }, '');
+      if (record) history.pushState({ willem: { page, view, track: id } }, '', workspaceURL(page, view));
       await tick();
       document.getElementById('editor-heading')?.focus({ preventScroll: true });
     } catch (err) { report(err); }
@@ -274,7 +274,7 @@
   async function closeEditor() {
     if (!await flush()) return;
     editor = null;
-    history.replaceState({ willem: { page, view } }, '');
+    history.replaceState({ willem: { page, view } }, '', workspaceURL(page, view));
     await tick();
     document.getElementById(returnFocus)?.focus({ preventScroll: true });
   }
@@ -345,7 +345,7 @@
       previewOffset = 0;
       previewTrack = null;
       view = 'preview';
-      history.pushState({ willem: { page, view, previewId: preview.id } }, '');
+      history.pushState({ willem: { page, view, previewId: preview.id } }, '', workspaceURL(page, view));
     } catch (err) { report(err); }
   }
 
@@ -390,7 +390,7 @@
         drafts[editor.id] = presentDraft(updated);
       }
     }
-    history.replaceState({ willem: { page, view, track: editor?.id } }, '');
+    history.replaceState({ willem: { page, view, track: editor?.id } }, '', workspaceURL(page, view));
     await tick();
     document.getElementById('editor-heading')?.focus({ preventScroll: true });
   }
@@ -401,7 +401,7 @@
     try {
       job = await api.confirmPreview(preview.id, preview.version);
       view = 'history';
-      history.pushState({ willem: { page, view } }, '');
+      history.pushState({ willem: { page, view } }, '', workspaceURL(page, view));
       revision++;
       editor = null;
     } catch (err) { report(err); }
@@ -439,7 +439,7 @@
       previewOffset = 0;
       page = preview.operation === 'move' ? 'inbox' : 'library';
       view = 'preview';
-      history.pushState({ willem: { page, view, previewId: preview.id } }, '');
+      history.pushState({ willem: { page, view, previewId: preview.id } }, '', workspaceURL(page, view));
     } catch (err) { report(err); }
   }
 

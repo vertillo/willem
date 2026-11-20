@@ -102,13 +102,16 @@ func New(cfg Config) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+	serveApp := func(w http.ResponseWriter, r *http.Request) {
 		if _, err := fs.Stat(static, "app.html"); err != nil {
 			http.Error(w, "The application assets are unavailable.", http.StatusServiceUnavailable)
 			return
 		}
 		http.ServeFileFS(w, r, static, "app.html")
-	})
+	}
+	for _, path := range []string{"/{$}", "/inbox", "/library", "/settings", "/history"} {
+		mux.HandleFunc("GET "+path, serveApp)
+	}
 	files := http.FileServerFS(static)
 	mux.Handle("GET /assets/", files)
 	mux.Handle("GET /favicon.svg", files)

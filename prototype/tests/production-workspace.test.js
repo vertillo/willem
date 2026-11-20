@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { effectiveTrack } from '../src/lib/editing.js';
-import { createWorkspace, presentDraft } from '../src/production/workspace.js';
+import { createWorkspace, presentDraft, workspaceRoute, workspaceURL } from '../src/production/workspace.js';
 
 test('reads only the requested window and restores the scroll anchor', async () => {
   const calls = [];
@@ -84,4 +84,14 @@ test('opens the next preview awaiting approval across pages', async () => {
   const next = await workspace.nextApproval('preview', 0, 'approved');
   assert.equal(next.offset, 30);
   assert.equal(next.trackId, 'later');
+});
+
+
+test('restores the navigation section from each direct URL', () => {
+  for (const path of ['/inbox', '/library', '/settings', '/history']) {
+    const { page, view } = workspaceRoute(path);
+    assert.equal(workspaceURL(page, view), path);
+    assert.equal(new URL(workspaceURL(page, view), 'https://willem.example/').origin, 'https://willem.example');
+  }
+  assert.deepEqual(workspaceRoute('/'), { page: 'inbox', view: 'list' });
 });
