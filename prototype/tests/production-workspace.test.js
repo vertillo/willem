@@ -95,3 +95,14 @@ test('restores the navigation section from each direct URL', () => {
   }
   assert.deepEqual(workspaceRoute('/'), { page: 'inbox', view: 'list' });
 });
+
+test('loads only the current track results when older responses arrive late', async () => {
+  let finishOld;
+  const workspace = createWorkspace({ candidates: (job, track) => track === 'old'
+    ? new Promise(resolve => finishOld = resolve) : Promise.resolve({ items: [], sources: { Deezer: 'available' } }) });
+  const old = workspace.matches('job', 'old');
+  const current = workspace.matches('job', 'current');
+  finishOld({ items: [], sources: {} });
+  assert.equal(await old, null);
+  assert.deepEqual((await current).candidatesById, { current: [] });
+});

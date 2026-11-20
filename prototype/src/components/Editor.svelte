@@ -3,7 +3,7 @@
   import Icon from './Icon.svelte';
   import Artwork from './Artwork.svelte';
   import { effectiveTrack,bulkValues,groupSelection,matchNeedsReview } from '../lib/editing.js';
-  let { tracks, drafts, editor, search, scenario, inbox = false, review, tab = $bindable('edit'), bulk = $bindable(false), onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onNext, albumGroup, folderGroup, onGroup, duplicates, onOpenFile, onCover, onProviderCover, production = false, remoteNavigation = null, scopeCount = null, scopeValues = null } = $props();
+  let { tracks, drafts, editor, search, scenario, inbox = false, review, tab = $bindable('edit'), bulk = $bindable(false), onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onNext, albumGroup, folderGroup = [], onGroup, duplicates, onOpenFile, onCover, onProviderCover, production = false, remoteNavigation = null, scopeCount = null, scopeValues = null } = $props();
   let query=$state('');
   let selected=$derived(editor.ids.map(id=>tracks.find(t=>t.id===id)).filter(Boolean));
   let track=$derived(tracks.find(t=>t.id===editor.activeId)||selected[0]);
@@ -18,7 +18,7 @@
   let groups=$derived(groupSelection(selected,editor.mode));
   const mainFields=[['title','Title'],['artist','Artist'],['album','Album'],['year','Year'],['genre','Genre']];
   const advanced=[['albumartist','Album artist'],['date','Release date'],['track','Track number'],['tracktotal','Total tracks'],['disc','Disc number'],['disctotal','Total discs'],['composer','Composer'],['comment','Comment']];
-  function duration(seconds) { return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'); }
+  function duration(seconds) { if (!seconds) return '—'; return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'); }
   function change(field,value,clear=false){onChange({ids:bulk?editor.ids:[track.id],field,value,clear});}
   function find(){tab='matches';onSearch?.(bulk?editor.ids:[track.id],query);}
   function labelValue(field){return values[field]?.mixed?'':(values[field]?.value??'');}
@@ -51,17 +51,17 @@
   <div class="editor-body">
   <div class="panel-heading"><h2 id="editor-heading" tabindex="-1">{bulk?'Edit '+total+' tracks':'Edit metadata'}</h2><button class="icon-button" aria-label="Close editor" onclick={onClose}><Icon name="close"/></button></div>
   <div class="editor-track"><Artwork {track} cover={effective.cover} label="Proposed cover" large/><div><h3>{track.tags.title||track.path.split('/').at(-1)}</h3><p>{track.tags.artist||'Unknown artist'} · {track.format}</p></div></div>
-  {#if total>1}<div class="editor-scope">{#if !production}<label><input type="checkbox" bind:checked={bulk}/> Edit all {total} selected tracks</label>{/if}<label for="active-track">Review one track</label><select id="active-track" value={track.id} onchange={e=>selectTrack(e.currentTarget.value)}>{#each selected as t}<option value={t.id}>{t.tags.title||t.path.split('/').at(-1)}</option>{/each}</select><label for="group-mode">Match grouping</label><select id="group-mode" value={editor.mode} onchange={e=>onMode(e.currentTarget.value)}><option value="single">Individual tracks</option><option value="album">Albums</option></select>
+  {#if total>1 && (!production || editor.mode==='album')}<div class="editor-scope">{#if !production}<label><input type="checkbox" bind:checked={bulk}/> Edit all {total} selected tracks</label><label for="active-track">Review one track</label><select id="active-track" value={track.id} onchange={e=>selectTrack(e.currentTarget.value)}>{#each selected as t}<option value={t.id}>{t.tags.title||t.path.split('/').at(-1)}</option>{/each}</select><label for="group-mode">Match grouping</label><select id="group-mode" value={editor.mode} onchange={e=>onMode(e.currentTarget.value)}><option value="single">Individual tracks</option><option value="album">Albums</option></select>{/if}
   {#if editor.mode==='album'}{#each groups as group}<p class="small">{group.id} · {group.trackIds.length} files{#if group.missingPositions.length} · Missing positions: {group.missingPositions.join(', ')}{/if}</p><details><summary>Review album mapping</summary><ul class="file-results">{#each selected.filter(t=>group.trackIds.includes(t.id)) as member}<li><span>{member.tags.title||'Untitled'}</span><span>{drafts[member.id]?.candidate?.tags.title||'Unmatched'}</span></li>{/each}</ul></details>{/each}{/if}</div>{/if}
   {#if inbox}
-    {#each [['album', 'Review album', albumGroup], ['folder', 'Review source folder', folderGroup]] as [kind, label, members]}
+    {#each (production ? [['album', 'Album tracks', albumGroup]] : [['album', 'Review album', albumGroup], ['folder', 'Review source folder', folderGroup]]) as [kind, label, members]}
       {#if members.length > 1}
         <details class="review-group">
           <summary>{label} · {members.length} tracks</summary>
           <ul class="file-results">{#each members as member (member.id)}
             <li><span>{member.tags.title || member.path.split('/').at(-1)}</span></li>
           {/each}</ul>
-          <button disabled={searching} onclick={()=>onGroup(kind)}>Edit group tags</button>
+          <button disabled={searching} onclick={()=>onGroup(kind)}>{production ? 'Edit album tags' : 'Edit group tags'}</button>
         </details>
       {/if}
     {/each}
@@ -82,19 +82,29 @@
   {#if tab==='matches'}
     <p class="small">{production ? 'Compare version and duration before choosing.' : 'Simulated suggestions. Compare version and duration before choosing.'}</p>
     <form class="candidate-search" onsubmit={e=>{e.preventDefault();find();}}><label for="candidate-query">Search another match</label><input id="candidate-query" bind:value={query} placeholder="Title or artist" maxlength="500"/><div class="button-row"><button class="primary" disabled={searching || !onSearch}>Find matches</button><button type="button" disabled={searching || !onSearch} onclick={()=>{tab='matches';onSearch(bulk?editor.ids:[track.id],'',true);}}>{production ? 'Identify by fingerprint' : 'Fingerprint demo'}</button></div></form>
+    {#if production && total > 1}<button disabled={searching} onclick={()=>onSearch(editor.ids, '', false, false, 'album')}>Match selected tracks as an album</button>
+      <p class="small">Match each track to its position on the release.</p>
+    {/if}
     {#if scenario==='provider unavailable'}<p class="message">Spotify is unavailable in this scenario. Other enabled sources are used.</p>{/if}
     {#if production && search?.sources && Object.values(search.sources).some(value=>value!=='available')}<p class="message">{Object.entries(search.sources).filter(([,value])=>value!=='available').map(([name,value])=>name+' '+value).join(' · ')}</p>{/if}
     {#if !searching&&search&&candidates.length===0}<div class="empty compact"><h3>No matches found</h3><p>You can try another search or edit tags manually.</p><button onclick={()=>tab='edit'}>Edit manually</button></div>{/if}
     <div class="candidates">{#each candidates as candidate}
-      <div class="candidate-result"><button class="candidate" class:chosen={draft?.candidate?.id===candidate.id} aria-pressed={draft?.candidate?.id===candidate.id} onclick={()=>onPick(track.id,candidate)}>
-        <span class="candidate-top"><strong>{candidate.tags.title}</strong><span>Similarity {candidate.score}/100</span></span><span>{candidate.tags.artist} · {candidate.tags.album}</span><span class="small source-label"><Icon name={candidate.provider} size={16}/>{candidate.provider} · {candidate.version} · {duration(candidate.duration)}</span>
+      {@const selectedMatch = draft?.candidate?.id === candidate.id}
+      {@const reference = production && candidate.provider === 'Spotify'}
+      <article class="candidate" class:chosen={selectedMatch}>
+        <div class="match-details">
+          {#if production && candidate.cover}<Artwork {track} cover={candidate.cover} label={candidate.provider + ' cover'}/>{/if}
+          <div class="candidate-top"><strong>{candidate.tags.title}</strong><span>{[candidate.tags.artist, candidate.tags.album].filter(Boolean).join(' · ')}</span></div>
+        </div>
+        <span class="small source-label"><Icon name={candidate.provider} size={16}/>{candidate.provider} · {candidate.version} · {duration(candidate.duration)} · {candidate.score}/100</span>
         {#if matchNeedsReview(track,candidate)}<span class="warning">Different duration · review this version</span>{/if}
-        <span class="candidate-state">{candidate.provider === 'Spotify' && production ? 'Reference only' : draft?.candidate?.id===candidate.id?'Selected proposal':'Use this match'}</span>
-      </button>{#if production && candidate.sourceUrl}<a class="small source-label" href={candidate.sourceUrl} target="_blank" rel="noreferrer">Open on {candidate.provider}</a>{/if}
-      {#if production && candidate.cover}
-        <Artwork {track} cover={candidate.cover} label={candidate.provider + ' cover'}/>
-        {#if candidate.provider === 'MusicBrainz' && onProviderCover}<button class="text-button" onclick={()=>onProviderCover(track.id,candidate.cover)}>Use this cover if permitted</button>{/if}
-      {/if}</div>
+        <div class="match-actions">
+          {#if reference}<span class="small">Reference only</span>
+          {:else}<button class="text-button candidate-state" aria-pressed={selectedMatch} onclick={()=>onPick(track.id,candidate)}>{selectedMatch ? 'Selected proposal' : 'Use this match'}</button>{/if}
+          {#if production && candidate.sourceUrl}<a class="small" href={candidate.sourceUrl} target="_blank" rel="noreferrer">Open on {candidate.provider}</a>{/if}
+          {#if production && candidate.cover && candidate.provider === 'MusicBrainz' && onProviderCover}<button class="text-button" onclick={()=>onProviderCover(track.id,candidate.cover)}>Use this cover if permitted</button>{/if}
+        </div>
+      </article>
     {/each}</div>
   {:else}
     {#if draft?.candidate}<div class="selected-match"><strong class="source-label"><Icon name={draft.candidate.provider} size={16}/>{draft.candidate.provider} · Similarity {draft.candidate.score}/100</strong><span>{draft.candidate.version}</span><button class="text-button" onclick={()=>tab='matches'}>Change match</button></div>{:else}<div class="manual-note">Manual editing · no match needed <button class="text-button" disabled={!onSearch} onclick={find}>Find matches</button></div>{/if}
@@ -131,3 +141,20 @@
     {/if}
   </div>
 </aside>
+
+<style>
+  .candidate {
+    background: var(--surface);
+    border: var(--stroke);
+    border-radius: var(--control-radius, 12px);
+  }
+  .match-details, .match-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .candidate-top { min-width: 0; overflow-wrap: anywhere; }
+  .match-actions { flex-wrap: wrap; }
+  .match-actions a { padding-block: 12px; }
+  .match-actions button { margin: 0; }
+</style>

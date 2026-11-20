@@ -8,7 +8,7 @@
   import History from './History.svelte';
   import { updateDraft } from '../lib/editing.js';
   import { createAPI } from './api.js';
-  import { createPages, createWorkspace, workspaceRoute, workspaceURL, presentTrack, presentDraft, presentCandidate } from './workspace.js';
+  import { createPages, createWorkspace, workspaceRoute, workspaceURL, presentTrack, presentDraft } from './workspace.js';
 
   let { session, theme, onTheme, onLock, onExpired, error: sessionError = '' } = $props();
   const api = createAPI(() => session.csrfToken);
@@ -17,6 +17,8 @@
   let settings = $state(null);
   let facets = $state({});
   let rowRequest = 0;
+  let editorRequest = 0;
+  let matchRequest = 0;
   const initialRoute = workspaceRoute(window.location.pathname);
   let page = $state(initialRoute.page);
   let view = $state(initialRoute.view);
@@ -96,31 +98,40 @@
       try {
         searchJob = await api.job(current.id);
         if (editor && searchJob.completed !== current.completed) await loadMatches(current.id, editor.id);
+        if (searchJob.status === 'failed') error = searchJob.message || 'The search could not finish.';
       } catch (err) { report(err); }
     }, 1000);
     return () => clearTimeout(timer);
   });
 
   async function loadMatches(jobId, trackId) {
+    const request = ++matchRequest;
+    const currentEditor = editor;
     try {
-      const result = await api.candidates(jobId, trackId);
-      if (editor?.id !== trackId) return;
-      const items = result.items.map(item => presentCandidate(item, jobId, trackId));
-      matchResult = { candidatesById: { [trackId]: items }, sources: result.sources };
+      const result = await workspace.matches(jobId, trackId);
+      if (result && editor === currentEditor && editor?.id === trackId && request === matchRequest) matchResult = result;
     } catch (err) {
       if (err.status !== 404) report(err);
     }
   }
 
-  async function searchTracks(ids, query = '', fingerprint = false, selected = false) {
+  async function searchTracks(ids, query = '', fingerprint = false, selected = false, mode = 'single', sourceUrl = '') {
     if (!await flush()) return;
     try {
-      const scopeId = selected ? active.selection.id : bulk && editor?.scopeId ? editor.scopeId : null;
+      const scopeId = selected ? active.selection.id : !sourceUrl && (bulk || mode === 'album') ? editor?.scopeId : null;
       const scope = scopeId ? { id: scopeId, ...(await api.scopeTracks(scopeId, 0, 1)) }
         : await api.createScope({ query: workspace.query(page), ids: ids || [editor.id] });
-      if (editor) tab = 'matches';
+      if (!scopeId && !editor) return;
+      if (selected && scope.items.length) {
+        await openTrack(scope.items[0].id, null, true, scopeId, 0, scope.total, false, 'matches', false);
+      }
+      if (editor) {
+        tab = 'matches';
+        editor.mode = mode;
+      }
+      matchRequest++;
       matchResult = null;
-      searchJob = await api.search({ scopeId: scope.id, generation: scope.generation, mode: editor?.mode || 'single', query, fingerprint });
+      searchJob = await api.search({ scopeId: scope.id, generation: scope.generation, mode, query, fingerprint, ...(sourceUrl ? { sourceUrl } : {}) });
     } catch (err) { report(err); }
   }
 
@@ -146,6 +157,7 @@
 
   async function navigate(target, section = 'list') {
     if (!await flush()) return;
+    editorRequest++;
     page = target;
     view = section;
     editor = null;
@@ -200,11 +212,12 @@
     active.selection = { id: '', selected: 0, outsideFilter: 0, ids: [] };
   }
 
-  async function openTrack(id, trigger, record = true, scopeId = null, index = 0, total = 1, editAll = false) {
-    if (!await flush()) return;
+  async function openTrack(id, trigger, record = true, scopeId = null, index = 0, total = 1, editAll = false, startTab = 'edit', readMatches = true) {
+    const request = ++editorRequest;
+    if (!await flush() || request !== editorRequest) return;
     try {
-      const [track, draft, album, folder, duplicates] = await Promise.all([
-        api.track(id), api.draft(id), api.related(id, 'album'), api.related(id, 'folder'), api.related(id, 'duplicates'),
+      const [track, draft, album, duplicates] = await Promise.all([
+        api.track(id), api.draft(id), api.related(id, 'album'), api.related(id, 'duplicates'),
       ]);
       if (!scopeId && active.selection.id && active.selection.ids.includes(id)) {
         const position = await api.scopePosition(active.selection.id, id);
@@ -212,16 +225,20 @@
         index = position.position;
         total = position.total;
       }
+      if (request !== editorRequest) return;
       page = track.root;
       view = 'list';
       returnFocus = trigger || returnFocus;
       drafts = { [id]: presentDraft(draft) };
       editor = { id, tracks: [presentTrack(track)], draft, scopeId, index, total, mode: 'single',
-        album: album.map(presentTrack), folder: folder.map(presentTrack), duplicates: duplicates.map(presentTrack) };
+        album: album.map(presentTrack), duplicates: duplicates.map(presentTrack) };
       bulk = editAll;
-      tab = 'edit';
+      tab = startTab;
       matchResult = null;
-      api.latestSearch(id).then(({ jobId }) => { if (jobId) return loadMatches(jobId, id); }).catch(report);
+      const match = ++matchRequest;
+      if (readMatches) api.latestSearch(id).then(({ jobId }) => {
+        if (jobId && match === matchRequest && request === editorRequest) return loadMatches(jobId, id);
+      }).catch(report);
       if (record) history.pushState({ willem: { page, view, track: id } }, '', workspaceURL(page, view));
       await tick();
       document.getElementById('editor-heading')?.focus({ preventScroll: true });
@@ -256,8 +273,9 @@
     const next = editor.index + direction;
     if (next < 0 || next >= editor.total) return;
     try {
-      const { items, total } = await api.scopeTracks(editor.scopeId, next, 1);
-      if (items.length) await openTrack(items[0].id, null, false, editor.scopeId, next, total);
+      const current = editor;
+      const { items, total } = await api.scopeTracks(current.scopeId, next, 1);
+      if (items.length && editor === current) await openTrack(items[0].id, null, false, current.scopeId, next, total, false, tab);
     } catch (err) { report(err); }
   }
 
@@ -265,14 +283,17 @@
     if (!await flush()) return;
     if (!editor?.scopeId) { notice = 'Draft saved.'; return; }
     try {
-      const next = await workspace.nextReview(editor.scopeId, editor.index);
-      if (next) await openTrack(next.track.id, null, false, editor.scopeId, next.index, editor.total);
+      const current = editor;
+      const next = await workspace.nextReview(current.scopeId, current.index);
+      if (editor !== current) return;
+      if (next) await openTrack(next.track.id, null, false, current.scopeId, next.index, current.total, false, tab);
       else notice = 'Draft saved. No more selected tracks to review.';
     } catch (err) { report(err); }
   }
 
   async function closeEditor() {
     if (!await flush()) return;
+    editorRequest++;
     editor = null;
     history.replaceState({ willem: { page, view } }, '', workspaceURL(page, view));
     await tick();
@@ -552,16 +573,16 @@
               savedViews={saved.filter(item => item.query.view === page)} onSaveView={name => { void saveView(name); return true; }}
               onChangeView={changeView} onRestoreView={saved => { workspace.restoreView(saved); void workspace.updateScopeFilter(page).catch(report); }}/>
           {/key}
-          {#if editor}
+          {#if editor}{#key editor.id}
             <Editor tracks={editor.tracks} {drafts} editor={{ ids: [editor.id], activeId: editor.id, mode: editor.mode }}
               inbox={page === 'inbox'} production bind:tab bind:bulk
               search={matchResult || searchJob ? { ...matchResult, status: searchJob?.status, cursor: searchJob?.completed, total: searchJob?.total } : null}
               onSearch={searchTracks} onPick={pickCandidate} onCancelSearch={cancelSearch} onCover={coverDraft} onProviderCover={chooseProviderCover} onPreview={openPreview}
               remoteNavigation={{ index: editor.index, step: stepEditor }} scopeCount={editor.total} {scopeValues}
-              albumGroup={editor.album} folderGroup={editor.folder} duplicates={editor.duplicates}
+              albumGroup={editor.album} duplicates={editor.duplicates}
               onClose={closeEditor} onActive={openTrack} onOpenFile={openTrack} onNext={saveAndNext}
               onChange={changeDraft} onMode={mode => editor.mode = mode} onGroup={openGroup}/>
-          {/if}
+          {/key}{/if}
         </div>
       {/if}
     </main>

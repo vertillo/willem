@@ -35,6 +35,7 @@ export function createWorkspace(api, pages = createPages()) {
     Object.assign(pages[view].list, change);
   }
 
+  let matchSequence = 0;
   const readSequence = { inbox: 0, library: 0 };
 
   return {
@@ -56,6 +57,11 @@ export function createWorkspace(api, pages = createPages()) {
     async selectAll(view) {
       const result = await api.createScope({ query: query(view), all: true });
       Object.assign(pages[view].selection, result, { ids: [] });
+    },
+    async matches(jobId, trackId) {
+      const token = ++matchSequence;
+      const { items, sources } = await api.candidates(jobId, trackId);
+      return token === matchSequence ? { candidatesById: { [trackId]: items.map(item => presentCandidate(item, jobId, trackId)) }, sources } : null;
     },
     async refreshSelection(view) {
       const current = pages[view].selection;
