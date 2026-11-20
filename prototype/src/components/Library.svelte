@@ -5,7 +5,7 @@
   import Artwork from './Artwork.svelte';
   import Icon from './Icon.svelte';
   let { readRange, page, filters, sort, filterOptions, reviewById, selection, list, onFilters, onSelection, onList, onEditTrack, onFindTrack, onEditSelection, onFindMatches, allIds = [], scale = false, scenario = 'normal', refreshKey = 0, busy, onMove,
-    savedViews, onSaveView, onRestoreView, onChangeView, remoteTotal = null, onToggle, onSelectAll, onScan, scanning = false } = $props();
+    savedViews, onSaveView, onRestoreView, onChangeView, remoteTotal = null, onToggle, onSelectAll, onScan, scanning = false, selectionLocked = false } = $props();
   let box = $state(), height = $state(470), rowHeight = $state(matchMedia('(max-width:760px)').matches ? 80 : 64);
   let remote = $derived(remoteTotal !== null);
   let total = $derived(remote ? remoteTotal : scale ? 100000 : allIds.length);
@@ -26,7 +26,7 @@
   let hidden = $derived(remote ? selection.outsideFilter : selection.ids.filter(id=>!allIds.includes(id)).length);
   const labels = { review:'Needs review', ready:'Ready to move', blocked:'Blocked' };
   function duration(n) { if (!n) return '—'; return Math.floor(n/60)+':'+String(n%60).padStart(2,'0'); }
-  function toggle(id) { if(remote){ onToggle(id); return; } onSelection(selection.ids.includes(id) ? selection.ids.filter(x=>x!==id) : [...selection.ids,id]); }
+  function toggle(id) { if(selectionLocked) return; if(remote){ onToggle(id); return; } onSelection(selection.ids.includes(id) ? selection.ids.filter(x=>x!==id) : [...selection.ids,id]); }
   function recordPosition() {
     onList({ scrollTop, loadedCount: loaded, anchorId: (remote ? cache[Math.floor(scrollTop / rowHeight) - cacheOffset]?.id : allIds[Math.floor(scrollTop / rowHeight)]) ?? null,
       anchorOffset: Math.round(scrollTop % rowHeight) });
@@ -206,7 +206,7 @@
       {/each}
     </details>
     <div class="selection-bar"><div aria-live="polite"><strong>{selectedCount ? selectedCount+' selected' : 'Select tracks to get started'}</strong>{#if hidden}<span class="muted"> · {hidden} outside this filter</span>{/if}</div>
-      <div class="selection-options"><button class="text-button" disabled={!total} onclick={()=>remote?onSelectAll():onSelection([...allIds])}>Select all {total} results</button>{#if selectedCount}<button class="text-button" onclick={()=>onSelection([])}>Clear</button>{/if}</div>
+      <div class="selection-options"><button class="text-button" disabled={!total || selectionLocked} onclick={()=>remote?onSelectAll():onSelection([...allIds])}>Select all {total} results</button>{#if selectedCount}<button class="text-button" disabled={selectionLocked} onclick={()=>onSelection([])}>Clear</button>{/if}</div>
     </div>
     <div class="bulk-actions">
       {#if inbox}
@@ -229,9 +229,9 @@
         {#each visible as {track,index} (track.id)}
           {@const trackTitle = track.tags.title || track.path.split('/').at(-1)}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (The checkbox is the keyboard-accessible selection control.) -->
-          <tr data-track-id={track.id} class:selectable={!scale} class:selected={selection.ids.includes(track.id)} aria-rowindex={index+2}
+          <tr data-track-id={track.id} class:selectable={!scale && !selectionLocked} class:selected={selection.ids.includes(track.id)} aria-rowindex={index+2}
             onclick={event=>{if(!scale && !event.target.closest('button, label, input, dialog, [popover]')) toggle(track.id);}}>
-            <td class="check-col"><label class="check-target"><input id={'track-select-'+track.id} type="checkbox" aria-label={'Select '+trackTitle} checked={selection.ids.includes(track.id)} onchange={()=>toggle(track.id)} disabled={scale}/></label></td>
+            <td class="check-col"><label class="check-target"><input id={'track-select-'+track.id} type="checkbox" aria-label={'Select '+trackTitle} checked={selection.ids.includes(track.id)} onchange={()=>toggle(track.id)} disabled={scale || selectionLocked}/></label></td>
             <td><div class="track-info"><Artwork {track}/><div class="track-copy"><strong class="track-title" title={trackTitle}>{trackTitle}</strong><span>{track.tags.artist||'Unknown artist'}<span class="phone-meta"> · {track.format}</span></span>{#if inbox}<span class="inline-track-status">{labels[(remote?track.status:reviewById[track.id]?.status)]}</span>{/if}</div></div></td>
             <td class="album-col"><span title={track.tags.album}>{track.tags.album||'No album'}</span></td><td class="time-col">{duration(track.duration)}</td>{#if inbox}<td class="status-col"><span class={'status '+(remote?track.status:reviewById[track.id]?.status)}>{labels[(remote?track.status:reviewById[track.id]?.status)]}</span>{#if (remote?track.probeError:reviewById[track.id]?.reason)}<span class="status-reason" title={remote?track.probeError:reviewById[track.id].reason}>{remote?track.probeError:reviewById[track.id].reason}</span>{/if}</td>{/if}
             {#if !scale}

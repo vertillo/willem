@@ -38,6 +38,16 @@ export function createWorkspace(api, pages = createPages()) {
   let matchSequence = 0;
   const filterSequence = { inbox: 0, library: 0 };
   const readSequence = { inbox: 0, library: 0 };
+  const selectionPending = { inbox: Promise.resolve(), library: Promise.resolve() };
+
+  function changeSelection(view, change) {
+    const selection = pages[view].selection;
+    const next = selectionPending[view].then(() => {
+      if (pages[view].selection === selection) return change(selection);
+    });
+    selectionPending[view] = next.catch(() => {});
+    return next;
+  }
 
   return {
     pages,
@@ -55,9 +65,27 @@ export function createWorkspace(api, pages = createPages()) {
       else pages[view].filters[field] = value;
       setPosition(view, { scrollTop: 0, loadedCount: 12, anchorId: null, anchorOffset: 0 });
     },
-    async selectAll(view) {
-      const result = await api.createScope({ query: query(view), all: true });
-      Object.assign(pages[view].selection, result, { ids: [] });
+    selectionReady: view => selectionPending[view],
+    selectAll(view) {
+      return changeSelection(view, async selection => {
+        const result = await api.createScope({ query: query(view), all: true });
+        Object.assign(selection, result, { ids: [] });
+      });
+    },
+    toggleSelection(view, id) {
+      return changeSelection(view, async selection => {
+        if (!selection.id) {
+          const scope = await api.createScope({ query: query(view), ids: [id] });
+          Object.assign(selection, scope, { ids: scope.selected ? [id] : [] });
+          return;
+        }
+        const selected = selection.ids.includes(id);
+        const result = await api.editScope(selection.id, selected ? { exclude: [id] } : { include: [id] });
+        if (result.selected !== selection.selected) {
+          selection.ids = selected ? selection.ids.filter(track => track !== id) : [...selection.ids, id];
+        }
+        Object.assign(selection, result);
+      });
     },
     async matches(jobId, trackId) {
       const token = ++matchSequence;

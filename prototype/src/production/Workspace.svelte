@@ -81,6 +81,11 @@
   onMount(() => {
     if (history.state?.willem) resolveHistory();
     else history.replaceState({ willem: { page, view } }, '', workspaceURL(page, view));
+    for (const collection of ['inbox', 'library']) {
+      if (pages[collection].selection.id) void workspace.updateScopeFilter(collection).catch(err => {
+        if (err.status !== 404) report(err);
+      });
+    }
     api.views().then(value => saved = value).catch(report);
     api.settings().then(value => settings = value).catch(report);
     api.activeJobs().then(items => {
@@ -144,6 +149,8 @@
     searchStarting = true;
     try {
       if (!await flush() || request !== editorRequest) return;
+      if (selected) await workspace.selectionReady(page);
+      if (request !== editorRequest) return;
       const scopeId = selected ? active.selection.id : mode === 'album' ? editor?.scopeId : null;
       if (!scopeId && !editor) return;
       const scope = scopeId ? { id: scopeId, ...(await api.scopeTracks(scopeId, 0, 1)) }
@@ -236,14 +243,8 @@
     filterTimer = setTimeout(() => workspace.updateScopeFilter(target).catch(report), 250);
   }
 
-  async function changeSelection(id) {
-    try {
-      const selection = active.selection;
-      if (!selection.id) Object.assign(selection, await api.createScope({ query: workspace.query(page), ids: [] }));
-      const operation = selection.ids.includes(id) ? { exclude: [id] } : { include: [id] };
-      Object.assign(selection, await api.editScope(selection.id, operation));
-      selection.ids = operation.include ? [...selection.ids, id] : selection.ids.filter(value => value !== id);
-    } catch (err) { report(err); }
+  function changeSelection(id) {
+    void workspace.toggleSelection(page, id).catch(report);
   }
 
   async function selectAll() {
@@ -305,10 +306,16 @@
   });
 
   async function editSelection() {
+    const request = ++editorRequest;
     try {
-      const scope = active.selection.id;
-      const { items, total } = await api.scopeTracks(scope, 0, 1);
-      if (items.length) await openTrack(items[0].id, null, true, scope, 0, total, total > 1);
+      await workspace.selectionReady(page);
+      if (request !== editorRequest) return;
+      const fromScope = active.selection.id;
+      if (!fromScope) return;
+      const scope = await api.createScope({ query: workspace.query(page), fromScope });
+      if (request !== editorRequest) return;
+      const { items, total } = await api.scopeTracks(scope.id, 0, 1);
+      if (request === editorRequest && items.length) await openTrack(items[0].id, null, true, scope.id, 0, total, total > 1);
     } catch (err) { report(err); }
   }
 
@@ -346,10 +353,12 @@
 
   async function openGroup(kind) {
     if (!editor) return;
+    const request = ++editorRequest;
     try {
       const scope = await api.groupScope(editor.id, kind);
+      if (request !== editorRequest) return;
       const { items, total } = await api.scopeTracks(scope.id, 0, 1);
-      if (items.length) await openTrack(items[0].id, null, true, scope.id, 0, total, total > 1);
+      if (request === editorRequest && items.length) await openTrack(items[0].id, null, true, scope.id, 0, total, total > 1);
     } catch (err) { report(err); }
   }
 
@@ -405,7 +414,10 @@
     const request = editorRequest;
     if (!await flush() || request !== editorRequest) return;
     try {
+      if (selected) await workspace.selectionReady(page);
+      if (request !== editorRequest) return;
       const scopeId = selected ? active.selection.id : (page === 'inbox' || bulk ? editor?.scopeId : null);
+      if (selected && !scopeId) return;
       const scope = scopeId ? await api.scope(scopeId) : await api.createScope({ query: workspace.query(page), ids });
       if (request !== editorRequest) return;
       const next = await api.createPreview({ scopeId: scope.id, operation: page === 'inbox' ? 'move' : 'library-edit' });
@@ -654,6 +666,7 @@
               filterOptions={facets} reviewById={{}} selection={active.selection}
               list={active.list} remoteTotal={active.total} refreshKey={revision} busy={false} onFilters={setFilters}
               onScan={scan} scanning={job?.kind === 'scan' && ['queued', 'running', 'paused'].includes(job.status)}
+              selectionLocked={!!editor?.scopeId}
               onSelection={clearSelection} onSelectAll={selectAll} onToggle={changeSelection}
               onList={change => workspace.setPosition(page, change)}
               onEditTrack={openTrack} onEditSelection={editSelection} onMove={() => openPreview([], true)} onFindTrack={searchRow} onFindMatches={() => searchTracks(null, '', false, true)}

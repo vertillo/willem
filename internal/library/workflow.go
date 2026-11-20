@@ -65,9 +65,10 @@ type Page struct {
 }
 
 type Selection struct {
-	Query Query    `json:"query"`
-	All   bool     `json:"all"`
-	IDs   []string `json:"ids"`
+	Query     Query    `json:"query"`
+	All       bool     `json:"all"`
+	IDs       []string `json:"ids"`
+	FromScope string   `json:"fromScope,omitempty"`
 }
 
 type ScopeEdit struct {

@@ -19,7 +19,7 @@ func newID() string {
 }
 
 func (s *Store) CreateScope(ctx context.Context, selection library.Selection) (library.Scope, error) {
-	if !selection.Query.Valid() || len(selection.IDs) > 1000 {
+	if !selection.Query.Valid() || len(selection.IDs) > 1000 || (selection.FromScope != "" && (selection.All || len(selection.IDs) > 0)) {
 		return library.Scope{}, library.ErrInvalid
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -37,6 +37,18 @@ func (s *Store) CreateScope(ctx context.Context, selection library.Selection) (l
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO selections(id,root,filter,modified_at) VALUES(?,?,?,?)", id, selection.Query.View, string(filter), time.Now().Unix()); err != nil {
 		return library.Scope{}, err
+	}
+	if selection.FromScope != "" {
+		original, err := scopeQuery(ctx, tx, selection.FromScope)
+		if err != nil {
+			return library.Scope{}, err
+		}
+		if original.View != selection.Query.View {
+			return library.Scope{}, library.ErrInvalid
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO selection_tracks(selection_id,track_id) SELECT ?,track_id FROM selection_tracks WHERE selection_id=?", id, selection.FromScope); err != nil {
+			return library.Scope{}, err
+		}
 	}
 	if selection.All {
 		condition, args := sqlFilter(selection.Query)

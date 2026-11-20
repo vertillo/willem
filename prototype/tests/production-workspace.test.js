@@ -121,3 +121,20 @@ test('ignores an older selection count when the filter was changed', async () =>
   await stale;
   assert.equal(workspace.pages.inbox.selection.outsideFilter, 1);
 });
+
+test('rapid selections share the same server scope', async () => {
+  const requests = [];
+  const workspace = createWorkspace({
+    createScope: async input => {
+      requests.push(input.ids);
+      return { id: 'scope', selected: 1, generation: 1 };
+    },
+    editScope: async (id, input) => {
+      requests.push([id, ...input.include]);
+      return { id, selected: 2, generation: 2 };
+    },
+  });
+  await Promise.all([workspace.toggleSelection('inbox', 'a'), workspace.toggleSelection('inbox', 'b')]);
+  assert.deepEqual(requests, [['a'], ['scope', 'b']]);
+  assert.deepEqual(workspace.pages.inbox.selection.ids, ['a', 'b']);
+});

@@ -257,3 +257,28 @@ func TestDownloadedCoverSettingsRoundTripAndLegacyDefaults(t *testing.T) {
 		t.Fatalf("changed settings: %+v %v", current, err)
 	}
 }
+
+func TestBulkEditScopeKeepsItsOriginalMembership(t *testing.T) {
+	db := workflowStore(t)
+	ctx := t.Context()
+	query := library.Query{View: "inbox"}
+	original, err := db.CreateScope(ctx, library.Selection{Query: query, IDs: []string{"a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit, err := db.CreateScope(ctx, library.Selection{Query: query, FromScope: original.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.EditScope(ctx, original.ID, library.ScopeEdit{Include: []string{"b"}}); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := db.PatchScopeDrafts(ctx, edit.ID, library.DraftPatch{Set: library.Tags{"genre": {"Ambient"}}})
+	if err != nil || changed != 1 {
+		t.Fatalf("edit reached %d tracks: %v", changed, err)
+	}
+	draft, err := db.GetDraft(ctx, "b")
+	if err != nil || len(draft.Set) != 0 {
+		t.Fatalf("newly added track was edited: %+v %v", draft, err)
+	}
+}
