@@ -29,6 +29,7 @@
   let preview = $state(null);
   let previewOffset = $state(0);
   let previewBusy = $state(false);
+  let previewTrack = $state(null);
   let historyPage = $state(0);
   let operationHistory = $state(null);
   let drafts = $state({});
@@ -154,6 +155,7 @@
     const target = page;
     revision;
     let active = true;
+    if (view === 'list') void workspace.refreshSelection(target).catch(err => { if (err.status !== 404) report(err); });
     api.facets(target).then(values => { if (active) facets = values; }).catch(report);
     return () => { active = false; };
   });
@@ -195,7 +197,7 @@
     active.selection = { id: '', selected: 0, outsideFilter: 0, ids: [] };
   }
 
-  async function openTrack(id, trigger, record = true, scopeId = null, index = 0, total = 1) {
+  async function openTrack(id, trigger, record = true, scopeId = null, index = 0, total = 1, editAll = false) {
     if (!await flush()) return;
     try {
       const [track, draft, album, folder, duplicates] = await Promise.all([
@@ -213,7 +215,7 @@
       drafts = { [id]: presentDraft(draft) };
       editor = { id, tracks: [presentTrack(track)], draft, scopeId, index, total, mode: 'single',
         album: album.map(presentTrack), folder: folder.map(presentTrack), duplicates: duplicates.map(presentTrack) };
-      bulk = false;
+      bulk = editAll;
       tab = 'edit';
       matchResult = null;
       api.latestSearch(id).then(({ jobId }) => { if (jobId) return loadMatches(jobId, id); }).catch(report);
@@ -242,7 +244,7 @@
     try {
       const scope = active.selection.id;
       const { items, total } = await api.scopeTracks(scope, 0, 1);
-      if (items.length) await openTrack(items[0].id, null, true, scope, 0, total);
+      if (items.length) await openTrack(items[0].id, null, true, scope, 0, total, total > 1);
     } catch (err) { report(err); }
   }
 
@@ -279,7 +281,7 @@
     try {
       const scope = await api.groupScope(editor.id, kind);
       const { items, total } = await api.scopeTracks(scope.id, 0, 1);
-      if (items.length) await openTrack(items[0].id, null, true, scope.id, 0, total);
+      if (items.length) await openTrack(items[0].id, null, true, scope.id, 0, total, total > 1);
     } catch (err) { report(err); }
   }
 
@@ -334,10 +336,11 @@
   async function openPreview(ids, selected = false) {
     if (!await flush()) return;
     try {
-      const scopeId = selected ? active.selection.id : bulk && editor?.scopeId ? editor.scopeId : null;
+      const scopeId = selected ? active.selection.id : page === 'inbox' || bulk ? editor?.scopeId : null;
       const scope = scopeId ? { id: scopeId } : await api.createScope({ query: workspace.query(page), ids });
       preview = await api.createPreview({ scopeId: scope.id, operation: page === 'inbox' ? 'move' : 'library-edit' });
       previewOffset = 0;
+      previewTrack = null;
       view = 'preview';
       history.pushState({ willem: { page, view, previewId: preview.id } }, '');
     } catch (err) { report(err); }
@@ -354,10 +357,25 @@
     if (!preview || previewBusy) return;
     previewBusy = true;
     try {
-      await callback(preview.id);
-      if (view === 'preview') preview = await api.preview(preview.id, previewOffset);
+      const updated = await callback(preview.id);
+      if (!updated && view === 'preview') preview = await api.preview(preview.id, previewOffset);
     } catch (err) { report(err); }
     finally { previewBusy = false; }
+  }
+
+  async function approvePreview(track) {
+    await changePreview(async id => {
+      await api.approvePreview(id, track);
+      if (track && view === 'preview') {
+        const next = await workspace.nextApproval(id, previewOffset, track);
+        previewOffset = next.offset;
+        previewTrack = next.trackId;
+        preview = next.preview;
+        await tick();
+        document.getElementById('preview-summary-' + previewTrack)?.focus();
+        return true;
+      }
+    });
   }
 
   async function backFromPreview() {
@@ -507,10 +525,10 @@
       {#if view === 'preview' && preview}
         <Preview preview={displayPreview(preview)} drafts={Object.fromEntries(preview.items.map(item => [item.id,{ ...presentDraft(item.draft), filenameOverride: item.filename }]))}
           bulkApprovalIds={[]} outsideCount={active.selection.outsideFilter} busy={previewBusy}
-          remote={{ ...preview, offset: previewOffset, turn: direction => { previewOffset += 30 * direction; void changePreview(async () => {}); } }}
+          remote={{ ...preview, openTrack: previewTrack, offset: previewOffset, turn: direction => { previewTrack = null; previewOffset += 30 * direction; void changePreview(async () => {}); } }}
           onBack={backFromPreview} onApply={applyPreview}
           onFilename={(track,filename)=>changePreview(id=>api.renamePreview(id,track,filename))}
-          onApprove={track=>changePreview(id=>api.approvePreview(id,track))}/>
+          onApprove={approvePreview}/>
       {:else if view === 'settings' && settings}
         <Settings {settings} onSave={saveSettings} onScan={scan}/>
       {:else if view === 'history' && operationHistory}

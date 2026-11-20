@@ -21,6 +21,7 @@ export function createAPI(getToken) {
     facets: view => request('/api/facets?view=' + encode(view)),
     track: id => request('/api/tracks/' + encode(id)),
     createScope: body => request('/api/scopes', { method: 'POST', body }),
+    scope: id => request('/api/scopes/' + encode(id)),
     editScope: (id, body) => request('/api/scopes/' + encode(id), { method: 'PATCH', body }),
     scopeTracks: (id, offset, limit) => request('/api/scopes/' + encode(id) + '/tracks?' + new URLSearchParams({ offset, limit })),
     scopeMembership: (id, ids) => request('/api/scopes/' + encode(id) + '/membership', { method: 'POST', body: { ids } }),

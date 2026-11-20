@@ -23,8 +23,8 @@
   </div>
   {#each preview.items as item,index (item.id)}
     {@const needsApproval = preview.approvalRequiredIds.includes(item.id)}
-    <details class="preview-item" open={index===0}>
-      <summary><span>{item.before.tags.title||item.before.path.split('/').at(-1)}</span><span class="status-label" class:warning={needsApproval} class:error={!needsApproval&&item.errors.length} class:success={!item.errors.length}><Icon name={needsApproval?'edit':item.errors.length?'warning':'check'} size={16}/>{needsApproval?'Needs approval':item.errors.length?(moving?'Blocked':`Excluded · ${item.errors.length} issues`):(moving?'Ready to move':'Ready to apply')}</span></summary>
+    <details class="preview-item" open={remote?.openTrack ? item.id === remote.openTrack : index===0}>
+      <summary id={'preview-summary-'+item.id}><span>{item.before.tags.title||item.before.path.split('/').at(-1)}</span><span class="status-label" class:warning={needsApproval} class:error={!needsApproval&&item.errors.length} class:success={!item.errors.length}><Icon name={needsApproval?'edit':item.errors.length?'warning':'check'} size={16}/>{needsApproval?'Needs approval':item.errors.length?(moving?'Blocked':`Excluded · ${item.errors.length} issues`):(moving?'Ready to move':'Ready to apply')}</span></summary>
       <p class="small">{item.before.tags.artist||'Unknown artist'} · {item.before.format}</p>
       {#if drafts[item.id]?.candidate}
         {@const candidate = drafts[item.id].candidate}
@@ -50,7 +50,7 @@
   <div class="apply-confirmation"><div><strong>{moving?'Move':'Apply to'} {readyCount} {readyCount===1?'track':'tracks'}</strong><p>{moving?'Update tags and embedded covers, then rename and move to /music/.':'Update tags and embedded covers in /music/.'} {#if blocked+approvalCount}{blocked+approvalCount} tracks will stay {moving?'in Inbox.':'unchanged.'} {/if}Undo will be available in History.</p></div>
     <div class="preview-actions">
       {#if moving && proposals}<button disabled={busy} onclick={()=>onApprove()}><Icon name="check" size={16}/>Approve {proposals} {proposals===1?'proposal':'proposals'}</button>{/if}
-      <button class="primary" disabled={!readyCount||busy} onclick={onApply}>{moving?'Confirm move of':'Confirm changes to'} {readyCount} {readyCount===1?'track':'tracks'}</button>
+      <button class="primary" disabled={!readyCount||busy} onclick={onApply}>{moving ? 'Move' : 'Confirm changes to'} {readyCount} {moving ? 'approved ' : ''}{readyCount===1?'track':'tracks'}</button>
     </div>
   </div>
 </section>

@@ -213,7 +213,7 @@
         <button class="primary inbox-workflow-action" disabled={busy || !selectedCount || !onMove} onclick={onMove}>Review move <Icon name="arrow" size={16}/></button>
       {/if}
       {#if selectedCount}
-        <button disabled={busy || !onFindMatches} onclick={onFindMatches}><Icon name="search" size={16}/>Find matches</button><button disabled={busy} onclick={onEditSelection}>Edit selected ({selectedCount})</button>
+        <button disabled={busy || !onFindMatches} onclick={onFindMatches}><Icon name="search" size={16}/>Find matches</button><button disabled={busy} onclick={onEditSelection}>{remote && selectedCount > 1 ? 'Edit tags for '+selectedCount+' tracks' : 'Edit selected ('+selectedCount+')'}</button>
       {/if}
     </div>
   {/if}

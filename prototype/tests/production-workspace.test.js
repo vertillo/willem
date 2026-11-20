@@ -61,3 +61,27 @@ test('a searched candidate retains its source and the scoped artwork reference',
   assert.equal(result.tags.title, 'Catalog title');
   assert.match(result.cover.dataUrl, /^\/api\/searches\/job\/artwork\?trackId=track&candidateId=/);
 });
+
+test('refreshes a selection after a partial move', async () => {
+  const workspace = createWorkspace({
+    scope: async id => ({ id, selected: 2, outsideFilter: 1, generation: 2 }),
+  });
+  Object.assign(workspace.pages.inbox.selection, { id: 'scope', selected: 3 });
+  await workspace.refreshSelection('inbox');
+  assert.equal(workspace.pages.inbox.selection.selected, 2);
+  assert.equal(workspace.pages.inbox.selection.outsideFilter, 1);
+});
+
+test('opens the next preview awaiting approval across pages', async () => {
+  const approved = { id: 'approved', errors: [] };
+  const pending = { id: 'later', errors: [{ code: 'APPROVAL_REQUIRED' }] };
+  const workspace = createWorkspace({
+    preview: async (id, offset) => ({
+      id, total: 31, needsApproval: 1,
+      items: offset === 0 ? Array.from({ length: 30 }, (_, i) => i === 29 ? approved : { id: String(i), errors: [] }) : [pending],
+    }),
+  });
+  const next = await workspace.nextApproval('preview', 0, 'approved');
+  assert.equal(next.offset, 30);
+  assert.equal(next.trackId, 'later');
+});

@@ -51,7 +51,7 @@
   <div class="editor-body">
   <div class="panel-heading"><h2 id="editor-heading" tabindex="-1">{bulk?'Edit '+total+' tracks':'Edit metadata'}</h2><button class="icon-button" aria-label="Close editor" onclick={onClose}><Icon name="close"/></button></div>
   <div class="editor-track"><Artwork {track} cover={effective.cover} label="Proposed cover" large/><div><h3>{track.tags.title||track.path.split('/').at(-1)}</h3><p>{track.tags.artist||'Unknown artist'} · {track.format}</p></div></div>
-  {#if total>1}<div class="editor-scope"><label><input type="checkbox" bind:checked={bulk}/> Edit all {total} selected tracks</label><label for="active-track">Review one track</label><select id="active-track" value={track.id} onchange={e=>selectTrack(e.currentTarget.value)}>{#each selected as t}<option value={t.id}>{t.tags.title||t.path.split('/').at(-1)}</option>{/each}</select><label for="group-mode">Match grouping</label><select id="group-mode" value={editor.mode} onchange={e=>onMode(e.currentTarget.value)}><option value="single">Individual tracks</option><option value="album">Albums</option></select>
+  {#if total>1}<div class="editor-scope">{#if !production}<label><input type="checkbox" bind:checked={bulk}/> Edit all {total} selected tracks</label>{/if}<label for="active-track">Review one track</label><select id="active-track" value={track.id} onchange={e=>selectTrack(e.currentTarget.value)}>{#each selected as t}<option value={t.id}>{t.tags.title||t.path.split('/').at(-1)}</option>{/each}</select><label for="group-mode">Match grouping</label><select id="group-mode" value={editor.mode} onchange={e=>onMode(e.currentTarget.value)}><option value="single">Individual tracks</option><option value="album">Albums</option></select>
   {#if editor.mode==='album'}{#each groups as group}<p class="small">{group.id} · {group.trackIds.length} files{#if group.missingPositions.length} · Missing positions: {group.missingPositions.join(', ')}{/if}</p><details><summary>Review album mapping</summary><ul class="file-results">{#each selected.filter(t=>group.trackIds.includes(t.id)) as member}<li><span>{member.tags.title||'Untitled'}</span><span>{drafts[member.id]?.candidate?.tags.title||'Unmatched'}</span></li>{/each}</ul></details>{/each}{/if}</div>{/if}
   {#if inbox}
     {#each [['album', 'Review album', albumGroup], ['folder', 'Review source folder', folderGroup]] as [kind, label, members]}
@@ -125,7 +125,7 @@
       {#if !bulk}
         <button disabled={searching} onclick={onNext}>Save &amp; next</button>
       {/if}
-      <button class="primary" onclick={()=>onPreview?.(bulk?editor.ids:[track.id])} disabled={searching || !onPreview}>Review move <Icon name="arrow" size={16}/></button>
+      <button class="primary" onclick={()=>onPreview?.(bulk?editor.ids:[track.id])} disabled={searching || !onPreview}>{production && total > 1 ? 'Review '+total+' selected tracks' : 'Review move'} <Icon name="arrow" size={16}/></button>
     {:else}
       <button class="primary" onclick={()=>onPreview?.(bulk?editor.ids:[track.id])} disabled={searching || !onPreview}>Preview changes <Icon name="arrow" size={16}/></button>
     {/if}

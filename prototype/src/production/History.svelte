@@ -10,6 +10,10 @@
     if (rows) files[batch] = { rows, offset };
   }
 
+  function trackName(track) {
+    return [track.tags.artist?.join('; '), track.tags.title?.[0]].filter(Boolean).join(' — ') || track.relativePath;
+  }
+
   function status(batch) {
     if (batch.undoStatus === 'running') return 'Restoring original files';
     if (batch.undoStatus === 'undone') return 'Restored';
@@ -40,7 +44,9 @@
           {#if files[batch.id]}
             <ul class="file-results">
               {#each files[batch.id].rows as record (record.item.id)}
-                <li><span>{record.item.before.tags.title?.[0] || record.item.before.relativePath}</span>
+                {@const applied = record.stage === 'applied' || record.stage === 'undone'}
+                <li><span>{trackName(applied ? record.item.after : record.item.before)}</span>
+                  {#if applied}<p class="small">Previous: {trackName(record.item.before)}</p>{/if}
                   <strong class:success={record.stage === 'applied'} class:error={record.stage === 'failed'}>{record.stage}</strong>
                   {#if record.errorMessage}<p class="small error">{record.errorMessage}</p>{/if}
                   {#if record.stage === 'failed'}<button class="text-button" onclick={() => onOpen(record.item.id)}>Open track</button>{/if}

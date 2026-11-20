@@ -48,6 +48,31 @@ export function createWorkspace(api, pages = createPages()) {
       const result = await api.createScope({ query: query(view), all: true });
       Object.assign(pages[view].selection, result, { ids: [] });
     },
+    async refreshSelection(view) {
+      const current = pages[view].selection;
+      const id = current.id;
+      if (!id) return;
+      const result = await api.scope(id);
+      if (pages[view].selection.id === id && result.generation >= (current.generation ?? 0)) Object.assign(current, result);
+    },
+    async nextApproval(id, offset, approvedId) {
+      const first = await api.preview(id, offset);
+      const find = items => items.find(item => item.errors.length === 1 && item.errors[0].code === 'APPROVAL_REQUIRED');
+      const position = first.items.findIndex(item => item.id === approvedId);
+      const next = find(first.items.slice(position + 1));
+      if (next || !first.needsApproval) return { preview: first, offset, trackId: next?.id };
+      for (let page = offset + 30; page < first.total; page += 30) {
+        const preview = await api.preview(id, page);
+        const track = find(preview.items);
+        if (track) return { preview, offset: page, trackId: track.id };
+      }
+      for (let page = 0; page <= offset; page += 30) {
+        const preview = page === offset ? first : await api.preview(id, page);
+        const track = find(preview.items);
+        if (track) return { preview, offset: page, trackId: track.id };
+      }
+      return { preview: first, offset };
+    },
     async updateScopeFilter(view) {
       const current = pages[view].selection;
       if (current.id) {
