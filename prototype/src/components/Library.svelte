@@ -5,7 +5,7 @@
   import Artwork from './Artwork.svelte';
   import Icon from './Icon.svelte';
   let { readRange, page, filters, sort, filterOptions, reviewById, selection, list, onFilters, onSelection, onList, onEditTrack, onFindTrack, onEditSelection, onFindMatches, allIds = [], scale = false, scenario = 'normal', refreshKey = 0, busy, onMove,
-    savedViews, onSaveView, onRestoreView, onChangeView, remoteTotal = null, onToggle, onSelectAll } = $props();
+    savedViews, onSaveView, onRestoreView, onChangeView, remoteTotal = null, onToggle, onSelectAll, onScan, scanning = false } = $props();
   let box = $state(), height = $state(470), rowHeight = $state(matchMedia('(max-width:760px)').matches ? 80 : 64);
   let remote = $derived(remoteTotal !== null);
   let total = $derived(remote ? remoteTotal : scale ? 100000 : allIds.length);
@@ -25,7 +25,7 @@
   let visible = $derived(cache.map((track,i)=>({ track, index: cacheOffset+i })).filter(row=>row.index>=windowRange.start && row.index<windowRange.end));
   let hidden = $derived(remote ? selection.outsideFilter : selection.ids.filter(id=>!allIds.includes(id)).length);
   const labels = { review:'Needs review', ready:'Ready to move', blocked:'Blocked' };
-  function duration(n) { return Math.floor(n/60)+':'+String(n%60).padStart(2,'0'); }
+  function duration(n) { if (!n) return '—'; return Math.floor(n/60)+':'+String(n%60).padStart(2,'0'); }
   function toggle(id) { if(remote){ onToggle(id); return; } onSelection(selection.ids.includes(id) ? selection.ids.filter(x=>x!==id) : [...selection.ids,id]); }
   function recordPosition() {
     onList({ scrollTop, loadedCount: loaded, anchorId: (remote ? cache[Math.floor(scrollTop / rowHeight) - cacheOffset]?.id : allIds[Math.floor(scrollTop / rowHeight)]) ?? null,
@@ -151,7 +151,7 @@
   </label>
 {/snippet}
 <section class="library" aria-label={title}>
-  <div class="library-heading"><div class="library-symbol"><Icon name={inbox ? 'inbox' : 'folder'} size={32}/></div><div><h1 tabindex="-1">{title}</h1><p>{total.toLocaleString()} tracks</p></div></div>
+  <div class="library-heading"><div class="library-symbol"><Icon name={inbox ? 'inbox' : 'folder'} size={32}/></div><div><h1 tabindex="-1">{title}</h1><p>{total.toLocaleString()} tracks</p></div>{#if onScan}<button disabled={scanning} onclick={onScan}>Scan folders</button>{/if}</div>
   {#if scale}
     <p class="message">Scale preview · 100,000 synthetic rows generated on demand. Read-only.</p>
   {:else}

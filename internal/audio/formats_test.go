@@ -241,3 +241,26 @@ func TestClearNativeMP3DateRetainsYear(t *testing.T) {
 		t.Fatalf("clear date failed: %+v %v", after.Tags, err)
 	}
 }
+
+func TestProbeMP3WithoutDurationSummary(t *testing.T) {
+	data, err := os.ReadFile("testdata/original.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(data, []byte("Info")) {
+		t.Fatal("fixture is missing the MPEG duration summary")
+	}
+	path := filepath.Join(t.TempDir(), "without-summary.mp3")
+	if err = os.WriteFile(path, bytes.Replace(data, []byte("Info"), []byte("None"), 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	metadata, err := Probe(t.Context(), file)
+	if err != nil || metadata.DurationMS < 900 || metadata.DurationMS > 1100 {
+		t.Fatalf("unexpected duration %d: %v", metadata.DurationMS, err)
+	}
+}

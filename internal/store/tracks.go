@@ -60,6 +60,10 @@ type scanWriter struct {
 }
 
 func (s *Store) UpdateScan(ctx context.Context, scan func(library.ScanWriter) error) error {
+	return s.UpdateScanRoot(ctx, "", scan)
+}
+
+func (s *Store) UpdateScanRoot(ctx context.Context, root string, scan func(library.ScanWriter) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -72,7 +76,7 @@ func (s *Store) UpdateScan(ctx context.Context, scan func(library.ScanWriter) er
 	if err := scan(work); err != nil {
 		return err
 	}
-	result, err := tx.ExecContext(ctx, "DELETE FROM tracks WHERE id NOT IN (SELECT id FROM scan_seen)")
+	result, err := tx.ExecContext(ctx, "DELETE FROM tracks WHERE (? = '' OR root = ?) AND id NOT IN (SELECT id FROM scan_seen)", root, root)
 	if err != nil {
 		return err
 	}

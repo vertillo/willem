@@ -7,6 +7,7 @@ import (
 
 	"willem/internal/changes"
 	"willem/internal/jobs"
+	"willem/internal/library"
 )
 
 type JobAPI interface {
@@ -19,7 +20,15 @@ func (s *server) jobRoutes(mux *http.ServeMux) {
 		return
 	}
 	mux.HandleFunc("POST /api/scans", s.requireSession(true, func(w http.ResponseWriter, r *http.Request, _ session) {
-		job, err := s.config.Scanner.StartScan(r.Context())
+		var input struct{ Root string }
+		if r.ContentLength != 0 && !decode(w, r, &input) {
+			return
+		}
+		if input.Root != "" && input.Root != "inbox" && input.Root != "library" {
+			result(w, nil, library.ErrInvalid)
+			return
+		}
+		job, err := s.config.Scanner.StartScan(r.Context(), input.Root)
 		if errors.Is(err, jobs.ErrBusy) {
 			writeError(w, http.StatusConflict, "SCAN_RUNNING", "A library scan is already running.")
 			return

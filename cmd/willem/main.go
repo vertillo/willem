@@ -85,7 +85,7 @@ func run() error {
 	covers := audio.CoverStore{Dir: filepath.Join(roots.Data, "covers")}
 	engine := &changes.Engine{Roots: roots, Store: index, Covers: covers}
 	worker := &changes.Worker{Engine: engine, Context: ctx, Gate: gate, SetStatus: index.SetJobStatus}
-	jobManager := jobs.New(ctx, index, func(ctx context.Context) error {
+	jobManager := jobs.New(ctx, index, func(ctx context.Context, root string) error {
 		select {
 		case gate <- struct{}{}:
 			defer func() { <-gate }()
@@ -99,7 +99,7 @@ func run() error {
 		if len(active) > 0 {
 			return changes.ErrWorkerBusy
 		}
-		return library.Scan(ctx, roots, index, audio.Probe)
+		return library.ScanRoot(ctx, roots, index, audio.Probe, root)
 	})
 	var identify jobs.FingerprintLookup
 	if key := os.Getenv("ACOUSTID_APP_KEY"); key != "" {
@@ -144,7 +144,7 @@ func run() error {
 	if recoverErr := engine.Recover(ctx); recoverErr != nil {
 		slog.Warn("file operation recovery requires attention", "event", "startup_recovery", "outcome", "paused")
 	}
-	if _, scanErr := jobManager.StartScan(ctx); scanErr != nil {
+	if _, scanErr := jobManager.StartScan(ctx, ""); scanErr != nil {
 		slog.Warn("could not queue initial library scan", "event", "scan_start", "outcome", "failed")
 	}
 	if resumeErr := search.Resume(ctx); resumeErr != nil {

@@ -80,7 +80,10 @@
     const timer = setTimeout(async () => {
       try {
         job = await api.job(activeJob.id);
-        if (!['queued', 'running', 'paused'].includes(job.status)) revision++;
+        if (!['queued', 'running', 'paused'].includes(job.status)) {
+          if (job.kind === 'scan') notice = job.message || 'Scan finished.';
+          revision++;
+        }
       } catch (err) { report(err); }
     }, 1200);
     return () => clearTimeout(timer);
@@ -487,7 +490,7 @@
   }
 
   async function scan() {
-    try { job = await api.scan(); } catch (err) { report(err); }
+    try { job = await api.scan(page); } catch (err) { report(err); }
   }
 
   async function cancel() {
@@ -530,7 +533,7 @@
           onFilename={(track,filename)=>changePreview(id=>api.renamePreview(id,track,filename))}
           onApprove={approvePreview}/>
       {:else if view === 'settings' && settings}
-        <Settings {settings} onSave={saveSettings} onScan={scan}/>
+        <Settings {settings} production onSave={saveSettings}/>
       {:else if view === 'history' && operationHistory}
         <History history={operationHistory} page={historyPage} onPage={refreshHistory}
           onUndo={id => historyAction('undo', id)} onResume={id => historyAction('resume', id)}
@@ -542,6 +545,7 @@
             <Library {page} readRange={readRange} filters={active.filters} sort={active.sort}
               filterOptions={facets} reviewById={{}} selection={active.selection}
               list={active.list} remoteTotal={active.total} refreshKey={revision} busy={false} onFilters={setFilters}
+              onScan={scan} scanning={job?.kind === 'scan' && ['queued', 'running', 'paused'].includes(job.status)}
               onSelection={clearSelection} onSelectAll={selectAll} onToggle={changeSelection}
               onList={change => workspace.setPosition(page, change)}
               onEditTrack={openTrack} onEditSelection={editSelection} onMove={() => openPreview([], true)} onFindTrack={searchRow} onFindMatches={() => searchTracks(null, '', false, true)}

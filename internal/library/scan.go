@@ -18,7 +18,7 @@ import (
 )
 
 type ScanIndex interface {
-	UpdateScan(context.Context, func(ScanWriter) error) error
+	UpdateScanRoot(context.Context, string, func(ScanWriter) error) error
 }
 
 type ScanWriter interface {
@@ -62,6 +62,13 @@ func contains(root, path string) bool {
 }
 
 func Scan(ctx context.Context, roots Roots, index ScanIndex, probe Prober) error {
+	return ScanRoot(ctx, roots, index, probe, "")
+}
+
+func ScanRoot(ctx context.Context, roots Roots, index ScanIndex, probe Prober, kind string) error {
+	if kind != "" && kind != "inbox" && kind != "library" {
+		return ErrInvalid
+	}
 	if err := ValidateRoots(roots); err != nil {
 		return err
 	}
@@ -76,12 +83,15 @@ func Scan(ctx context.Context, roots Roots, index ScanIndex, probe Prober) error
 	}
 	defer finalized.Close()
 	scannedAt := time.Now().UTC()
-	return index.UpdateScan(ctx, func(writer ScanWriter) error {
+	return index.UpdateScanRoot(ctx, kind, func(writer ScanWriter) error {
 		for _, location := range []struct {
 			kind      string
 			root      *os.Root
 			recursive bool
 		}{{"inbox", inbox, true}, {"library", finalized, false}} {
+			if kind != "" && location.kind != kind {
+				continue
+			}
 			err := scanDir(ctx, location.root, ".", location.recursive, func(path string, info fs.FileInfo) error {
 				return scanFile(ctx, location.root, location.kind, path, info, scannedAt, writer, probe)
 			})
@@ -153,7 +163,7 @@ func scanFile(ctx context.Context, root *os.Root, kind, path string, info fs.Fil
 		return err
 	}
 	stamp := Stamp(info)
-	if found && track.Stamp == stamp && track.Writable == audio.Writable(track.Format) && track.ProbeError == "" {
+	if found && track.Stamp == stamp && track.Writable == audio.Writable(track.Format) && track.ProbeError == "" && track.DurationMS > 0 {
 		return writer.Keep(track.ID)
 	}
 	file, err := root.Open(path)

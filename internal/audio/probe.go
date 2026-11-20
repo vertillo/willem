@@ -106,9 +106,17 @@ func Probe(ctx context.Context, file *os.File) (Metadata, error) {
 			tags["date"] = []string{date}
 		}
 	}
+	duration := parsed.AudioProperties().Duration
+	if duration == 0 && parsed.Container() == mtag.ContainerMP3 {
+		full, err := mtag.OpenSource(file, info.Size(), mtag.WithAudioPropertiesStyle(mtag.AudioPropertiesAccurate))
+		if err == nil {
+			duration = full.AudioProperties().Duration
+			full.Close()
+		}
+	}
 	return Metadata{
 		Format: FormatForPath(file.Name()), Tags: tags,
-		DurationMS: parsed.AudioProperties().Duration.Milliseconds(),
+		DurationMS: duration.Milliseconds(),
 		HasCover:   len(parsed.ImageSummaries()) > 0,
 		Writable:   Writable(FormatForPath(file.Name())),
 	}, nil

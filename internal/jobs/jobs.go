@@ -13,6 +13,7 @@ var ErrBusy = errors.New("a scan is already running")
 type Job struct {
 	ID              string `json:"id"`
 	Kind            string `json:"kind"`
+	ScanRoot        string `json:"scanRoot,omitempty"`
 	Status          string `json:"status"`
 	Completed       int    `json:"completed"`
 	Total           int    `json:"total"`
@@ -21,7 +22,7 @@ type Job struct {
 }
 
 type Store interface {
-	CreateJob(context.Context, string) (Job, error)
+	CreateJob(context.Context, string, string) (Job, error)
 	Job(context.Context, string) (Job, error)
 	ActiveJobs(context.Context) ([]Job, error)
 	SetJobStatus(context.Context, string, string, string) error
@@ -31,18 +32,18 @@ type Store interface {
 type Manager struct {
 	db     Store
 	root   context.Context
-	scan   func(context.Context) error
+	scan   func(context.Context, string) error
 	mu     sync.Mutex
 	active string
 	stop   context.CancelFunc
 	wg     sync.WaitGroup
 }
 
-func New(ctx context.Context, db Store, scan func(context.Context) error) *Manager {
+func New(ctx context.Context, db Store, scan func(context.Context, string) error) *Manager {
 	return &Manager{db: db, root: ctx, scan: scan}
 }
 
-func (m *Manager) StartScan(ctx context.Context) (Job, error) {
+func (m *Manager) StartScan(ctx context.Context, root string) (Job, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.active != "" {
@@ -61,7 +62,7 @@ func (m *Manager) StartScan(ctx context.Context) (Job, error) {
 			return job, nil
 		}
 	}
-	job, err := m.db.CreateJob(ctx, "scan")
+	job, err := m.db.CreateJob(ctx, "scan", root)
 	if err == nil {
 		m.launch(job)
 	}
@@ -85,7 +86,7 @@ func (m *Manager) launch(job Job) {
 			return
 		}
 		started := time.Now()
-		err = m.scan(ctx)
+		err = m.scan(ctx, job.ScanRoot)
 		background, stop = context.WithTimeout(context.Background(), 8*time.Second)
 		defer stop()
 		switch {

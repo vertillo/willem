@@ -15,7 +15,7 @@ func TestJobSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	job, err := db.CreateJob(t.Context(), "scan")
+	job, err := db.CreateJob(t.Context(), "scan", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,11 +40,11 @@ func TestCancelHasPersistentState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	job, err := db.CreateJob(t.Context(), "scan")
+	job, err := db.CreateJob(t.Context(), "scan", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	manager := jobs.New(t.Context(), db, func(ctx context.Context) error {
+	manager := jobs.New(t.Context(), db, func(ctx context.Context, root string) error {
 		<-ctx.Done()
 		return ctx.Err()
 	})

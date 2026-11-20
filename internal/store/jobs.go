@@ -10,20 +10,20 @@ import (
 	"willem/internal/library"
 )
 
-const jobColumns = "id,kind,status,completed,total,message,cancel_requested"
+const jobColumns = "id,kind,status,completed,total,message,cancel_requested,scan_root"
 
 func readJob(row trackScanner) (jobs.Job, error) {
 	var job jobs.Job
-	err := row.Scan(&job.ID, &job.Kind, &job.Status, &job.Completed, &job.Total, &job.Message, &job.CancelRequested)
+	err := row.Scan(&job.ID, &job.Kind, &job.Status, &job.Completed, &job.Total, &job.Message, &job.CancelRequested, &job.ScanRoot)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = library.ErrNotFound
 	}
 	return job, err
 }
 
-func (s *Store) CreateJob(ctx context.Context, kind string) (jobs.Job, error) {
-	job := jobs.Job{ID: newID(), Kind: kind, Status: "queued"}
-	_, err := s.db.ExecContext(ctx, "INSERT INTO jobs(id,kind,status,created_at) VALUES(?,?,?,?)", job.ID, job.Kind, job.Status, time.Now().Unix())
+func (s *Store) CreateJob(ctx context.Context, kind, scanRoot string) (jobs.Job, error) {
+	job := jobs.Job{ID: newID(), Kind: kind, Status: "queued", ScanRoot: scanRoot}
+	_, err := s.db.ExecContext(ctx, "INSERT INTO jobs(id,kind,status,created_at,scan_root) VALUES(?,?,?,?,?)", job.ID, job.Kind, job.Status, time.Now().Unix(), scanRoot)
 	return job, err
 }
 

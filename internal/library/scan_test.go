@@ -168,3 +168,31 @@ func TestInterruptedScanKeepsExistingIndex(t *testing.T) {
 		t.Fatalf("initial index was lost: found=%v err=%v", found, err)
 	}
 }
+
+func TestScanOneRootRecoversUnknownDuration(t *testing.T) {
+	roots, db := testLibrary(t)
+	writeWave(t, filepath.Join(roots.Inbox, "test.wav"), 800)
+	other := filepath.Join(roots.Library, "untouched.wav")
+	writeWave(t, other, 800)
+	unknown := func(ctx context.Context, file *os.File) (audio.Metadata, error) {
+		value, err := audio.Probe(ctx, file)
+		value.DurationMS = 0
+		return value, err
+	}
+	if err := library.Scan(t.Context(), roots, db, unknown); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(other); err != nil {
+		t.Fatal(err)
+	}
+	if err := library.ScanRoot(t.Context(), roots, db, audio.Probe, "inbox"); err != nil {
+		t.Fatal(err)
+	}
+	track, ok, err := db.TrackByPath(t.Context(), "inbox", "test.wav")
+	if err != nil || !ok || track.DurationMS != 100 {
+		t.Fatalf("duration was not recovered: %+v %v", track, err)
+	}
+	if _, ok, err = db.TrackByPath(t.Context(), "library", "untouched.wav"); err != nil || !ok {
+		t.Fatalf("other root was changed: %v %v", ok, err)
+	}
+}

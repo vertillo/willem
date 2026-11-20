@@ -57,7 +57,7 @@ export function createAPI(getToken) {
     undo: id => request('/api/history/' + encode(id) + '/undo', { method: 'POST' }),
     resume: id => request('/api/history/' + encode(id) + '/resume', { method: 'POST' }),
     retryPreview: id => request('/api/history/' + encode(id) + '/retry-preview', { method: 'POST' }),
-    scan: () => request('/api/scans', { method: 'POST' }),
+    scan: root => request('/api/scans', { method: 'POST', body: { root } }),
     activeJobs: () => request('/api/jobs/active'),
     job: id => request('/api/jobs/' + encode(id)),
     cancelJob: id => request('/api/jobs/' + encode(id) + '/cancel', { method: 'POST' }),
