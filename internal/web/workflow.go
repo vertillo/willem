@@ -17,6 +17,7 @@ type LibraryStore interface {
 	Facets(context.Context, string) (map[string][]string, error)
 	ListTracks(context.Context, library.Query, int, int) (library.Page, error)
 	CreateScope(context.Context, library.Selection) (library.Scope, error)
+	Scope(context.Context, string) (library.Scope, error)
 	EditScope(context.Context, string, library.ScopeEdit) (library.Scope, error)
 	ScopeTracks(context.Context, string, int, int) (library.Page, error)
 	ScopeMembership(context.Context, string, []string) ([]string, error)
@@ -65,6 +66,10 @@ func (s *server) workflowRoutes(mux *http.ServeMux) {
 			return
 		}
 		data, err := db.CreateScope(r.Context(), input)
+		result(w, data, err)
+	})
+	s.workflow(mux, "GET /api/scopes/{id}", false, func(w http.ResponseWriter, r *http.Request, db LibraryStore) {
+		data, err := db.Scope(r.Context(), r.PathValue("id"))
 		result(w, data, err)
 	})
 	s.workflow(mux, "PATCH /api/scopes/{id}", true, func(w http.ResponseWriter, r *http.Request, db LibraryStore) {

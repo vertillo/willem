@@ -181,3 +181,23 @@ func TestGroupScopeIncludesAllFolderTracks(t *testing.T) {
 		t.Fatalf("folder scope truncated: %+v %v", group, err)
 	}
 }
+
+func TestScopeDropsTracksMovedToAnotherRoot(t *testing.T) {
+	db := workflowStore(t)
+	ctx := t.Context()
+	scope, err := db.CreateScope(ctx, library.Selection{Query: library.Query{View: "inbox"}, All: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.db.ExecContext(ctx, "UPDATE tracks SET root='library' WHERE id='a'"); err != nil {
+		t.Fatal(err)
+	}
+	page, err := db.ScopeTracks(ctx, scope.ID, 0, 30)
+	if err != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != "b" {
+		t.Fatalf("scope after move: %+v, %v", page, err)
+	}
+	preview, err := db.CreatePreview(ctx, changes.PreviewRequest{ScopeID: scope.ID, Operation: changes.Move}, func(string) (bool, error) { return false, nil })
+	if err != nil || preview.Total != 1 || preview.Items[0].ID != "b" {
+		t.Fatalf("preview after move: %+v, %v", preview, err)
+	}
+}

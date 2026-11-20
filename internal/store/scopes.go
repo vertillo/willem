@@ -126,6 +126,19 @@ func scopeStats(ctx context.Context, tx *sql.Tx, id string, q library.Query) (li
 	return scope, err
 }
 
+func (s *Store) Scope(ctx context.Context, id string) (library.Scope, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return library.Scope{}, err
+	}
+	defer tx.Rollback()
+	query, err := scopeQuery(ctx, tx, id)
+	if err != nil {
+		return library.Scope{}, err
+	}
+	return scopeStats(ctx, tx, id, query)
+}
+
 func (s *Store) EditScope(ctx context.Context, id string, edit library.ScopeEdit) (library.Scope, error) {
 	if len(edit.Include)+len(edit.Exclude) > 1000 {
 		return library.Scope{}, library.ErrInvalid

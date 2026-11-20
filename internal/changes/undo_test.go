@@ -62,8 +62,8 @@ func TestUndoRestoresDraftAndOriginalPath(t *testing.T) {
 		t.Fatal("restored track missing from the index")
 	}
 	draft, err := db.GetDraft(t.Context(), track.ID)
-	if err != nil || draft.ApprovedRevision != track.Revision {
-		t.Fatal("approved draft was not restored")
+	if err != nil || draft.TrackRevision != track.Revision || draft.ApprovedRevision != 0 {
+		t.Fatal("restored draft must require approval")
 	}
 }
 

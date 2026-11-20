@@ -92,7 +92,7 @@ func (s *Store) FinishUndoRecord(ctx context.Context, id string, record changes.
 		draft := record.Item.Draft
 		draft.TrackID = track.ID
 		draft.TrackRevision = track.Revision
-		draft.ApprovedRevision = track.Revision
+		draft.ApprovedRevision = 0
 		draft.Version++
 		if err = saveDraft(ctx, tx, draft); err != nil {
 			return err
