@@ -134,3 +134,22 @@ func (p *MusicBrainz) Release(ctx context.Context, id string) (Release, error) {
 	}
 	return release, nil
 }
+
+func (p *MusicBrainz) Recording(ctx context.Context, id string) ([]Candidate, error) {
+	var recording mbRecording
+	params := url.Values{"fmt": {"json"}, "inc": {"releases+artist-credits"}}
+	if err := p.client.JSON(ctx, http.MethodGet, endpoint(p.base, "/recording/"+url.PathEscape(id), params), nil, nil, &recording); err != nil {
+		return nil, err
+	}
+	if recording.ID == "" || recording.Title == "" {
+		return nil, ErrUnavailable
+	}
+	if len(recording.Releases) == 0 {
+		return []Candidate{recording.candidate(mbRelease{})}, nil
+	}
+	rows := make([]Candidate, 0, len(recording.Releases))
+	for _, release := range recording.Releases {
+		rows = append(rows, recording.candidate(release))
+	}
+	return rows, nil
+}

@@ -149,3 +149,19 @@ func (p *Spotify) Release(ctx context.Context, id string) (Release, error) {
 	}
 	return release, nil
 }
+
+func (p *Spotify) Recording(ctx context.Context, id string) ([]Candidate, error) {
+	headers, err := p.auth(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var track spotifyTrack
+	target := endpoint(p.base, "/tracks/"+url.PathEscape(id), url.Values{"market": {p.market}})
+	if err = p.client.JSON(ctx, http.MethodGet, target, nil, headers, &track); err != nil {
+		return nil, err
+	}
+	if track.ID == "" || track.Name == "" {
+		return nil, ErrUnavailable
+	}
+	return []Candidate{track.candidate()}, nil
+}

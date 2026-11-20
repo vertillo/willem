@@ -5,6 +5,7 @@
   import { effectiveTrack,bulkValues,groupSelection,matchNeedsReview } from '../lib/editing.js';
   let { tracks, drafts, editor, search, scenario, inbox = false, review, tab = $bindable('edit'), bulk = $bindable(false), onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onNext, albumGroup, folderGroup = [], onGroup, duplicates, onOpenFile, onCover, onProviderCover, production = false, remoteNavigation = null, scopeCount = null, scopeValues = null } = $props();
   let query=$state('');
+  let sourceUrl=$state('');
   let selected=$derived(editor.ids.map(id=>tracks.find(t=>t.id===id)).filter(Boolean));
   let track=$derived(tracks.find(t=>t.id===editor.activeId)||selected[0]);
   let position=$derived(remoteNavigation?.index ?? selected.indexOf(track));
@@ -82,6 +83,13 @@
   {#if tab==='matches'}
     <p class="small">{production ? 'Compare version and duration before choosing.' : 'Simulated suggestions. Compare version and duration before choosing.'}</p>
     <form class="candidate-search" onsubmit={e=>{e.preventDefault();find();}}><label for="candidate-query">Search another match</label><input id="candidate-query" bind:value={query} placeholder="Title or artist" maxlength="500"/><div class="button-row"><button class="primary" disabled={searching || !onSearch}>Find matches</button><button type="button" disabled={searching || !onSearch} onclick={()=>{tab='matches';onSearch(bulk?editor.ids:[track.id],'',true);}}>{production ? 'Identify by fingerprint' : 'Fingerprint demo'}</button></div></form>
+    {#if production}
+      <form class="candidate-search source-lookup" onsubmit={event=>{event.preventDefault();onSearch([track.id], '', false, false, 'single', sourceUrl.trim());}}>
+        <label for="source-link">Paste track link</label>
+        <input id="source-link" type="url" autocomplete="off" maxlength="2048" bind:value={sourceUrl} placeholder="https://…" required/>
+        <button disabled={searching || !sourceUrl.trim()}>Look up link</button>
+      </form>
+    {/if}
     {#if production && total > 1}<button disabled={searching} onclick={()=>onSearch(editor.ids, '', false, false, 'album')}>Match selected tracks as an album</button>
       <p class="small">Match each track to its position on the release.</p>
     {/if}
@@ -157,4 +165,6 @@
   .match-actions { flex-wrap: wrap; }
   .match-actions a { padding-block: 12px; }
   .match-actions button { margin: 0; }
+  .source-lookup { margin-block: 16px; }
+  .source-lookup button { justify-self: start; }
 </style>

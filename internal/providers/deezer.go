@@ -108,3 +108,14 @@ func (p *Deezer) Release(ctx context.Context, id string) (Release, error) {
 	}
 	return r, nil
 }
+
+func (p *Deezer) Recording(ctx context.Context, id string) ([]Candidate, error) {
+	var track deezerTrack
+	if err := p.client.JSON(ctx, http.MethodGet, p.base+"/track/"+url.PathEscape(id), nil, nil, &track); err != nil {
+		return nil, err
+	}
+	if track.ID == 0 || track.Title == "" {
+		return nil, ErrUnavailable
+	}
+	return []Candidate{track.candidate()}, nil
+}

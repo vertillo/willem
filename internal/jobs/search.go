@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ type SearchRequest struct {
 	Generation  int64  `json:"generation"`
 	Mode        string `json:"mode"`
 	Query       string `json:"query"`
+	SourceURL   string `json:"sourceUrl,omitempty"`
 	Fingerprint bool   `json:"fingerprint"`
 }
 
@@ -64,6 +66,11 @@ func NewSearch(ctx context.Context, db SearchStore, sources map[string]providers
 }
 
 func (s *Search) Start(ctx context.Context, request SearchRequest) (Job, error) {
+	if request.SourceURL != "" {
+		if _, err := providers.ParseCatalogLink(request.SourceURL); err != nil {
+			return Job{}, err
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.active != "" {
@@ -181,6 +188,24 @@ func (s *Search) run(ctx context.Context, id string) error {
 
 func (s *Search) lookup(ctx context.Context, track library.Track, request SearchRequest, names []string) ([]matching.RankedCandidate, map[string]string) {
 	status := make(map[string]string, len(names))
+	if request.SourceURL != "" {
+		link, err := providers.ParseCatalogLink(request.SourceURL)
+		if err != nil {
+			return nil, status
+		}
+		provider := s.sources[link.Source]
+		if !slices.Contains(names, link.Source) || provider == nil {
+			status[link.Source] = "disabled or not configured"
+			return nil, status
+		}
+		rows, err := link.Lookup(ctx, provider)
+		if err != nil {
+			status[link.Source] = "unavailable"
+			return nil, status
+		}
+		status[link.Source] = "available"
+		return matching.Rank(matching.Input{Track: track}, rows), status
+	}
 	title, artist, album := firstTag(track, "title"), firstTag(track, "artist"), firstTag(track, "album")
 	if title == "" {
 		title = strings.TrimSuffix(filepath.Base(track.RelativePath), filepath.Ext(track.RelativePath))

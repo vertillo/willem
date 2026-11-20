@@ -38,7 +38,7 @@ export function createAPI(getToken) {
     settings: () => request('/api/settings'),
     saveSettings: body => request('/api/settings', { method: 'PUT', body }),
     search: body => request('/api/searches', { method: 'POST', body }),
-    candidates: (job, track) => request('/api/searches/' + encode(job) + '/candidates?' + new URLSearchParams({ trackId: track, limit: 100 })),
+    candidates: (job, track, offset = 0) => request('/api/searches/' + encode(job) + '/candidates?' + new URLSearchParams({ trackId: track, offset, limit: 100 })),
     latestSearch: track => request('/api/tracks/' + encode(track) + '/search'),
     pickCandidate: (id, body) => request('/api/drafts/' + encode(id) + '/candidate', { method: 'PATCH', body }),
     createPreview: body => request('/api/previews', { method: 'POST', body }),

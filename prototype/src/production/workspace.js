@@ -60,7 +60,11 @@ export function createWorkspace(api, pages = createPages()) {
     },
     async matches(jobId, trackId) {
       const token = ++matchSequence;
-      const { items, sources } = await api.candidates(jobId, trackId);
+      const { items, sources, total } = await api.candidates(jobId, trackId);
+      for (let offset = 100; offset < total && token === matchSequence; offset += 100) {
+        const page = await api.candidates(jobId, trackId, offset);
+        items.push(...page.items);
+      }
       return token === matchSequence ? { candidatesById: { [trackId]: items.map(item => presentCandidate(item, jobId, trackId)) }, sources } : null;
     },
     async refreshSelection(view) {
