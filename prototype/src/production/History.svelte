@@ -1,14 +1,37 @@
 <script>
+  import { untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
   let { history, onUndo, onResume, onCancel, onRetry, onOpen, loadFiles, onPage, page = 0 } = $props();
   let files = $state({});
   const label = operation => operation === 'move' ? 'Move to Music library' : 'Edit Music library';
   const bytes = value => value >= 1e9 ? (value / 1e9).toFixed(2) + ' GB' : value >= 1e6 ? (value / 1e6).toFixed(1) + ' MB' : (value / 1000).toFixed(1) + ' kB';
 
+  const requestByBatch = new Map();
+  let requestSequence = 0;
+  const batchVersion = batch => [batch.status, batch.completed, batch.undoStatus].join('/');
+
   async function show(batch, offset = 0) {
-    const rows = await loadFiles(batch, offset);
-    if (rows) files[batch] = { rows, offset };
+    const request = ++requestSequence;
+    requestByBatch.set(batch.id, request);
+    files[batch.id] = { rows: files[batch.id]?.rows || [], offset, version: batchVersion(batch) };
+    const rows = await loadFiles(batch.id, offset);
+    if (rows && requestByBatch.get(batch.id) === request) files[batch.id].rows = rows;
   }
+
+  function toggleFiles(batch, open) {
+    if (open) void show(batch);
+    else {
+      requestByBatch.delete(batch.id);
+      delete files[batch.id];
+    }
+  }
+
+  $effect(() => {
+    for (const batch of history.batches) {
+      const file = files[batch.id];
+      if (file && file.version !== batchVersion(batch)) untrack(() => void show(batch, file.offset));
+    }
+  });
 
   function trackName(track) {
     return [track.tags.artist?.join('; '), track.tags.title?.[0]].filter(Boolean).join(' — ') || track.relativePath;
@@ -39,7 +62,7 @@
           <p role="status">{batch.completed} of {batch.total}</p><progress max={batch.total || 1} value={batch.completed}></progress>
         {/if}
         {#if batch.message}<p class="small">{batch.message}</p>{/if}
-        <details ontoggle={event => { if (event.currentTarget.open) void show(batch.id); }}>
+        <details ontoggle={event => { toggleFiles(batch, event.currentTarget.open); }}>
           <summary>Results per track</summary>
           {#if files[batch.id]}
             <ul class="file-results">
@@ -54,8 +77,8 @@
               {/each}
             </ul>
             {#if batch.total > 30}<div class="button-row">
-              <button disabled={files[batch.id].offset === 0} onclick={() => show(batch.id, files[batch.id].offset - 30)}>Previous page</button>
-              <button disabled={files[batch.id].offset + 30 >= batch.total} onclick={() => show(batch.id, files[batch.id].offset + 30)}>Next page</button>
+              <button disabled={files[batch.id].offset === 0} onclick={() => show(batch, files[batch.id].offset - 30)}>Previous page</button>
+              <button disabled={files[batch.id].offset + 30 >= batch.total} onclick={() => show(batch, files[batch.id].offset + 30)}>Next page</button>
             </div>{/if}
           {/if}
         </details>

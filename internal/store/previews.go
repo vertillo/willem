@@ -158,6 +158,20 @@ func (s *Store) Preview(ctx context.Context, id string, offset, limit int) (chan
 	return preview, rows.Err()
 }
 
+func (s *Store) NextPreviewApproval(ctx context.Context, id, after string) (track string, index int, err error) {
+	err = s.db.QueryRowContext(ctx, `WITH next AS (
+		SELECT preview_id,track_id FROM preview_items items
+		WHERE preview_id=? AND status='approval' AND NOT `+previewCollisions+`
+		ORDER BY track_id<=?,track_id LIMIT 1
+	)
+	SELECT track_id,(SELECT count(*) FROM preview_items prior WHERE prior.preview_id=next.preview_id AND prior.track_id<next.track_id)
+	FROM next`, id, after).Scan(&track, &index)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return track, index, err
+}
+
 func (s *Store) RenamePreview(ctx context.Context, id, trackID, filename string, occupied changes.Occupied) error {
 	settings, err := s.Settings(ctx)
 	if err != nil {

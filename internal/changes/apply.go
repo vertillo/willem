@@ -339,18 +339,28 @@ func (e *Engine) applyOne(ctx context.Context, job string, record Record) error 
 		return err
 	}
 	metadata, err := audio.Probe(ctx, file)
-	file.Close()
 	if err != nil {
+		file.Close()
 		return err
 	}
 	after.Stamp = record.PublishedStamp
 	after.Tags = metadata.Tags
 	after.DurationMS = metadata.DurationMS
 	if metadata.HasCover {
-		after.CoverID = after.ID
+		if len(after.CoverID) == 2*sha256.Size {
+			if art, err := audio.EmbeddedArtwork(file); err == nil {
+				sum := sha256.Sum256(art.Data)
+				after.CoverID = hex.EncodeToString(sum[:])
+			} else {
+				after.CoverID = after.ID
+			}
+		} else {
+			after.CoverID = after.ID
+		}
 	} else {
 		after.CoverID = ""
 	}
+	file.Close()
 	if after.Root != record.Item.Before.Root {
 		now := time.Now().UTC()
 		after.FinalizedAt = &now

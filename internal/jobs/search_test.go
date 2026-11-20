@@ -168,3 +168,26 @@ func TestSearchCacheExpirationPreservesJob(t *testing.T) {
 		t.Fatalf("cache cleanup modified job history: %+v, %v", current, err)
 	}
 }
+
+func TestDirectLinkDoesNotFallBackWhenProviderIsDisabled(t *testing.T) {
+	_, db, scope := searchIndex(t)
+	defer db.Close()
+	ctx := t.Context()
+	if err := db.SaveSettings(ctx, library.Settings{Pattern: "{title}", Providers: []string{"MusicBrainz"}}); err != nil {
+		t.Fatal(err)
+	}
+	search := jobs.NewSearch(ctx, db, map[string]providers.Provider{"Deezer": providerResult{}, "MusicBrainz": providerResult{}},
+		func(context.Context, library.Track) ([]providers.Candidate, error) {
+			t.Error("a direct link started fingerprint fallback")
+			return nil, nil
+		})
+	job, err := search.Start(ctx, jobs.SearchRequest{ScopeID: scope.ID, Generation: scope.Generation, Mode: "single", SourceURL: "https://www.deezer.com/track/123"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	search.Wait()
+	result, err := db.SearchResults(ctx, job.ID, "track", 0, 10)
+	if err != nil || len(result.Items) != 0 || result.Sources["Deezer"] != "disabled or not configured" {
+		t.Fatalf("unexpected direct result: %+v, %v", result, err)
+	}
+}

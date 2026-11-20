@@ -151,7 +151,7 @@
   </label>
 {/snippet}
 <section class="library" aria-label={title}>
-  <div class="library-heading"><div class="library-symbol"><Icon name={inbox ? 'inbox' : 'folder'} size={32}/></div><div><h1 tabindex="-1">{title}</h1><p>{total.toLocaleString()} tracks</p></div>{#if onScan}<button disabled={scanning} onclick={onScan}>Scan folders</button>{/if}</div>
+  <div class="library-heading"><div class="library-symbol"><Icon name={inbox ? 'inbox' : 'folder'} size={32}/></div><div><h1 tabindex="-1">{title}</h1><p>{total.toLocaleString()} tracks</p></div>{#if onScan}<button class="collection-scan" disabled={scanning} onclick={onScan}>Scan folders</button>{/if}</div>
   {#if scale}
     <p class="message">Scale preview · 100,000 synthetic rows generated on demand. Read-only.</p>
   {:else}
@@ -256,3 +256,11 @@
   </div>
   <div class="list-footer" aria-live="polite">{#if error}<p class="error">{error}</p><button onclick={()=>retry++}>Retry loading</button>{:else if loading}<span>Loading tracks…</span>{:else}<span>{remote ? total.toLocaleString()+' tracks' : scale ? total.toLocaleString()+' logical rows · bounded cache' : Math.min(loaded,total)+' of '+total+' tracks loaded'}</span>{#if !remote&&(loaded<total||scale)}<button onclick={more}>Load more</button>{:else if !remote}<span>End of library</span>{/if}{/if}</div>
 </section>
+
+<style>
+  .collection-scan { margin-inline-start: auto; }
+  @media (max-width: 760px) {
+    .library-heading { flex-wrap: wrap; }
+    .collection-scan { margin-inline-start: 0; }
+  }
+</style>

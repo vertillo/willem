@@ -40,9 +40,13 @@ func (t deezerTrack) candidate() Candidate {
 	if t.Album.ID != 0 {
 		releaseID = strconv.FormatInt(t.Album.ID, 10)
 	}
+	link := t.Link
+	if link == "" && t.ID > 0 {
+		link = "https://www.deezer.com/track/" + strconv.FormatInt(t.ID, 10)
+	}
 	return Candidate{Source: "Deezer", RecordingID: strconv.FormatInt(t.ID, 10), ReleaseID: releaseID,
 		TrackPosition: t.TrackPosition, DiscPosition: t.DiskNumber, Tags: tags(t.Title, t.Artist.Name, t.Album.Title),
-		DurationMS: t.Duration * 1000, ArtworkURL: t.Album.Cover, SourceURL: t.Link}
+		DurationMS: t.Duration * 1000, ArtworkURL: t.Album.Cover, SourceURL: link}
 }
 
 func (p *Deezer) Search(ctx context.Context, q Query) ([]Candidate, error) {

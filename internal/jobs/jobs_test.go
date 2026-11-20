@@ -15,7 +15,7 @@ func TestJobSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	job, err := db.CreateJob(t.Context(), "scan", "")
+	job, err := db.CreateJob(t.Context(), "scan", "inbox")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,8 +29,26 @@ func TestJobSurvivesRestart(t *testing.T) {
 	}
 	defer reopened.Close()
 	active, err := reopened.ActiveJobs(t.Context())
-	if err != nil || len(active) != 1 || active[0].ID != job.ID || active[0].Status != "running" {
+	if err != nil || len(active) != 1 || active[0].ID != job.ID || active[0].Status != "running" || active[0].ScanRoot != "inbox" {
 		t.Fatalf("lost pending job after restart: %+v, %v", active, err)
+	}
+	roots := make(chan string, 1)
+	manager := jobs.New(t.Context(), reopened, func(_ context.Context, root string) error {
+		roots <- root
+		return nil
+	})
+	resumed, err := manager.StartScan(t.Context(), "")
+	if err != nil || resumed.ID != job.ID {
+		t.Fatalf("did not resume existing scan: %+v %v", resumed, err)
+	}
+	manager.Wait()
+	select {
+	case root := <-roots:
+		if root != "inbox" {
+			t.Fatalf("resumed wrong root %q", root)
+		}
+	default:
+		t.Fatal("scan callback did not run")
 	}
 }
 

@@ -17,6 +17,11 @@ import (
 
 func confirmed(t *testing.T) (*store.Store, library.Roots, string, string, string) {
 	t.Helper()
+	return confirmedWithDraft(t, nil)
+}
+
+func confirmedWithDraft(t *testing.T, tags library.Tags) (*store.Store, library.Roots, string, string, string) {
+	t.Helper()
 	base := t.TempDir()
 	roots := library.Roots{Inbox: filepath.Join(base, "inbox"), Library: filepath.Join(base, "library"), Data: filepath.Join(base, "data")}
 	if parent := os.Getenv("WILLEM_CROSSMOUNT_PARENT"); parent != "" {
@@ -52,6 +57,15 @@ func confirmed(t *testing.T) (*store.Store, library.Roots, string, string, strin
 	scope, err := db.CreateScope(ctx, library.Selection{Query: library.Query{View: "inbox"}, All: true})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(tags) > 0 {
+		track, found, err := db.TrackByPath(ctx, "inbox", filepath.Base(source))
+		if err != nil || !found {
+			t.Fatalf("fixture track: %v %v", found, err)
+		}
+		if _, err = db.PatchDraft(ctx, track.ID, library.DraftPatch{TrackRevision: track.Revision, Set: tags}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	occupied := func(string) (bool, error) { return false, nil }
 	preview, err := db.CreatePreview(ctx, changes.PreviewRequest{ScopeID: scope.ID, Operation: changes.Move}, occupied)
@@ -299,5 +313,74 @@ func TestConfirmedBatchRejectsConcurrentDraft(t *testing.T) {
 	patch := library.DraftPatch{TrackRevision: before.TrackRevision, Version: before.Version, Set: library.Tags{"title": {"New title"}}}
 	if _, err = db.PatchDraft(ctx, before.TrackID, patch); !errors.Is(err, changes.ErrWorkerBusy) {
 		t.Fatalf("concurrent edit was not rejected: %v", err)
+	}
+}
+
+func TestPartialMoveKeepsOtherSelectedTracksAndSkipsMissingFile(t *testing.T) {
+	db, roots, firstJob, _, _ := confirmed(t)
+	ctx := t.Context()
+	for _, name := range []string{"original.mp3", "original.m4a"} {
+		data, err := os.ReadFile(filepath.Join("../audio/testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(filepath.Join(roots.Inbox, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := library.Scan(ctx, roots, db, audio.Probe); err != nil {
+		t.Fatal(err)
+	}
+	scope, err := db.CreateScope(ctx, library.Selection{Query: library.Query{View: "inbox"}, All: true})
+	if err != nil || scope.Selected != 3 {
+		t.Fatalf("initial scope: %+v %v", scope, err)
+	}
+	engine := changes.Engine{Roots: roots, Store: db}
+	if err = engine.Apply(ctx, firstJob); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.FinishBatch(ctx, firstJob); err != nil {
+		t.Fatal(err)
+	}
+	remaining, err := db.Scope(ctx, scope.ID)
+	if err != nil || remaining.Selected != 2 {
+		t.Fatalf("remaining scope: %+v %v", remaining, err)
+	}
+	occupied := func(string) (bool, error) { return false, nil }
+	preview, err := db.CreatePreview(ctx, changes.PreviewRequest{ScopeID: scope.ID, Operation: changes.Move}, occupied)
+	if err != nil || preview.Total != 2 {
+		t.Fatalf("next preview: %+v %v", preview, err)
+	}
+	missing := preview.Items[0]
+	if err = db.ApprovePreview(ctx, preview.ID, missing.ID, occupied); err != nil {
+		t.Fatal(err)
+	}
+	preview, err = db.Preview(ctx, preview.ID, 0, 30)
+	if err != nil || preview.Ready != 1 || preview.NeedsApproval != 1 {
+		t.Fatalf("partial preview: %+v %v", preview, err)
+	}
+	if err = os.Remove(filepath.Join(roots.Inbox, missing.Before.RelativePath)); err != nil {
+		t.Fatal(err)
+	}
+	job, err := db.ConfirmPreview(ctx, preview.ID, preview.Version)
+	if err != nil || job.Total != 1 {
+		t.Fatalf("partial job: %+v %v", job, err)
+	}
+	if err = engine.Apply(ctx, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	records, err := db.Records(ctx, job.ID, "", 30)
+	if err != nil || len(records) != 1 || records[0].ErrorCode != "FILE_CHANGED" {
+		t.Fatalf("missing file result: %+v %v", records, err)
+	}
+	if _, err = os.Stat(filepath.Join(roots.Library, missing.After.RelativePath)); !os.IsNotExist(err) {
+		t.Fatalf("unexpected destination: %v", err)
+	}
+	if err = library.ScanRoot(ctx, roots, db, audio.Probe, "inbox"); err != nil {
+		t.Fatal(err)
+	}
+	remaining, err = db.Scope(ctx, scope.ID)
+	if err != nil || remaining.Selected != 1 {
+		t.Fatalf("scope after reconciliation: %+v %v", remaining, err)
 	}
 }

@@ -12,7 +12,16 @@
 
   let { session, theme, onTheme, onLock, onExpired, error: sessionError = '' } = $props();
   const api = createAPI(() => session.csrfToken);
-  let pages = $state(createPages());
+  const selectionKey = 'willem.collection-scopes';
+  function rememberedSelections() {
+    try { return JSON.parse(sessionStorage.getItem(selectionKey) || '{}'); }
+    catch { return {}; }
+  }
+  let pages = $state(createPages(rememberedSelections()));
+  $effect(() => {
+    const scopes = { inbox: pages.inbox.selection.id, library: pages.library.selection.id };
+    try { sessionStorage.setItem(selectionKey, JSON.stringify(scopes)); } catch {}
+  });
   let saved = $state([]);
   let settings = $state(null);
   let facets = $state({});
@@ -27,12 +36,14 @@
   let revision = $state(0);
   let job = $state(null);
   let searchJob = $state(null);
+  let searchStarting = $state(false);
   let matchResult = $state(null);
   let editor = $state(null);
   let preview = $state(null);
   let previewOffset = $state(0);
   let previewBusy = $state(false);
   let previewTrack = $state(null);
+  let previewOutside = $state(0);
   let historyPage = $state(0);
   let operationHistory = $state(null);
   let drafts = $state({});
@@ -52,21 +63,29 @@
   }
 
   function resolveHistory() {
+    const request = ++editorRequest;
     const entry = history.state?.willem ?? workspaceRoute(window.location.pathname);
     page = entry.page;
     view = entry.view;
-    if (entry.previewId) api.preview(entry.previewId).then(value => preview = value).catch(report);
-    else if (entry.track) void openTrack(entry.track, null, false);
-    else editor = null;
+    editor = null;
+    preview = null;
+    previewOffset = 0;
+    previewTrack = null;
+    previewOutside = 0;
+    if (entry.previewId) api.preview(entry.previewId).then(value => {
+      if (request === editorRequest) preview = value;
+    }).catch(err => { if (request === editorRequest) report(err); });
+    else if (entry.track) void openTrack(entry.track, null, false, entry.scopeId, entry.index, entry.total, entry.bulk, entry.tab);
   }
 
   onMount(() => {
-    history.replaceState({ willem: { page, view } }, '', workspaceURL(page, view));
+    if (history.state?.willem) resolveHistory();
+    else history.replaceState({ willem: { page, view } }, '', workspaceURL(page, view));
     api.views().then(value => saved = value).catch(report);
     api.settings().then(value => settings = value).catch(report);
     api.activeJobs().then(items => {
-      job = items.find(item => item.kind === 'scan') || null;
-      searchJob = items.find(item => item.kind === 'search') || null;
+      if (!job) job = items.find(item => item.kind === 'scan' || item.kind === 'changes') || null;
+      if (!searchStarting && !searchJob) searchJob = items.find(item => item.kind === 'search') || null;
     }).catch(report);
     window.addEventListener('popstate', resolveHistory);
     return () => {
@@ -81,7 +100,9 @@
     if (!activeJob || !['queued', 'running', 'paused'].includes(activeJob.status)) return;
     const timer = setTimeout(async () => {
       try {
-        job = await api.job(activeJob.id);
+        const updated = await api.job(activeJob.id);
+        if (job !== activeJob) return;
+        job = updated;
         if (!['queued', 'running', 'paused'].includes(job.status)) {
           if (job.kind === 'scan') notice = job.message || 'Scan finished.';
           revision++;
@@ -93,12 +114,14 @@
 
   $effect(() => {
     const current = searchJob;
-    if (!current || !['queued', 'running', 'paused'].includes(current.status)) return;
+    if (searchStarting || !current || !['queued', 'running', 'paused'].includes(current.status)) return;
     const timer = setTimeout(async () => {
       try {
-        searchJob = await api.job(current.id);
-        if (editor && searchJob.completed !== current.completed) await loadMatches(current.id, editor.id);
-        if (searchJob.status === 'failed') error = searchJob.message || 'The search could not finish.';
+        const updated = await api.job(current.id);
+        if (searchStarting || searchJob !== current) return;
+        searchJob = updated;
+        if (editor && updated.completed !== current.completed) await loadMatches(current.id, editor.id);
+        if (searchJob?.id === current.id && updated.status === 'failed') error = updated.message || 'The search could not finish.';
       } catch (err) { report(err); }
     }, 1000);
     return () => clearTimeout(timer);
@@ -116,23 +139,28 @@
   }
 
   async function searchTracks(ids, query = '', fingerprint = false, selected = false, mode = 'single', sourceUrl = '') {
-    if (!await flush()) return;
+    if (searchStarting) return;
+    const request = editorRequest;
+    searchStarting = true;
     try {
-      const scopeId = selected ? active.selection.id : !sourceUrl && (bulk || mode === 'album') ? editor?.scopeId : null;
+      if (!await flush() || request !== editorRequest) return;
+      const scopeId = selected ? active.selection.id : mode === 'album' ? editor?.scopeId : null;
+      if (!scopeId && !editor) return;
       const scope = scopeId ? { id: scopeId, ...(await api.scopeTracks(scopeId, 0, 1)) }
         : await api.createScope({ query: workspace.query(page), ids: ids || [editor.id] });
-      if (!scopeId && !editor) return;
-      if (selected && scope.items.length) {
-        await openTrack(scope.items[0].id, null, true, scopeId, 0, scope.total, false, 'matches', false);
-      }
-      if (editor) {
-        tab = 'matches';
-        editor.mode = mode;
-      }
-      matchRequest++;
-      matchResult = null;
+      if (request !== editorRequest) return;
+      if (selected && (!scope.items.length ||
+        !await openTrack(scope.items[0].id, null, true, scopeId, 0, scope.total, false, 'matches', false))) return;
+      const current = editor;
       searchJob = await api.search({ scopeId: scope.id, generation: scope.generation, mode, query, fingerprint, ...(sourceUrl ? { sourceUrl } : {}) });
+      if (editor === current && current) {
+        matchRequest++;
+        matchResult = null;
+        tab = 'matches';
+        current.mode = mode;
+      }
     } catch (err) { report(err); }
+    finally { searchStarting = false; }
   }
 
   async function searchRow(id, trigger) {
@@ -141,18 +169,28 @@
   }
 
   async function pickCandidate(id, candidate) {
-    if (!await flush()) return;
-    try {
-      const before = editor.draft;
-      const next = await api.pickCandidate(id, { jobId: candidate.jobId, candidateId: candidate.id, trackRevision: before.trackRevision, version: before.version });
-      editor.draft = next;
-      drafts[id] = presentDraft(next);
+    const current = editor;
+    if (!await flush() || editor !== current || current?.id !== id) return;
+    const before = current.draft;
+    saving = api.pickCandidate(id, { jobId: candidate.jobId, candidateId: candidate.id, trackRevision: before.trackRevision, version: before.version }).then(next => {
+      if (editor === current) {
+        current.draft = next;
+        drafts[id] = presentDraft(next);
+      }
       revision++;
-    } catch (err) { report(err); }
+      return true;
+    }).catch(err => { report(err); return true; });
+    await saving;
   }
 
   async function cancelSearch() {
-    try { await api.cancelJob(searchJob.id); searchJob = await api.job(searchJob.id); } catch (err) { report(err); }
+    const current = searchJob;
+    if (searchStarting || !current) return;
+    try {
+      await api.cancelJob(current.id);
+      const updated = await api.job(current.id);
+      if (searchJob?.id === current.id) searchJob = updated;
+    } catch (err) { report(err); }
   }
 
   async function navigate(target, section = 'list') {
@@ -170,7 +208,11 @@
     const target = page;
     revision;
     let active = true;
-    if (view === 'list') void workspace.refreshSelection(target).catch(err => { if (err.status !== 404) report(err); });
+    const scopeId = pages[target].selection.id;
+    if (view === 'list' && scopeId) void workspace.refreshSelection(target).catch(err => {
+      if (err.status !== 404) report(err);
+      else if (pages[target].selection.id === scopeId) pages[target].selection = { id: '', selected: 0, outsideFilter: 0, ids: [] };
+    });
     api.facets(target).then(values => { if (active) facets = values; }).catch(report);
     return () => { active = false; };
   });
@@ -239,10 +281,12 @@
       if (readMatches) api.latestSearch(id).then(({ jobId }) => {
         if (jobId && match === matchRequest && request === editorRequest) return loadMatches(jobId, id);
       }).catch(report);
-      if (record) history.pushState({ willem: { page, view, track: id } }, '', workspaceURL(page, view));
+      if (record) history.pushState({ willem: { page, view, track: id, scopeId, index, total, bulk: editAll, tab: startTab } }, '', workspaceURL(page, view));
       await tick();
+      if (request !== editorRequest) return false;
       document.getElementById('editor-heading')?.focus({ preventScroll: true });
-    } catch (err) { report(err); }
+      return true;
+    } catch (err) { if (request === editorRequest) report(err); return false; }
   }
 
   $effect(() => {
@@ -358,11 +402,17 @@
   }
 
   async function openPreview(ids, selected = false) {
-    if (!await flush()) return;
+    const request = editorRequest;
+    if (!await flush() || request !== editorRequest) return;
     try {
-      const scopeId = selected ? active.selection.id : page === 'inbox' || bulk ? editor?.scopeId : null;
-      const scope = scopeId ? { id: scopeId } : await api.createScope({ query: workspace.query(page), ids });
-      preview = await api.createPreview({ scopeId: scope.id, operation: page === 'inbox' ? 'move' : 'library-edit' });
+      const scopeId = selected ? active.selection.id : (page === 'inbox' || bulk ? editor?.scopeId : null);
+      const scope = scopeId ? await api.scope(scopeId) : await api.createScope({ query: workspace.query(page), ids });
+      if (request !== editorRequest) return;
+      const next = await api.createPreview({ scopeId: scope.id, operation: page === 'inbox' ? 'move' : 'library-edit' });
+      if (request !== editorRequest) return;
+      ++editorRequest;
+      preview = next;
+      previewOutside = scope.outsideFilter;
       previewOffset = 0;
       previewTrack = null;
       view = 'preview';
@@ -371,7 +421,7 @@
   }
 
   function displayPreview(value) {
-    const items = value.items.map(item => ({ ...item, before: presentTrack(item.before), after: presentTrack(item.after) }));
+    const items = value.items.map(item => ({ ...item, before: presentTrack(item.before), after: presentTrack(item.after, { embedded: item.edit.coverId == null }) }));
     return { ...value, items, approvalRequiredIds: items.filter(item => item.errors.length === 1 && item.errors[0].code === 'APPROVAL_REQUIRED').map(item => item.id),
       applicableIds: items.filter(item => !item.errors.length).map(item => item.id),
       excludedIds: items.filter(item => item.errors.length).map(item => item.id) };
@@ -381,17 +431,25 @@
     if (!preview || previewBusy) return;
     previewBusy = true;
     try {
-      const updated = await callback(preview.id);
-      if (!updated && view === 'preview') preview = await api.preview(preview.id, previewOffset);
+      const id = preview.id;
+      const request = editorRequest;
+      const offset = previewOffset;
+      const stillCurrent = () => view === 'preview' && preview?.id === id && request === editorRequest;
+      const updated = await callback(id, offset, stillCurrent);
+      if (!updated && stillCurrent()) {
+        const next = await api.preview(id, offset);
+        if (stillCurrent()) preview = next;
+      }
     } catch (err) { report(err); }
     finally { previewBusy = false; }
   }
 
   async function approvePreview(track) {
-    await changePreview(async id => {
+    await changePreview(async (id, offset, stillCurrent) => {
       await api.approvePreview(id, track);
-      if (track && view === 'preview') {
-        const next = await workspace.nextApproval(id, previewOffset, track);
+      if (track && stillCurrent()) {
+        const next = await workspace.nextApproval(id, offset, track);
+        if (!stillCurrent()) return true;
         previewOffset = next.offset;
         previewTrack = next.trackId;
         preview = next.preview;
@@ -402,10 +460,25 @@
     });
   }
 
+  async function turnPreview(direction) {
+    await changePreview(async (id, offset, stillCurrent) => {
+      const target = offset + 30 * direction;
+      const next = await api.preview(id, target);
+      if (stillCurrent()) {
+        preview = next;
+        previewOffset = target;
+        previewTrack = null;
+      }
+      return true;
+    });
+  }
+
   async function backFromPreview() {
+    const request = ++editorRequest;
     view = 'list';
     if (editor) {
       const updated = await api.draft(editor.id).catch(report);
+      if (request !== editorRequest) return;
       if (updated) {
         editor.draft = updated;
         drafts[editor.id] = presentDraft(updated);
@@ -420,7 +493,10 @@
     if (previewBusy) return;
     previewBusy = true;
     try {
+      const request = editorRequest;
       job = await api.confirmPreview(preview.id, preview.version);
+      if (request !== editorRequest) return;
+      ++editorRequest;
       view = 'history';
       history.pushState({ willem: { page, view } }, '', workspaceURL(page, view));
       revision++;
@@ -456,7 +532,13 @@
 
   async function retryPreview(id) {
     try {
-      preview = await api.retryPreview(id);
+      const request = editorRequest;
+      const next = await api.retryPreview(id);
+      if (request !== editorRequest) return;
+      ++editorRequest;
+      preview = next;
+      previewTrack = null;
+      previewOutside = 0;
       previewOffset = 0;
       page = preview.operation === 'move' ? 'inbox' : 'library';
       view = 'preview';
@@ -464,32 +546,36 @@
     } catch (err) { report(err); }
   }
 
-  async function chooseProviderCover(id, image) {
-    if (!await flush()) return;
-    try {
-      const current = editor;
-      const { coverId } = await api.prepareCover(image.dataUrl);
-      if (editor !== current || current?.id !== id) return;
-      const before = current.draft;
-      const updated = await api.patchDraft(id, { trackRevision: before.trackRevision, version: before.version, coverId });
-      if (editor === current) {
-        editor.draft = updated;
-        drafts[id] = presentDraft(updated);
+  function saveCover(load, scopeId = null) {
+    const current = editor;
+    if (!current) return Promise.resolve();
+    const pending = flush();
+    const update = pending.then(async ready => {
+      if (!ready) return false;
+      const coverId = await load();
+      let draft;
+      if (scopeId) {
+        const scope = await api.scope(scopeId);
+        await api.patchScope(scopeId, { coverId, generation: scope.generation });
+        draft = await api.draft(current.id);
+      } else {
+        const { trackRevision, version } = current.draft;
+        draft = await api.patchDraft(current.id, { trackRevision, version, coverId });
       }
-    } catch (err) { report(err); }
+      current.draft = draft;
+      if (editor === current) drafts[current.id] = presentDraft(draft);
+      return true;
+    });
+    saving = update.catch(err => { report(err); return true; });
+    return update;
   }
 
-  async function coverDraft(file) {
-    if (!await flush()) return;
-    const cover = file ? (await api.uploadCover(file)).coverId : '';
-    if (bulk && editor.scopeId) {
-      const scope = await api.scopeTracks(editor.scopeId, 0, 1);
-      await api.patchScope(editor.scopeId, { coverId: cover, generation: scope.generation });
-      editor.draft = await api.draft(editor.id);
-    } else {
-      editor.draft = await api.patchDraft(editor.id, { trackRevision: editor.draft.trackRevision, version: editor.draft.version, coverId: cover });
-    }
-    drafts[editor.id] = presentDraft(editor.draft);
+  function chooseProviderCover(id, image) {
+    if (editor?.id === id) void saveCover(async () => (await api.prepareCover(image.dataUrl)).coverId).catch(() => {});
+  }
+
+  function coverDraft(file) {
+    return saveCover(async () => file ? (await api.uploadCover(file)).coverId : '', bulk ? editor?.scopeId : null);
   }
 
   async function saveView(name, id) {
@@ -547,11 +633,13 @@
       {/if}
       {#if view === 'preview' && preview}
         <Preview preview={displayPreview(preview)} drafts={Object.fromEntries(preview.items.map(item => [item.id,{ ...presentDraft(item.draft), filenameOverride: item.filename }]))}
-          bulkApprovalIds={[]} outsideCount={active.selection.outsideFilter} busy={previewBusy}
-          remote={{ ...preview, openTrack: previewTrack, offset: previewOffset, turn: direction => { previewTrack = null; previewOffset += 30 * direction; void changePreview(async () => {}); } }}
+          bulkApprovalIds={[]} outsideCount={previewOutside} busy={previewBusy}
+          remote={{ ...preview, openTrack: previewTrack, offset: previewOffset, turn: turnPreview }}
           onBack={backFromPreview} onApply={applyPreview}
           onFilename={(track,filename)=>changePreview(id=>api.renamePreview(id,track,filename))}
           onApprove={approvePreview}/>
+      {:else if view === 'preview'}
+        <p role="status" class="message">Loading review…</p>
       {:else if view === 'settings' && settings}
         <Settings {settings} production onSave={saveSettings}/>
       {:else if view === 'history' && operationHistory}
@@ -575,8 +663,8 @@
           {#if editor}{#key editor.id}
             <Editor tracks={editor.tracks} {drafts} editor={{ ids: [editor.id], activeId: editor.id, mode: editor.mode }}
               inbox={page === 'inbox'} production bind:tab bind:bulk
-              search={matchResult || searchJob ? { ...matchResult, status: searchJob?.status, cursor: searchJob?.completed, total: searchJob?.total } : null}
-              onSearch={searchTracks} onPick={pickCandidate} onCancelSearch={cancelSearch} onCover={coverDraft} onProviderCover={chooseProviderCover} onPreview={openPreview}
+              search={matchResult || searchJob || searchStarting ? { ...matchResult, status: searchStarting ? 'queued' : searchJob?.status, cursor: searchStarting ? 0 : searchJob?.completed, total: searchStarting ? 0 : searchJob?.total } : null}
+              onSearch={searchTracks} onPick={pickCandidate} onCancelSearch={searchStarting ? null : cancelSearch} onCover={coverDraft} onProviderCover={chooseProviderCover} onPreview={openPreview}
               remoteNavigation={{ index: editor.index, step: stepEditor }} scopeCount={editor.total} {scopeValues}
               albumGroup={editor.album} duplicates={editor.duplicates}
               onClose={closeEditor} onActive={openTrack} onOpenFile={openTrack} onNext={saveAndNext}

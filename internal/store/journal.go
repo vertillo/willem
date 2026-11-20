@@ -84,7 +84,12 @@ func (s *Store) FinishRecord(ctx context.Context, id string, record changes.Reco
 	if _, err = tx.ExecContext(ctx, "DELETE FROM drafts WHERE track_id=?", track.ID); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE batch_items SET stage='applied' WHERE job_id=? AND track_id=?", id, track.ID); err != nil {
+	record.Item.After = track
+	applied, err := json.Marshal(record.Item)
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE batch_items SET stage='applied',content=? WHERE job_id=? AND track_id=?", string(applied), id, track.ID); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE jobs SET completed=completed+1 WHERE id=?", id); err != nil {

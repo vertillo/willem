@@ -72,6 +72,9 @@ type spotifyTrack struct {
 
 func (t spotifyTrack) candidate() Candidate {
 	c := Candidate{Source: "Spotify", RecordingID: t.ID, TrackPosition: t.TrackNumber, DiscPosition: t.DiscNumber, DurationMS: t.DurationMS, SourceURL: t.ExternalURLs.Spotify}
+	if c.SourceURL == "" && t.ID != "" {
+		c.SourceURL = "https://open.spotify.com/track/" + url.PathEscape(t.ID)
+	}
 	c.Tags = tags(t.Name, "", "")
 	for _, artist := range t.Artists {
 		c.Tags["artist"] = append(c.Tags["artist"], artist.Name)

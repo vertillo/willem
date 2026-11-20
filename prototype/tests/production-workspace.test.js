@@ -76,6 +76,7 @@ test('opens the next preview awaiting approval across pages', async () => {
   const approved = { id: 'approved', errors: [] };
   const pending = { id: 'later', errors: [{ code: 'APPROVAL_REQUIRED' }] };
   const workspace = createWorkspace({
+    nextApproval: async () => ({ trackId: pending.id, position: 30 }),
     preview: async (id, offset) => ({
       id, total: 31, needsApproval: 1,
       items: offset === 0 ? Array.from({ length: 30 }, (_, i) => i === 29 ? approved : { id: String(i), errors: [] }) : [pending],
@@ -105,4 +106,18 @@ test('loads only the current track results when older responses arrive late', as
   finishOld({ items: [], sources: {} });
   assert.equal(await old, null);
   assert.deepEqual((await current).candidatesById, { current: [] });
+});
+
+test('ignores an older selection count when the filter was changed', async () => {
+  let finishRead;
+  const workspace = createWorkspace({
+    scope: id => new Promise(resolve => finishRead = () => resolve({ id, selected: 2, outsideFilter: 0, generation: 2 })),
+    editScope: async id => ({ id, selected: 2, outsideFilter: 1, generation: 2 }),
+  });
+  Object.assign(workspace.pages.inbox.selection, { id: 'scope', selected: 2 });
+  const stale = workspace.refreshSelection('inbox');
+  await workspace.updateScopeFilter('inbox');
+  finishRead();
+  await stale;
+  assert.equal(workspace.pages.inbox.selection.outsideFilter, 1);
 });

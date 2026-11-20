@@ -10,12 +10,12 @@ export function workspaceURL(page, view) {
   return '/' + (view === 'settings' || view === 'history' ? view : page);
 }
 
-export function createPages() {
+export function createPages(scopeIds = {}) {
   return Object.fromEntries(['inbox', 'library'].map(view => [view, {
     filters: defaultFilters(view),
     sort: view === 'inbox' ? 'arrival' : 'title',
     list: { scrollTop: 0, loadedCount: 12, anchorId: null, anchorOffset: 0 },
-    selection: { id: '', selected: 0, outsideFilter: 0, ids: [] },
+    selection: { id: typeof scopeIds?.[view] === 'string' ? scopeIds[view] : '', selected: 0, outsideFilter: 0, ids: [] },
     total: 0,
   }]));
 }
@@ -36,6 +36,7 @@ export function createWorkspace(api, pages = createPages()) {
   }
 
   let matchSequence = 0;
+  const filterSequence = { inbox: 0, library: 0 };
   const readSequence = { inbox: 0, library: 0 };
 
   return {
@@ -71,32 +72,25 @@ export function createWorkspace(api, pages = createPages()) {
       const current = pages[view].selection;
       const id = current.id;
       if (!id) return;
+      const filter = filterSequence[view];
       const result = await api.scope(id);
-      if (pages[view].selection.id === id && result.generation >= (current.generation ?? 0)) Object.assign(current, result);
+      if (pages[view].selection.id === id && filter === filterSequence[view] && result.generation >= (current.generation ?? 0)) Object.assign(current, result);
     },
     async nextApproval(id, offset, approvedId) {
-      const first = await api.preview(id, offset);
-      const find = items => items.find(item => item.errors.length === 1 && item.errors[0].code === 'APPROVAL_REQUIRED');
-      const position = first.items.findIndex(item => item.id === approvedId);
-      const next = find(first.items.slice(position + 1));
-      if (next || !first.needsApproval) return { preview: first, offset, trackId: next?.id };
-      for (let page = offset + 30; page < first.total; page += 30) {
-        const preview = await api.preview(id, page);
-        const track = find(preview.items);
-        if (track) return { preview, offset: page, trackId: track.id };
-      }
-      for (let page = 0; page <= offset; page += 30) {
-        const preview = page === offset ? first : await api.preview(id, page);
-        const track = find(preview.items);
-        if (track) return { preview, offset: page, trackId: track.id };
-      }
-      return { preview: first, offset };
+      const { trackId, position } = await api.nextApproval(id, approvedId);
+      const target = trackId ? Math.floor(position / 30) * 30 : offset;
+      return { preview: await api.preview(id, target), offset: target, trackId };
     },
     async updateScopeFilter(view) {
       const current = pages[view].selection;
       if (current.id) {
-        const result = await api.editScope(current.id, { filter: query(view) });
-        if (current.id === result.id) Object.assign(current, result);
+        const filter = ++filterSequence[view];
+        try {
+          const result = await api.editScope(current.id, { filter: query(view) });
+          if (current.id === result.id && filter === filterSequence[view]) Object.assign(current, result);
+        } finally {
+          if (filter === filterSequence[view]) filterSequence[view]++;
+        }
       }
     },
     restoreView(saved) {
@@ -121,13 +115,15 @@ export function createWorkspace(api, pages = createPages()) {
   };
 }
 
-export function presentTrack(track) {
+export function presentTrack(track, options) {
   return {
     ...track,
     path: track.relativePath,
-    cover: track.coverId ? { dataUrl: `/api/covers/${encodeURIComponent(track.coverId)}?revision=${track.revision ?? 0}` } : null,
+    cover: track.coverId ? { dataUrl: options?.embedded !== false
+      ? `/api/tracks/${encodeURIComponent(track.id)}/artwork?revision=${track.revision ?? 0}`
+      : `/api/covers/${encodeURIComponent(track.coverId)}` } : null,
     location: track.root === 'inbox' ? 'incoming' : 'destination',
-    duration: Math.round((track.durationMs || 0) / 1000),
+    duration: track.durationMs > 0 ? Math.max(1, Math.round(track.durationMs / 1000)) : 0,
     tags: Object.fromEntries(Object.entries(track.tags || {}).map(([key, values]) => [
       key, key === 'compilation' ? values?.[0] === 'true' : (values || []).join('; '),
     ])),
@@ -155,13 +151,14 @@ export function presentDraft(draft) {
 
 export function presentCandidate(row, jobId, trackId) {
   const item = row.candidate;
-  const id = [item.source, item.recordingId || '', item.releaseId || ''].join('/');
+  const id = [item.source, item.recordingId || '', item.releaseId || ''].join('/') + (item.releaseTrackId ? '/' + item.releaseTrackId : '');
   const query = new URLSearchParams({ trackId, candidateId: id });
   const sourceUrl = /^https:\/\//i.test(item.sourceUrl || '') ? item.sourceUrl : undefined;
   const artworkUrl = `/api/searches/${encodeURIComponent(jobId)}/artwork?${query}`;
   return {
     id, provider: item.source, sourceUrl, jobId,
     score: Math.round(100 * (1 - row.distance)),
+    position: item.trackPosition || item.releasePosition, disc: item.discPosition,
     duration: Math.round((item.durationMs || 0) / 1000),
     tags: presentTrack({ tags: item.tags }).tags,
     cover: item.hasArtwork ? { dataUrl: artworkUrl, thumbnailUrl: item.source === 'MusicBrainz' ? artworkUrl + '&size=thumbnail' : artworkUrl } : null,

@@ -17,6 +17,7 @@ type ChangeIndex interface {
 	CreatePreview(context.Context, changes.PreviewRequest, changes.Occupied) (changes.Preview, error)
 	Preview(context.Context, string, int, int) (changes.Preview, error)
 	RenamePreview(context.Context, string, string, string, changes.Occupied) error
+	NextPreviewApproval(context.Context, string, string) (string, int, error)
 	ApprovePreview(context.Context, string, string, changes.Occupied) error
 	ConfirmPreview(context.Context, string, int64) (jobs.Job, error)
 }
@@ -48,6 +49,10 @@ func (s *server) changeRoutes(mux *http.ServeMux) {
 		}
 		preview, err := index.Preview(r.Context(), r.PathValue("id"), offset, limit)
 		result(w, preview, err)
+	}))
+	mux.HandleFunc("GET /api/previews/{id}/next-approval", s.requireSession(false, func(w http.ResponseWriter, r *http.Request, _ session) {
+		track, position, err := index.NextPreviewApproval(r.Context(), r.PathValue("id"), r.URL.Query().Get("after"))
+		result(w, map[string]any{"trackId": track, "position": position}, err)
 	}))
 	mux.HandleFunc("PATCH /api/previews/{id}/files/{trackId}", s.requireSession(true, func(w http.ResponseWriter, r *http.Request, _ session) {
 		var input struct{ Filename string }

@@ -34,6 +34,7 @@ type Candidate struct {
 	Source          string              `json:"source"`
 	RecordingID     string              `json:"recordingId"`
 	ReleaseID       string              `json:"releaseId"`
+	ReleaseTrackID  string              `json:"releaseTrackId,omitempty"`
 	TrackPosition   int                 `json:"trackPosition"`
 	DiscPosition    int                 `json:"discPosition"`
 	ReleasePosition int                 `json:"releasePosition"`
@@ -44,7 +45,11 @@ type Candidate struct {
 }
 
 func (c Candidate) Key() string {
-	return strings.Join([]string{c.Source, c.RecordingID, c.ReleaseID}, "/")
+	key := strings.Join([]string{c.Source, c.RecordingID, c.ReleaseID}, "/")
+	if c.ReleaseTrackID != "" {
+		key += "/" + c.ReleaseTrackID
+	}
+	return key
 }
 
 type Release struct {

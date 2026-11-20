@@ -201,3 +201,59 @@ func TestScopeDropsTracksMovedToAnotherRoot(t *testing.T) {
 		t.Fatalf("preview after move: %+v, %v", preview, err)
 	}
 }
+
+func TestNextPreviewApprovalReturnsAbsolutePosition(t *testing.T) {
+	db := workflowStore(t)
+	ctx := t.Context()
+	if err := db.UpdateScan(ctx, func(scan library.ScanWriter) error {
+		for i := range 32 {
+			id := fmt.Sprintf("track-%03d", i)
+			if err := scan.Mark(library.Track{ID: id, Root: "inbox", RelativePath: id + ".flac", Revision: 1, Format: "FLAC", Writable: true, Tags: library.Tags{"title": {id}, "artist": {"Test artist"}}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	scope, err := db.CreateScope(ctx, library.Selection{Query: library.Query{View: "inbox"}, All: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	occupied := func(string) (bool, error) { return false, nil }
+	preview, err := db.CreatePreview(ctx, changes.PreviewRequest{ScopeID: scope.ID, Operation: changes.Move}, occupied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.ApprovePreview(ctx, preview.ID, "track-029", occupied); err != nil {
+		t.Fatal(err)
+	}
+	id, index, err := db.NextPreviewApproval(ctx, preview.ID, "track-029")
+	if err != nil || id != "track-030" || index != 30 {
+		t.Fatalf("next approval: %q at %d, %v", id, index, err)
+	}
+	id, index, err = db.NextPreviewApproval(ctx, preview.ID, "track-031")
+	if err != nil || id != "track-000" || index != 0 {
+		t.Fatalf("wrapped approval: %q at %d, %v", id, index, err)
+	}
+}
+
+func TestDownloadedCoverSettingsRoundTripAndLegacyDefaults(t *testing.T) {
+	db := workflowStore(t)
+	ctx := t.Context()
+	if _, err := db.db.ExecContext(ctx, `INSERT INTO settings(slot,content) VALUES(1,'{"pattern":"{title}","providers":["Deezer"]}')`); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := db.Settings(ctx)
+	if err != nil || settings.Pattern != "{title}" || settings.DownloadedCoverMaxPixels != library.DefaultSettings.DownloadedCoverMaxPixels {
+		t.Fatalf("legacy settings: %+v %v", settings, err)
+	}
+	settings.DownloadedCoverMaxPixels, settings.DownloadedCoverMaxBytes = 1000, 128*1024
+	if err = db.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	current, err := db.Settings(ctx)
+	if err != nil || current.DownloadedCoverMaxPixels != 1000 || current.DownloadedCoverMaxBytes != 128*1024 {
+		t.Fatalf("changed settings: %+v %v", current, err)
+	}
+}

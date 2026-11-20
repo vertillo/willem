@@ -182,14 +182,24 @@ func TestScanOneRootRecoversUnknownDuration(t *testing.T) {
 	if err := library.Scan(t.Context(), roots, db, unknown); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(other); err != nil {
+	before, _, err := db.TrackByPath(t.Context(), "inbox", "test.wav")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(other); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(roots.Library); err != nil {
+		t.Fatal(err)
+	}
+	if err = library.ScanRoot(t.Context(), roots, db, unknown, "inbox"); err != nil {
 		t.Fatal(err)
 	}
 	if err := library.ScanRoot(t.Context(), roots, db, audio.Probe, "inbox"); err != nil {
 		t.Fatal(err)
 	}
 	track, ok, err := db.TrackByPath(t.Context(), "inbox", "test.wav")
-	if err != nil || !ok || track.DurationMS != 100 {
+	if err != nil || !ok || track.DurationMS != 100 || track.Revision != before.Revision {
 		t.Fatalf("duration was not recovered: %+v %v", track, err)
 	}
 	if _, ok, err = db.TrackByPath(t.Context(), "library", "untouched.wav"); err != nil || !ok {

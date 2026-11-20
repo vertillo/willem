@@ -15,7 +15,7 @@
   let values=$derived(bulk && scopeValues ? scopeValues : bulkValues(bulk?selected.map(t=>effectiveTrack(t,drafts[t.id])):[effective]));
   let candidates=$derived(search?.candidatesById?.[track.id]||[]);
   let searchTotal=$derived(search?.total ?? search?.ids?.length ?? 0);
-  let searching=$derived(search?.status==='running');
+  let searching=$derived(['running', 'queued'].includes(search?.status));
   let groups=$derived(groupSelection(selected,editor.mode));
   const mainFields=[['title','Title'],['artist','Artist'],['album','Album'],['year','Year'],['genre','Genre']];
   const advanced=[['albumartist','Album artist'],['date','Release date'],['track','Track number'],['tracktotal','Total tracks'],['disc','Disc number'],['disctotal','Total discs'],['composer','Composer'],['comment','Comment']];
@@ -52,7 +52,7 @@
   <div class="editor-body">
   <div class="panel-heading"><h2 id="editor-heading" tabindex="-1">{bulk?'Edit '+total+' tracks':'Edit metadata'}</h2><button class="icon-button" aria-label="Close editor" onclick={onClose}><Icon name="close"/></button></div>
   <div class="editor-track"><Artwork {track} cover={effective.cover} label="Proposed cover" large/><div><h3>{track.tags.title||track.path.split('/').at(-1)}</h3><p>{track.tags.artist||'Unknown artist'} · {track.format}</p></div></div>
-  {#if total>1 && (!production || editor.mode==='album')}<div class="editor-scope">{#if !production}<label><input type="checkbox" bind:checked={bulk}/> Edit all {total} selected tracks</label><label for="active-track">Review one track</label><select id="active-track" value={track.id} onchange={e=>selectTrack(e.currentTarget.value)}>{#each selected as t}<option value={t.id}>{t.tags.title||t.path.split('/').at(-1)}</option>{/each}</select><label for="group-mode">Match grouping</label><select id="group-mode" value={editor.mode} onchange={e=>onMode(e.currentTarget.value)}><option value="single">Individual tracks</option><option value="album">Albums</option></select>{/if}
+  {#if total>1 && !production}<div class="editor-scope">{#if !production}<label><input type="checkbox" bind:checked={bulk}/> Edit all {total} selected tracks</label><label for="active-track">Review one track</label><select id="active-track" value={track.id} onchange={e=>selectTrack(e.currentTarget.value)}>{#each selected as t}<option value={t.id}>{t.tags.title||t.path.split('/').at(-1)}</option>{/each}</select><label for="group-mode">Match grouping</label><select id="group-mode" value={editor.mode} onchange={e=>onMode(e.currentTarget.value)}><option value="single">Individual tracks</option><option value="album">Albums</option></select>{/if}
   {#if editor.mode==='album'}{#each groups as group}<p class="small">{group.id} · {group.trackIds.length} files{#if group.missingPositions.length} · Missing positions: {group.missingPositions.join(', ')}{/if}</p><details><summary>Review album mapping</summary><ul class="file-results">{#each selected.filter(t=>group.trackIds.includes(t.id)) as member}<li><span>{member.tags.title||'Untitled'}</span><span>{drafts[member.id]?.candidate?.tags.title||'Unmatched'}</span></li>{/each}</ul></details>{/each}{/if}</div>{/if}
   {#if inbox}
     {#each (production ? [['album', 'Album tracks', albumGroup]] : [['album', 'Review album', albumGroup], ['folder', 'Review source folder', folderGroup]]) as [kind, label, members]}
@@ -78,7 +78,7 @@
     </details>
   {/if}
   <div class="editor-tabs" aria-label="Editor section"><button class:active={tab==='matches'} aria-pressed={tab==='matches'} onclick={()=>tab='matches'}>Matches</button><button class:active={tab==='edit'} aria-pressed={tab==='edit'} onclick={()=>tab='edit'}>Edit tags</button></div>
-  {#if searching}<div class="search-progress" role="status"><p>Finding matches · {search.cursor} of {searchTotal}</p><progress max={searchTotal} value={search.cursor}></progress><button class="text-button" onclick={onCancelSearch}>Cancel search</button></div>{/if}
+  {#if searching}<div class="search-progress" role="status"><p>Finding matches · {search.cursor} of {searchTotal}</p><progress max={Math.max(1, searchTotal)} value={search.cursor}></progress>{#if onCancelSearch}<button class="text-button" onclick={onCancelSearch}>Cancel search</button>{/if}</div>{/if}
   {#if search?.status==='paused'}<p class="message">Search paused after reload. Resume it from History.</p>{/if}
   {#if tab==='matches'}
     <p class="small">{production ? 'Compare version and duration before choosing.' : 'Simulated suggestions. Compare version and duration before choosing.'}</p>
@@ -95,7 +95,7 @@
     {/if}
     {#if scenario==='provider unavailable'}<p class="message">Spotify is unavailable in this scenario. Other enabled sources are used.</p>{/if}
     {#if production && search?.sources && Object.values(search.sources).some(value=>value!=='available')}<p class="message">{Object.entries(search.sources).filter(([,value])=>value!=='available').map(([name,value])=>name+' '+value).join(' · ')}</p>{/if}
-    {#if !searching&&search&&candidates.length===0}<div class="empty compact"><h3>No matches found</h3><p>You can try another search or edit tags manually.</p><button onclick={()=>tab='edit'}>Edit manually</button></div>{/if}
+    {#if !searching&&search?.candidatesById?.[track.id]&&candidates.length===0}<div class="empty compact"><h3>No matches found</h3><p>You can try another search or edit tags manually.</p><button onclick={()=>tab='edit'}>Edit manually</button></div>{/if}
     <div class="candidates">{#each candidates as candidate}
       {@const selectedMatch = draft?.candidate?.id === candidate.id}
       {@const reference = production && candidate.provider === 'Spotify'}
@@ -105,6 +105,7 @@
           <div class="candidate-top"><strong>{candidate.tags.title}</strong><span>{[candidate.tags.artist, candidate.tags.album].filter(Boolean).join(' · ')}</span></div>
         </div>
         <span class="small source-label"><Icon name={candidate.provider} size={16}/>{candidate.provider} · {candidate.version} · {duration(candidate.duration)} · {candidate.score}/100</span>
+        {#if candidate.position}<span class="small">{#if candidate.disc}Disc {candidate.disc} · {/if}Track {candidate.position}</span>{/if}
         {#if matchNeedsReview(track,candidate)}<span class="warning">Different duration · review this version</span>{/if}
         <div class="match-actions">
           {#if reference}<span class="small">Reference only</span>

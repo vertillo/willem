@@ -65,7 +65,8 @@ func (s *server) searchRoutes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("GET /api/searches/{jobId}/artwork", s.requireSession(false, s.searchArtwork))
 	mux.HandleFunc("POST /api/searches/{jobId}/artwork", s.requireSession(true, s.prepareSearchArtwork))
-	mux.HandleFunc("GET /api/covers/{id}", s.requireSession(false, s.embeddedArtwork))
+	mux.HandleFunc("GET /api/covers/{id}", s.requireSession(false, s.coverByID))
+	mux.HandleFunc("GET /api/tracks/{id}/artwork", s.requireSession(false, s.embeddedArtwork))
 }
 
 func (s *server) searchArtwork(w http.ResponseWriter, r *http.Request, _ session) {
@@ -75,11 +76,7 @@ func (s *server) searchArtwork(w http.ResponseWriter, r *http.Request, _ session
 		result(w, nil, err)
 		return
 	}
-	target = coverArchiveOriginal(target)
-	if query.Get("size") == "thumbnail" && strings.HasPrefix(target, "https://coverartarchive.org/release/") {
-		target += "-250"
-	}
-	image, err := catalogArtwork(r.Context(), target)
+	image, err := catalogArtwork(r.Context(), target, query.Get("size") == "thumbnail")
 	if err != nil {
 		result(w, nil, library.ErrNotFound)
 		return
@@ -94,12 +91,32 @@ func coverArchiveOriginal(target string) string {
 	return target
 }
 
-func catalogArtwork(ctx context.Context, target string) (audio.Artwork, error) {
-	data, err := providers.DownloadArtwork(ctx, target)
-	if err != nil {
-		return audio.Artwork{}, err
+func catalogArtwork(ctx context.Context, target string, thumbnail bool) (audio.Artwork, error) {
+	original := coverArchiveOriginal(target)
+	var variants = []string{original}
+	if strings.HasPrefix(original, "https://coverartarchive.org/release/") {
+		if thumbnail {
+			variants = []string{original + "-250", original + "-500"}
+		} else {
+			variants = append(variants, original+"-1200", original+"-500")
+		}
 	}
-	return audio.DisplayArtwork(data)
+	var lastErr error
+	for _, variant := range variants {
+		data, err := providers.DownloadArtwork(ctx, variant)
+		if err == nil {
+			var image audio.Artwork
+			image, err = audio.DisplayArtwork(data)
+			if err == nil {
+				return image, nil
+			}
+		}
+		lastErr = err
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return audio.Artwork{}, lastErr
 }
 
 func (s *server) prepareSearchArtwork(w http.ResponseWriter, r *http.Request, _ session) {
@@ -124,7 +141,7 @@ func (s *server) prepareSearchArtwork(w http.ResponseWriter, r *http.Request, _ 
 		result(w, nil, err)
 		return
 	}
-	image, err := catalogArtwork(r.Context(), coverArchiveOriginal(target))
+	image, err := catalogArtwork(r.Context(), target, false)
 	if err != nil {
 		result(w, nil, library.ErrNotFound)
 		return
@@ -138,7 +155,7 @@ func (s *server) prepareSearchArtwork(w http.ResponseWriter, r *http.Request, _ 
 	result(w, map[string]string{"coverId": id}, err)
 }
 
-func (s *server) embeddedArtwork(w http.ResponseWriter, r *http.Request, _ session) {
+func (s *server) coverByID(w http.ResponseWriter, r *http.Request, state session) {
 	id := r.PathValue("id")
 	if len(id) == 64 && s.config.Covers.Dir != "" {
 		if art, err := s.config.Covers.Artwork(id); err == nil {
@@ -146,7 +163,11 @@ func (s *server) embeddedArtwork(w http.ResponseWriter, r *http.Request, _ sessi
 			return
 		}
 	}
-	track, found, err := s.config.Library.TrackByID(r.Context(), id)
+	s.embeddedArtwork(w, r, state)
+}
+
+func (s *server) embeddedArtwork(w http.ResponseWriter, r *http.Request, _ session) {
+	track, found, err := s.config.Library.TrackByID(r.Context(), r.PathValue("id"))
 	if err != nil || !found {
 		result(w, nil, library.ErrNotFound)
 		return

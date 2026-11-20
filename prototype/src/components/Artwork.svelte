@@ -4,8 +4,10 @@
   let art = $derived(cover === undefined ? track?.cover : cover);
   let group = $derived(Math.floor(((Number(track?.id?.replace(/\D/g,'')) || 1) - 1) / 8) % 6);
   let initials = $derived((track?.tags?.album || 'No cover').split(' ').slice(0,2).map(t=>t[0]).join(''));
+  let ratio = $state(1);
   let open = $state(false), dialog = $state(), trigger = $state();
   async function show() {
+    ratio = art.width && art.height ? art.width / art.height : 1;
     open = true;
     await tick();
     dialog?.showModal();
@@ -23,7 +25,7 @@
   </button>
   {#if open}
     <dialog class="cover-dialog" aria-label={label} bind:this={dialog} onclose={close}>
-      <img src={art.dataUrl} alt={label} />
+      <img src={art.dataUrl} alt={label} style:--cover-ratio={ratio} onload={event=>{const img = event.currentTarget; if (img.naturalHeight) ratio = img.naturalWidth / img.naturalHeight;}} />
       <button onclick={()=>dialog.close()}>Close</button>
     </dialog>
   {/if}

@@ -30,12 +30,19 @@ type ScanWriter interface {
 type Prober func(context.Context, *os.File) (audio.Metadata, error)
 
 func ValidateRoots(roots Roots) error {
+	return validateRootPaths([]string{roots.Inbox, roots.Library, roots.Data}, "")
+}
+
+func validateRootPaths(paths []string, optional string) error {
 	var resolved []string
-	for _, path := range []string{roots.Inbox, roots.Library, roots.Data} {
+	for _, path := range paths {
 		if !filepath.IsAbs(path) {
 			return errors.New("library roots must use absolute paths")
 		}
 		actual, err := filepath.EvalSymlinks(path)
+		if path == optional && errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
 			return fmt.Errorf("resolve library root: %w", err)
 		}
@@ -69,32 +76,33 @@ func ScanRoot(ctx context.Context, roots Roots, index ScanIndex, probe Prober, k
 	if kind != "" && kind != "inbox" && kind != "library" {
 		return ErrInvalid
 	}
-	if err := ValidateRoots(roots); err != nil {
+	optional := ""
+	if kind == "inbox" {
+		optional = roots.Library
+	} else if kind == "library" {
+		optional = roots.Inbox
+	}
+	if err := validateRootPaths([]string{roots.Inbox, roots.Library, roots.Data}, optional); err != nil {
 		return err
 	}
-	inbox, err := os.OpenRoot(roots.Inbox)
-	if err != nil {
-		return err
-	}
-	defer inbox.Close()
-	finalized, err := os.OpenRoot(roots.Library)
-	if err != nil {
-		return err
-	}
-	defer finalized.Close()
 	scannedAt := time.Now().UTC()
 	return index.UpdateScanRoot(ctx, kind, func(writer ScanWriter) error {
 		for _, location := range []struct {
 			kind      string
-			root      *os.Root
+			path      string
 			recursive bool
-		}{{"inbox", inbox, true}, {"library", finalized, false}} {
+		}{{"inbox", roots.Inbox, true}, {"library", roots.Library, false}} {
 			if kind != "" && location.kind != kind {
 				continue
 			}
-			err := scanDir(ctx, location.root, ".", location.recursive, func(path string, info fs.FileInfo) error {
-				return scanFile(ctx, location.root, location.kind, path, info, scannedAt, writer, probe)
+			root, err := os.OpenRoot(location.path)
+			if err != nil {
+				return err
+			}
+			err = scanDir(ctx, root, ".", location.recursive, func(path string, info fs.FileInfo) error {
+				return scanFile(ctx, root, location.kind, path, info, scannedAt, writer, probe)
 			})
+			root.Close()
 			if err != nil {
 				return err
 			}
@@ -163,7 +171,8 @@ func scanFile(ctx context.Context, root *os.Root, kind, path string, info fs.Fil
 		return err
 	}
 	stamp := Stamp(info)
-	if found && track.Stamp == stamp && track.Writable == audio.Writable(track.Format) && track.ProbeError == "" && track.DurationMS > 0 {
+	unchanged := found && track.Stamp == stamp && track.Writable == audio.Writable(track.Format) && track.ProbeError == ""
+	if unchanged && track.DurationMS > 0 {
 		return writer.Keep(track.ID)
 	}
 	file, err := root.Open(path)
@@ -192,6 +201,13 @@ func scanFile(ctx context.Context, root *os.Root, kind, path string, info fs.Fil
 	}
 	if Stamp(after) != stamp || !os.SameFile(info, visible) || Stamp(visible) != stamp {
 		return errors.New("audio file changed while scanning")
+	}
+	if unchanged {
+		if probeErr != nil || metadata.DurationMS <= 0 {
+			return writer.Keep(track.ID)
+		}
+		track.DurationMS = metadata.DurationMS
+		return writer.Mark(track)
 	}
 	if !found {
 		id := make([]byte, 16)

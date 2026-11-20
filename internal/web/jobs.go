@@ -2,7 +2,9 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 
 	"willem/internal/changes"
@@ -21,7 +23,10 @@ func (s *server) jobRoutes(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("POST /api/scans", s.requireSession(true, func(w http.ResponseWriter, r *http.Request, _ session) {
 		var input struct{ Root string }
-		if r.ContentLength != 0 && !decode(w, r, &input) {
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128*1024))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&input); err != io.EOF && (err != nil || decoder.Decode(new(any)) != io.EOF) {
+			result(w, nil, library.ErrInvalid)
 			return
 		}
 		if input.Root != "" && input.Root != "inbox" && input.Root != "library" {

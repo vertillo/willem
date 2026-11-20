@@ -120,6 +120,7 @@ func (p *MusicBrainz) Release(ctx context.Context, id string) (Release, error) {
 	for _, medium := range response.Media {
 		for _, track := range medium.Tracks {
 			item := track.Recording.candidate(response)
+			item.ReleaseTrackID = track.ID
 			item.TrackPosition = track.Position
 			item.DiscPosition = medium.Position
 			item.ReleasePosition = len(release.Tracks) + 1

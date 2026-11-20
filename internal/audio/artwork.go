@@ -106,8 +106,8 @@ func EmbeddedArtwork(file *os.File) (Artwork, error) {
 	var total int64
 	for _, summary := range summaries {
 		total += int64(summary.Size)
-		if total > MaxDisplayArtworkBytes {
-			return Artwork{}, errors.New("embedded artwork exceeds the display size limit")
+		if total > 64*1024*1024 {
+			return Artwork{}, errors.New("embedded artwork exceeds the total decoding limit")
 		}
 	}
 	images := parsed.Images()

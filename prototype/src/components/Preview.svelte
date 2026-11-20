@@ -11,7 +11,7 @@
   const labels={title:'Title',artist:'Artist',albumartist:'Album artist',album:'Album',year:'Year',date:'Release date',genre:'Genre',track:'Track',tracktotal:'Total tracks',disc:'Disc',disctotal:'Total discs',composer:'Composer',comment:'Comment',compilation:'Compilation',sourceIds:'Source IDs'};
   function text(value){if(value===true)return 'Yes';if(value===false)return 'No';if(value&&typeof value==='object')return JSON.stringify(value);return value||'—';}
   function different(a,b){return JSON.stringify(a)!==JSON.stringify(b);}
-  function duration(seconds){return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');}
+  function duration(seconds){if(!seconds)return '—';return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');}
 </script>
 <section class="preview surface">
   <button class="text-button back-button" onclick={onBack}><Icon name="left" size={17}/>Back to edit</button>
@@ -46,7 +46,7 @@
       {#if needsApproval}<button class="preview-approve" disabled={busy} onclick={()=>onApprove(item.id)}><Icon name="check" size={16}/>Approve this track</button>{/if}
     </details>
   {/each}
-  {#if remote && total>30}<div class="button-row"><button disabled={remote.offset===0} onclick={()=>remote.turn(-1)}>Previous page</button><button disabled={remote.offset+30>=total} onclick={()=>remote.turn(1)}>Next page</button></div>{/if}
+  {#if remote && total>30}<div class="button-row"><button disabled={busy || remote.offset===0} onclick={()=>remote.turn(-1)}>Previous page</button><button disabled={busy || remote.offset+30>=total} onclick={()=>remote.turn(1)}>Next page</button></div>{/if}
   <div class="apply-confirmation"><div><strong>{moving?'Move':'Apply to'} {readyCount} {readyCount===1?'track':'tracks'}</strong><p>{moving?'Update tags and embedded covers, then rename and move to /music/.':'Update tags and embedded covers in /music/.'} {#if blocked+approvalCount}{blocked+approvalCount} tracks will stay {moving?'in Inbox.':'unchanged.'} {/if}Undo will be available in History.</p></div>
     <div class="preview-actions">
       {#if moving && proposals}<button disabled={busy} onclick={()=>onApprove()}><Icon name="check" size={16}/>Approve {proposals} {proposals===1?'proposal':'proposals'}</button>{/if}

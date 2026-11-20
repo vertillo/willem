@@ -35,7 +35,7 @@ func TestUndoPreflightBlocksEntireBatch(t *testing.T) {
 }
 
 func TestUndoRestoresDraftAndOriginalPath(t *testing.T) {
-	db, roots, id, source, destination := confirmed(t)
+	db, roots, id, source, destination := confirmedWithDraft(t, library.Tags{"genre": {"Review fixture"}})
 	original, err := os.ReadFile(source)
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +62,7 @@ func TestUndoRestoresDraftAndOriginalPath(t *testing.T) {
 		t.Fatal("restored track missing from the index")
 	}
 	draft, err := db.GetDraft(t.Context(), track.ID)
-	if err != nil || draft.TrackRevision != track.Revision || draft.ApprovedRevision != 0 {
+	if err != nil || draft.TrackRevision != track.Revision || draft.ApprovedRevision != 0 || len(draft.Set["genre"]) != 1 || draft.Set["genre"][0] != "Review fixture" {
 		t.Fatal("restored draft must require approval")
 	}
 }

@@ -43,6 +43,7 @@ export function createAPI(getToken) {
     pickCandidate: (id, body) => request('/api/drafts/' + encode(id) + '/candidate', { method: 'PATCH', body }),
     createPreview: body => request('/api/previews', { method: 'POST', body }),
     preview: (id, offset = 0) => request('/api/previews/' + encode(id) + '?' + new URLSearchParams({ offset, limit: 30 })),
+    nextApproval: (id, after) => request('/api/previews/' + encode(id) + '/next-approval?' + new URLSearchParams({ after })),
     renamePreview: (id, track, filename) => request('/api/previews/' + encode(id) + '/files/' + encode(track), { method: 'PATCH', body: { filename } }),
     approvePreview: (id, trackId = '') => request('/api/previews/' + encode(id) + '/approve', { method: 'POST', body: { trackId } }),
     confirmPreview: (id, version) => request('/api/previews/' + encode(id) + '/confirm', { method: 'POST', body: { version } }),
