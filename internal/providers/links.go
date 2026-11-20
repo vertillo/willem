@@ -10,6 +10,7 @@ import (
 
 var ErrCatalogLink = errors.New("paste a supported track or release link")
 var spotifyID = regexp.MustCompile(`^[A-Za-z0-9]{22}$`)
+var catalogLocale = regexp.MustCompile(`^[a-z]{2}$`)
 var numericID = regexp.MustCompile(`^[1-9][0-9]{0,17}$`)
 var musicBrainzID = regexp.MustCompile(`(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
@@ -30,7 +31,7 @@ func ParseCatalogLink(raw string) (CatalogLink, error) {
 	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
 	host := strings.ToLower(u.Hostname())
 	if len(parts) == 3 && ((host == "open.spotify.com" && strings.HasPrefix(parts[0], "intl-")) ||
-		((host == "www.deezer.com" || host == "deezer.com") && len(parts[0]) == 2)) {
+		((host == "www.deezer.com" || host == "deezer.com" || host == "www.discogs.com" || host == "discogs.com") && catalogLocale.MatchString(parts[0]))) {
 		parts = parts[1:]
 	}
 	if len(parts) != 2 {

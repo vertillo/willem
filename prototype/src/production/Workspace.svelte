@@ -39,6 +39,7 @@
   let searchJob = $state(null);
   let searchStarting = $state(false);
   let matchResult = $state(null);
+  let lookup = $state(null);
   let editor = $state(null);
   let preview = $state(null);
   let previewOffset = $state(0);
@@ -148,8 +149,12 @@
         const updated = await api.job(current.id);
         if (searchStarting || searchJob !== current) return;
         searchJob = updated;
-        if (editor && updated.completed !== current.completed) await loadMatches(current.id, editor.id);
-        if (searchJob?.id === current.id && updated.status === 'failed') error = updated.message || 'The search could not finish.';
+        if (editor && (updated.completed !== current.completed || updated.status === 'complete')) await loadMatches(current.id, editor.id);
+        if (searchJob?.id === current.id && updated.status === 'failed') {
+          const message = updated.message || 'The search could not finish.';
+          if (lookup?.trackId === editor?.id && lookup?.jobId === current.id) lookup.error = message;
+          else error = message;
+        }
       } catch (err) { report(err); }
     }, 1000);
     return () => clearTimeout(timer);
@@ -169,6 +174,8 @@
   async function searchTracks(ids, query = '', fingerprint = false, selected = false, mode = 'single', sourceUrl = '') {
     if (searchStarting) return;
     const request = editorRequest;
+    lookup = !selected && editor ? { trackId: editor.id, query, fingerprint, sourceUrl, error: '', jobId: '' } : null;
+    const attempt = lookup;
     searchStarting = true;
     try {
       if (!await flush() || request !== editorRequest) return;
@@ -183,14 +190,24 @@
         !await openTrack(scope.items[0].id, null, true, scopeId, 0, scope.total, false, 'matches', false))) return;
       const current = editor;
       searchJob = await api.search({ scopeId: scope.id, generation: scope.generation, mode, query, fingerprint, ...(sourceUrl ? { sourceUrl } : {}) });
+      if (attempt && lookup === attempt && editor === current) attempt.jobId = searchJob.id;
       if (editor === current && current) {
         matchRequest++;
         matchResult = null;
         tab = 'matches';
         current.mode = mode;
       }
-    } catch (err) { report(err); }
+    } catch (err) {
+      if (attempt && lookup === attempt && attempt.trackId === editor?.id && err.status !== 401) attempt.error = err.message;
+      else if (request === editorRequest || selected || err.status === 401) report(err);
+    }
     finally { searchStarting = false; }
+  }
+
+  function retryLookup() {
+    if (lookup?.trackId === editor?.id) {
+      void searchTracks([lookup.trackId], lookup.query, lookup.fingerprint, false, 'single', lookup.sourceUrl);
+    }
   }
 
   async function searchRow(id, trigger) {
@@ -716,6 +733,7 @@
             <Editor tracks={editor.tracks} {drafts} editor={{ ids: [editor.id], activeId: editor.id, mode: editor.mode }}
               inbox={page === 'inbox'} production bind:tab bind:bulk
               search={matchResult || searchJob || searchStarting ? { ...matchResult, status: searchStarting ? 'queued' : searchJob?.status, cursor: searchStarting ? 0 : searchJob?.completed, total: searchStarting ? 0 : searchJob?.total } : null}
+              lookup={lookup?.trackId === editor.id ? lookup : null} onRetry={retryLookup}
               onSearch={searchTracks} onPick={pickCandidate} onCancelSearch={searchStarting ? null : cancelSearch} onCover={coverDraft} onProviderCover={chooseProviderCover} onPreview={openPreview}
               remoteNavigation={{ index: editor.index, step: stepEditor }} scopeCount={editor.total} {scopeValues}
               albumGroup={editor.album} duplicates={editor.duplicates}

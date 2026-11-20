@@ -16,9 +16,15 @@ import (
 	"willem/internal/store"
 )
 
-type providerResult struct{ failure bool }
+type providerResult struct {
+	failure bool
+	err     error
+}
 
 func (p providerResult) Search(context.Context, providers.Query) ([]providers.Candidate, error) {
+	if p.err != nil {
+		return nil, p.err
+	}
 	if p.failure {
 		return nil, errors.New("provider down: willem-credential-sentinel")
 	}
@@ -60,6 +66,31 @@ func TestSearchContinuesAfterProviderFailure(t *testing.T) {
 	results, err := db.SearchResults(t.Context(), job.ID, "track", 0, 10)
 	if err != nil || len(results.Items) != 1 || results.Items[0].Candidate.Source != "Deezer" || results.Sources["MusicBrainz"] != "unavailable" {
 		t.Fatalf("search failed to keep successful results: %+v, %v", results, err)
+	}
+}
+
+func TestSearchDistinguishesTimeoutAndRateLimit(t *testing.T) {
+	for name, source := range map[string]error{
+		"timed out":    context.DeadlineExceeded,
+		"rate limited": providers.HTTPError{Status: 429},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, db, scope := searchIndex(t)
+			defer db.Close()
+			ctx := t.Context()
+			search := jobs.NewSearch(ctx, db, map[string]providers.Provider{
+				"MusicBrainz": providerResult{err: source}, "Deezer": providerResult{},
+			}, nil)
+			job, err := search.Start(ctx, jobs.SearchRequest{ScopeID: scope.ID, Generation: scope.Generation, Mode: "single"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			search.Wait()
+			result, err := db.SearchResults(ctx, job.ID, "track", 0, 10)
+			if err != nil || result.Sources["MusicBrainz"] != name || len(result.Items) != 1 || result.Items[0].Candidate.Source != "Deezer" {
+				t.Fatalf("unexpected results: %+v, %v", result, err)
+			}
+		})
 	}
 }
 
@@ -187,7 +218,7 @@ func TestDirectLinkDoesNotFallBackWhenProviderIsDisabled(t *testing.T) {
 	}
 	search.Wait()
 	result, err := db.SearchResults(ctx, job.ID, "track", 0, 10)
-	if err != nil || len(result.Items) != 0 || result.Sources["Deezer"] != "disabled or not configured" {
+	if err != nil || len(result.Items) != 0 || result.Sources["Deezer"] != "disabled" {
 		t.Fatalf("unexpected direct result: %+v, %v", result, err)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -186,6 +187,21 @@ func (s *Search) run(ctx context.Context, id string) error {
 	}
 }
 
+func lookupFailure(source, trackID string, err error) string {
+	status, code := "unavailable", "PROVIDER_UNAVAILABLE"
+	var response providers.HTTPError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		status, code = "timed out", "PROVIDER_TIMEOUT"
+	case errors.As(err, &response) && response.Status == http.StatusTooManyRequests:
+		status, code = "rate limited", "PROVIDER_RATE_LIMIT"
+	case response.Status == http.StatusNotFound:
+		status, code = "not found", "PROVIDER_NOT_FOUND"
+	}
+	slog.Warn("catalog request failed", "event", "provider_lookup", "provider", source, "file_id", trackID, "outcome", "failed", "error_code", code, "http_status", response.Status)
+	return status
+}
+
 func (s *Search) lookup(ctx context.Context, track library.Track, request SearchRequest, names []string) ([]matching.RankedCandidate, map[string]string) {
 	status := make(map[string]string, len(names))
 	if request.SourceURL != "" {
@@ -194,13 +210,17 @@ func (s *Search) lookup(ctx context.Context, track library.Track, request Search
 			return nil, status
 		}
 		provider := s.sources[link.Source]
-		if !slices.Contains(names, link.Source) || provider == nil {
-			status[link.Source] = "disabled or not configured"
+		if !slices.Contains(names, link.Source) {
+			status[link.Source] = "disabled"
+			return nil, status
+		}
+		if provider == nil {
+			status[link.Source] = "not configured"
 			return nil, status
 		}
 		rows, err := link.Lookup(ctx, provider)
 		if err != nil {
-			status[link.Source] = "unavailable"
+			status[link.Source] = lookupFailure(link.Source, track.ID, err)
 			return nil, status
 		}
 		status[link.Source] = "available"
@@ -253,8 +273,7 @@ func (s *Search) lookup(ctx context.Context, track library.Track, request Search
 	bySource := make(map[string][]providers.Candidate, len(names))
 	for item := range results {
 		if item.err != nil {
-			status[item.name] = "unavailable"
-			slog.Warn("catalog unavailable", "event", "provider_lookup", "provider", item.name, "file_id", track.ID, "outcome", "failed", "error_code", "PROVIDER_UNAVAILABLE", "retryable", true)
+			status[item.name] = lookupFailure(item.name, track.ID, item.err)
 			continue
 		}
 		status[item.name] = "available"

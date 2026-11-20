@@ -3,7 +3,7 @@
   import Icon from './Icon.svelte';
   import Artwork from './Artwork.svelte';
   import { effectiveTrack,bulkValues,groupSelection,matchNeedsReview } from '../lib/editing.js';
-  let { tracks, drafts, editor, search, scenario, inbox = false, review, tab = $bindable('edit'), bulk = $bindable(false), onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onNext, albumGroup, folderGroup = [], onGroup, duplicates, onOpenFile, onCover, onProviderCover, production = false, remoteNavigation = null, scopeCount = null, scopeValues = null } = $props();
+  let { tracks, drafts, editor, search, scenario, inbox = false, review, tab = $bindable('edit'), bulk = $bindable(false), onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onNext, albumGroup, folderGroup = [], onGroup, duplicates, onOpenFile, onCover, onProviderCover, production = false, remoteNavigation = null, scopeCount = null, scopeValues = null, lookup = null, onRetry } = $props();
   let query=$state('');
   let sourceUrl=$state('');
   let selected=$derived(editor.ids.map(id=>tracks.find(t=>t.id===id)).filter(Boolean));
@@ -15,6 +15,8 @@
   let values=$derived(bulk && scopeValues ? scopeValues : bulkValues(bulk?selected.map(t=>effectiveTrack(t,drafts[t.id])):[effective]));
   let candidates=$derived(search?.candidatesById?.[track.id]||[]);
   let searchTotal=$derived(search?.total ?? search?.ids?.length ?? 0);
+  let sourceFailures=$derived(Object.entries(search?.sources || {}).filter(([, status]) =>
+    status !== 'available' && (lookup?.sourceUrl || status !== 'not configured')));
   let searching=$derived(['running', 'queued'].includes(search?.status));
   let groups=$derived(groupSelection(selected,editor.mode));
   const mainFields=[['title','Title'],['artist','Artist'],['album','Album'],['year','Year'],['genre','Genre']];
@@ -85,14 +87,21 @@
     <form class="candidate-search" onsubmit={e=>{e.preventDefault();find();}}><label for="candidate-query">Search another match</label><input id="candidate-query" bind:value={query} placeholder="Title or artist" maxlength="500"/><div class="button-row"><button class="primary" disabled={searching || !onSearch}>Find matches</button><button type="button" disabled={searching || !onSearch} onclick={()=>{tab='matches';onSearch(bulk?editor.ids:[track.id],'',true);}}>{production ? 'Identify by fingerprint' : 'Fingerprint demo'}</button></div></form>
     {#if production}
       <form class="candidate-search source-lookup" onsubmit={event=>{event.preventDefault();onSearch([track.id], '', false, false, 'single', sourceUrl.trim());}}>
-        <label for="source-link">Paste track link</label>
+        <label for="source-link">Paste track or release link</label>
         <input id="source-link" type="url" autocomplete="off" maxlength="2048" bind:value={sourceUrl} placeholder="https://…" required/>
         <button disabled={searching || !sourceUrl.trim()}>Look up link</button>
       </form>
     {/if}
     {#if scenario==='provider unavailable'}<p class="message">Spotify is unavailable in this scenario. Other enabled sources are used.</p>{/if}
-    {#if production && search?.sources && Object.values(search.sources).some(value=>value!=='available')}<p class="message">{Object.entries(search.sources).filter(([,value])=>value!=='available').map(([name,value])=>name+' '+value).join(' · ')}</p>{/if}
-    {#if !searching&&search?.candidatesById?.[track.id]&&candidates.length===0}<div class="empty compact"><h3>No matches found</h3><p>You can try another search or edit tags manually.</p><button onclick={()=>tab='edit'}>Edit manually</button></div>{/if}
+    {#if production && !searching && (lookup?.error || sourceFailures.length)}
+      <div class="message" role="status">
+        {lookup?.error || sourceFailures.map(([name, status]) => name + ': ' + status).join(' · ')}
+        {#if lookup && (lookup.error || sourceFailures.some(([, status]) => ['unavailable', 'timed out', 'rate limited'].includes(status)))}
+          <button class="text-button" onclick={onRetry}>Try again</button>
+        {/if}
+      </div>
+    {/if}
+    {#if !searching&&!lookup?.error&&search?.candidatesById?.[track.id]&&candidates.length===0}<div class="empty compact"><h3>No matches found</h3><p>You can try another search or edit tags manually.</p><button onclick={()=>tab='edit'}>Edit manually</button></div>{/if}
     <div class="candidates">{#each candidates as candidate}
       {@const selectedMatch = draft?.candidate?.id === candidate.id}
       {@const reference = production && candidate.provider === 'Spotify'}
