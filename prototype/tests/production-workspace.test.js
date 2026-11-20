@@ -29,10 +29,10 @@ test('selects all via a server scope and reports tracks outside the filter', asy
 });
 
 test('skips selected tracks not needing review and reaches the end of a queue', async () => {
-  const tracks = [{ id: 'a', writable: true }, { id: 'b', writable: false }, { id: 'c', writable: true }];
-  const workspace = createWorkspace({ scopeTracks: async (_, offset) => ({ items: tracks.slice(offset), total: 3 }) });
+  const tracks = [{ id: 'a', writable: true }, { id: 'b', writable: false }, { id: 'approved', writable: true, status: 'ready' }, { id: 'c', writable: true }];
+  const workspace = createWorkspace({ scopeTracks: async (_, offset) => ({ items: tracks.slice(offset), total: tracks.length }) });
   assert.equal((await workspace.nextReview('selected', 0)).track.id, 'c');
-  assert.equal(await workspace.nextReview('selected', 2), null);
+  assert.equal(await workspace.nextReview('selected', 3), null);
 });
 
 test('restores a saved filter and order in a new workspace', () => {

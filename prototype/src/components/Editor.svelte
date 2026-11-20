@@ -51,7 +51,7 @@
 <aside class="editor-panel" aria-label="Metadata editor" bind:this={panel}>
   <div class="editor-body">
   <div class="panel-heading"><h2 id="editor-heading" tabindex="-1">{bulk?'Edit '+total+' tracks':'Edit metadata'}</h2><button class="icon-button" aria-label="Close editor" onclick={onClose}><Icon name="close"/></button></div>
-  <div class="editor-track"><Artwork {track} cover={effective.cover} label="Proposed cover" large/><div><h3>{track.tags.title||track.path.split('/').at(-1)}</h3><p>{track.tags.artist||'Unknown artist'} · {track.format}</p></div></div>
+  <div class="editor-track"><Artwork {track} cover={effective.cover} label="Proposed cover" large/><div><h3>{track.tags.title||track.path.split('/').at(-1)}</h3><p>{track.tags.artist||'Unknown artist'} · {track.format}{#if production} · {duration(track.duration)}{/if}</p>{#if production}<p>{track.tags.album || 'No album'}</p>{/if}</div></div>
   {#if total>1 && !production}<div class="editor-scope">{#if !production}<label><input type="checkbox" bind:checked={bulk}/> Edit all {total} selected tracks</label><label for="active-track">Review one track</label><select id="active-track" value={track.id} onchange={e=>selectTrack(e.currentTarget.value)}>{#each selected as t}<option value={t.id}>{t.tags.title||t.path.split('/').at(-1)}</option>{/each}</select><label for="group-mode">Match grouping</label><select id="group-mode" value={editor.mode} onchange={e=>onMode(e.currentTarget.value)}><option value="single">Individual tracks</option><option value="album">Albums</option></select>{/if}
   {#if editor.mode==='album'}{#each groups as group}<p class="small">{group.id} · {group.trackIds.length} files{#if group.missingPositions.length} · Missing positions: {group.missingPositions.join(', ')}{/if}</p><details><summary>Review album mapping</summary><ul class="file-results">{#each selected.filter(t=>group.trackIds.includes(t.id)) as member}<li><span>{member.tags.title||'Untitled'}</span><span>{drafts[member.id]?.candidate?.tags.title||'Unmatched'}</span></li>{/each}</ul></details>{/each}{/if}</div>{/if}
   {#if inbox}
@@ -89,9 +89,6 @@
         <input id="source-link" type="url" autocomplete="off" maxlength="2048" bind:value={sourceUrl} placeholder="https://…" required/>
         <button disabled={searching || !sourceUrl.trim()}>Look up link</button>
       </form>
-    {/if}
-    {#if production && total > 1}<button disabled={searching} onclick={()=>onSearch(editor.ids, '', false, false, 'album')}>Match selected tracks as an album</button>
-      <p class="small">Match each track to its position on the release.</p>
     {/if}
     {#if scenario==='provider unavailable'}<p class="message">Spotify is unavailable in this scenario. Other enabled sources are used.</p>{/if}
     {#if production && search?.sources && Object.values(search.sources).some(value=>value!=='available')}<p class="message">{Object.entries(search.sources).filter(([,value])=>value!=='available').map(([name,value])=>name+' '+value).join(' · ')}</p>{/if}
@@ -145,8 +142,8 @@
       </div>
     {/if}
     {#if inbox}
-      {#if !bulk}
-        <button disabled={searching} onclick={onNext}>Save &amp; next</button>
+      {#if !bulk && (!production || total > 1)}
+        <button disabled={searching} onclick={onNext}>{production ? 'Next to review' : 'Save & next'}</button>
       {/if}
       <button class="primary" onclick={()=>onPreview?.(bulk?editor.ids:[track.id])} disabled={searching || !onPreview}>{production && total > 1 ? 'Review '+total+' selected tracks' : 'Review move'} <Icon name="arrow" size={16}/></button>
     {:else}

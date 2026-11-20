@@ -24,7 +24,7 @@
   let windowRange = $derived(getWindow({ scrollTop, viewportHeight: height, rowHeight, count }));
   let visible = $derived(cache.map((track,i)=>({ track, index: cacheOffset+i })).filter(row=>row.index>=windowRange.start && row.index<windowRange.end));
   let hidden = $derived(remote ? selection.outsideFilter : selection.ids.filter(id=>!allIds.includes(id)).length);
-  const labels = { review:'Needs review', ready:'Ready to move', blocked:'Blocked' };
+  const labels = $derived({ review:'Needs review', ready:remote?'Approved · not moved':'Ready to move', blocked:'Blocked' });
   function duration(n) { if (!n) return '—'; return Math.floor(n/60)+':'+String(n%60).padStart(2,'0'); }
   function toggle(id) { if(selectionLocked) return; if(remote){ onToggle(id); return; } onSelection(selection.ids.includes(id) ? selection.ids.filter(x=>x!==id) : [...selection.ids,id]); }
   function recordPosition() {

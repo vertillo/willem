@@ -161,6 +161,66 @@ func TestPreviewScopeIsolation(t *testing.T) {
 	}
 }
 
+func TestInboxExplicitApprovalSurvivesReopen(t *testing.T) {
+	ctx := t.Context()
+	db := workflowStore(t)
+	patch := library.DraftPatch{TrackRevision: 1, Set: library.Tags{"comment": {"draft"}}}
+	if _, err := db.PatchDraft(ctx, "a", patch); err != nil {
+		t.Fatal(err)
+	}
+	query := library.Query{View: "inbox"}
+	checkStatus := func(index *Store, expected string) {
+		t.Helper()
+		result, err := index.ListTracks(ctx, query, 0, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range result.Items {
+			if item.ID == "a" {
+				if item.Status != expected {
+					t.Fatalf("status %q, want %q", item.Status, expected)
+				}
+				return
+			}
+		}
+		t.Fatal("track missing")
+	}
+	checkStatus(db, "review")
+	scope, err := db.CreateScope(ctx, library.Selection{Query: query, IDs: []string{"a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	occupied := func(string) (bool, error) { return false, nil }
+	preview, err := db.CreatePreview(ctx, changes.PreviewRequest{ScopeID: scope.ID, Operation: changes.Move}, occupied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.ApprovePreview(ctx, preview.ID, "a", occupied); err != nil {
+		t.Fatal(err)
+	}
+	var file, name string
+	var sequence int
+	if err = db.db.QueryRow("PRAGMA database_list").Scan(&sequence, &name, &file); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	checkStatus(reopened, "ready")
+	draft, err := reopened.GetDraft(ctx, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	patch.Version = draft.Version
+	patch.Set["comment"] = []string{"revised"}
+	if _, err = reopened.PatchDraft(ctx, "a", patch); err != nil {
+		t.Fatal(err)
+	}
+	checkStatus(reopened, "review")
+}
+
 func TestGroupScopeIncludesAllFolderTracks(t *testing.T) {
 	s := workflowStore(t)
 	ctx := t.Context()

@@ -68,9 +68,9 @@
         headers: { 'X-CSRF-Token': session.csrfToken },
       });
       if (response.ok || response.status === 401) session = null;
-      else error = 'Could not lock the library. Try again.';
+      else error = 'Could not sign out. Try again.';
     } catch {
-      error = 'Could not lock the library. Try again.';
+      error = 'Could not sign out. Try again.';
     }
   }
 </script>

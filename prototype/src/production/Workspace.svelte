@@ -151,7 +151,7 @@
       if (!await flush() || request !== editorRequest) return;
       if (selected) await workspace.selectionReady(page);
       if (request !== editorRequest) return;
-      const scopeId = selected ? active.selection.id : mode === 'album' ? editor?.scopeId : null;
+      const scopeId = selected ? active.selection.id : null;
       if (!scopeId && !editor) return;
       const scope = scopeId ? { id: scopeId, ...(await api.scopeTracks(scopeId, 0, 1)) }
         : await api.createScope({ query: workspace.query(page), ids: ids || [editor.id] });
@@ -338,7 +338,7 @@
       const next = await workspace.nextReview(current.scopeId, current.index);
       if (editor !== current) return;
       if (next) await openTrack(next.track.id, null, false, current.scopeId, next.index, current.total, false, tab);
-      else notice = 'Draft saved. No more selected tracks to review.';
+      else notice = 'No more selected tracks to review.';
     } catch (err) { report(err); }
   }
 
@@ -627,12 +627,12 @@
       <button class:active={view === 'history'} aria-label="History" onclick={() => navigate(page, 'history')}><Icon name="reset"/>History</button>
       <button class:active={view === 'settings'} aria-label="Settings" onclick={() => navigate(page, 'settings')}><Icon name="settings"/>Settings</button>
     </nav>
-    <div class="sidebar-bottom"><button onclick={lock}><Icon name="logout" size={17}/>Lock library</button></div>
+    <div class="sidebar-bottom"><button onclick={lock}><Icon name="logout" size={17}/>Sign out</button></div>
   </aside>
   <div class="main-column">
     <header class="topbar"><strong tabindex="-1" bind:this={heading}>Your music, in order.</strong><div>
       <button class="icon-button" aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'} onclick={onTheme}><Icon name={theme === 'light' ? 'moon' : 'sun'}/></button>
-      <button class="mobile-lock icon-button" aria-label="Lock library" onclick={lock}><Icon name="logout"/></button>
+      <button class="mobile-lock icon-button" aria-label="Sign out" onclick={lock}><Icon name="logout"/></button>
     </div></header>
     <main id="main" class="workspace">
       {#if error || sessionError}<p class="message error" role="alert">{error || sessionError}<button onclick={() => { error = ''; void flush(); }}>Dismiss</button></p>{/if}
