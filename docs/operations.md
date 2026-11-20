@@ -17,7 +17,7 @@ unset willem_password
 
 Copia l'hash Argon2id in `WILLEM_PASSWORD_HASH='…'`, con gli apici singoli per conservare i caratteri `$`. Configura `WILLEM_ORIGIN` con l'origine HTTPS esatta, porta inclusa quando diversa da 443. Avvia con `docker compose config --quiet` e `docker compose up -d --no-build --wait`.
 
-Il servizio HTTP ascolta sulla porta host `127.0.0.1:1847`. Inoltra dal reverse proxy sullo stesso host, con TLS, verso questa porta. La sessione usa un cookie Secure e le richieste di scrittura verificano origine e token anti-CSRF. Prova `/healthz`, login, una modifica su una copia e Lock dall'origine configurata. Senza endpoint HTTPS puoi usare lo smoke test da riga di comando sui suoi mount temporanei.
+Compose pubblica il servizio HTTP su `127.0.0.1:1846` per impostazione predefinita. Inoltra dal reverse proxy sullo stesso host, con TLS, verso questa porta. La sessione usa un cookie Secure e le richieste di scrittura verificano origine e token anti-CSRF. Prova `/healthz`, login, una modifica su una copia e Lock dall'origine configurata. Senza endpoint HTTPS puoi usare lo smoke test da riga di comando sui suoi mount temporanei.
 
 ## Backup e ripristino
 

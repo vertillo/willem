@@ -4,9 +4,25 @@ Willem è un’app personale per rivedere i metadati di una raccolta musicale, i
 
 Willem usa un servizio Go, SQLite e l’interfaccia Svelte del prototipo nel tema **On Air Acid Mint**. Il servizio si distribuisce con Docker Compose su Linux. La demo interattiva resta disponibile con dati sintetici.
 
-## Avvio di Willem
+## Avvio di Willem con Docker Compose
 
-La [guida operativa](docs/operations.md) descrive avvio, password, tre directory, backup e ripristino. Parti da [`.env.example`](.env.example) oppure integra le variabili mancanti nel tuo `.env`. Il [collaudo di rilascio](docs/releases/first-production-check.md) distingue le verifiche locali da quelle sul mini PC.
+Esegui i comandi dalla radice del progetto con Docker e il plugin Compose. Se il prototipo è in esecuzione, fermalo per liberare la porta `1846`.
+
+1. Crea `.env` da [`.env.example`](.env.example) se assente. Se esiste già, aggiungi le variabili mancanti e imposta `WILLEM_HOST_PORT=1846`.
+2. Imposta `INBOX_DIR`, `MUSIC_LIBRARY_DIR` e `WILLEM_DATA_DIR` su tre directory distinte già esistenti. L’utente del container, definito da `WILLEM_UID` e `WILLEM_GID`, deve poterci scrivere.
+
+   Per una prova su macOS, esegui `mkdir -p .local/willem/{inbox,music,state}` e usa i percorsi assoluti di queste cartelle al posto dei percorsi di esempio sotto `/srv`. Imposta `WILLEM_UID` e `WILLEM_GID` ai valori restituiti da `id -u` e `id -g`.
+
+3. Costruisci l’immagine con `docker build -t willem:local .` e imposta `WILLEM_IMAGE=willem:local`. Genera l’hash della password con `bash tools/hash-password.sh` e inseriscilo in `WILLEM_PASSWORD_HASH` tra apici singoli.
+4. Imposta `WILLEM_ORIGIN` all’indirizzo HTTPS che userai nel browser e configura il reverse proxy sullo stesso host per inoltrare a `http://127.0.0.1:1846`.
+
+```sh
+docker compose config --quiet
+docker compose up -d --no-build --wait
+curl -fsS http://127.0.0.1:1846/healthz
+```
+
+Il controllo deve restituire `{"status":"ok"}`. Apri l’indirizzo HTTPS impostato in `WILLEM_ORIGIN` e accedi con la password scelta. Per fermare Willem usa `docker compose stop`. Per backup e ripristino consulta la [guida operativa](docs/operations.md).
 
 ## Avvio del prototipo
 

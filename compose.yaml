@@ -10,7 +10,7 @@ services:
     security_opt: [no-new-privileges:true]
     stop_grace_period: 30s
     ports:
-      - "127.0.0.1:${WILLEM_HOST_PORT:-1847}:8080"
+      - "127.0.0.1:${WILLEM_HOST_PORT:-1846}:8080"
     volumes:
       - type: bind
         source: ${INBOX_DIR:?Set INBOX_DIR}
