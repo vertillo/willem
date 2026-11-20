@@ -275,3 +275,66 @@ func TestDeezerAlbumFallback(t *testing.T) {
 		})
 	}
 }
+
+type spotifyRecording struct{ providerResult }
+
+func (spotifyRecording) Recording(context.Context, string) ([]providers.Candidate, error) {
+	return []providers.Candidate{{
+		Source: "Spotify", RecordingID: "4WKGd7naDX5LV3YhNA57e9",
+		Tags: library.Tags{"title": {"Spotify-only value"}, "artist": {"Catalog Artist"}},
+	}}, nil
+}
+
+type localCatalog struct {
+	providerResult
+	t *testing.T
+}
+
+func (p localCatalog) Search(_ context.Context, query providers.Query) ([]providers.Candidate, error) {
+	if query.Track != "Local Title" || query.Text != "" || query.Artist != "" {
+		p.t.Errorf("independent catalog received a nonlocal query: %+v", query)
+	}
+	return []providers.Candidate{
+		{Source: "Deezer", RecordingID: "studio", Tags: library.Tags{"title": {"Local Title"}, "album": {"Studio"}}},
+		{Source: "Deezer", RecordingID: "live", Tags: library.Tags{"title": {"Local Title"}, "album": {"Live"}}},
+	}, nil
+}
+
+func TestSpotifyLinkFindsWritableCatalogCandidates(t *testing.T) {
+	_, db, scope := searchIndex(t)
+	defer db.Close()
+	ctx := t.Context()
+	search := jobs.NewSearch(ctx, db, map[string]providers.Provider{
+		"Spotify": spotifyRecording{}, "Deezer": localCatalog{t: t},
+	}, nil)
+	job, err := search.Start(ctx, jobs.SearchRequest{
+		ScopeID: scope.ID, Generation: scope.Generation, Mode: "single",
+		SourceURL: "https://open.spotify.com/track/4WKGd7naDX5LV3YhNA57e9",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	search.Wait()
+	result, err := db.SearchResults(ctx, job.ID, "track", 0, 10)
+	if err != nil || len(result.Items) != 3 || result.Items[0].Candidate.Source != "Spotify" {
+		t.Fatalf("expected Spotify reference and both catalog versions: %+v, %v", result, err)
+	}
+	if _, err = db.PickCandidate(ctx, "track", job.ID, result.Items[0].Candidate.Key(), 1, 0); !errors.Is(err, library.ErrInvalid) {
+		t.Fatalf("Spotify reference was selectable: %v", err)
+	}
+	draft, err := db.GetDraft(ctx, "track")
+	if err != nil || draft.CandidateID != "" {
+		t.Fatalf("search selected a proposal: %+v, %v", draft, err)
+	}
+	for _, row := range result.Items[1:] {
+		if row.Candidate.RecordingID != "studio" {
+			continue
+		}
+		draft, err = db.PickCandidate(ctx, "track", job.ID, row.Candidate.Key(), 1, draft.Version)
+		if err != nil || draft.Provider != "Deezer" || draft.CandidateTags["album"][0] != "Studio" || draft.ApprovedRevision != 0 {
+			t.Fatalf("expected independent unapproved draft: %+v, %v", draft, err)
+		}
+		return
+	}
+	t.Fatal("studio version missing")
+}

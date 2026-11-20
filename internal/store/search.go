@@ -199,19 +199,19 @@ func (s *Store) PickCandidate(ctx context.Context, track, id, key string, revisi
 		if item.Candidate.Key() != key {
 			continue
 		}
+		if item.Candidate.Source == "Spotify" {
+			return draft, library.ErrInvalid
+		}
 		draft.CandidateID = key
 		draft.CandidateJobID = id
 		draft.Provider = item.Candidate.Source
 		draft.CandidateTags = library.Tags{}
 		for field, values := range item.Candidate.Tags {
-			if draft.Provider != "Spotify" && len(values) > 0 && strings.TrimSpace(values[0]) != "" {
+			if len(values) > 0 && strings.TrimSpace(values[0]) != "" {
 				draft.CandidateTags[field] = values
 			}
 		}
-		draft.CandidateDurationMS = 0
-		if draft.Provider != "Spotify" {
-			draft.CandidateDurationMS = item.Candidate.DurationMS
-		}
+		draft.CandidateDurationMS = item.Candidate.DurationMS
 		score := 100 * (1 - item.Distance)
 		draft.Score = &score
 		draft.Version++

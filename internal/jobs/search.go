@@ -238,6 +238,7 @@ func searchCatalog(ctx context.Context, provider providers.Provider, query provi
 
 func (s *Search) lookup(ctx context.Context, track library.Track, request SearchRequest, names []string) ([]matching.RankedCandidate, map[string]string) {
 	status := make(map[string]string, len(names))
+	var reference []matching.RankedCandidate
 	if request.SourceURL != "" {
 		link, err := providers.ParseCatalogLink(request.SourceURL)
 		if err != nil {
@@ -258,7 +259,11 @@ func (s *Search) lookup(ctx context.Context, track library.Track, request Search
 			return nil, status
 		}
 		status[link.Source] = "available"
-		return matching.Rank(matching.Input{Track: track}, rows), status
+		ranked := matching.Rank(matching.Input{Track: track}, rows)
+		if link.Source != "Spotify" || len(ranked) == 0 {
+			return ranked, status
+		}
+		reference = ranked[:min(len(ranked), 8)]
 	}
 	title, artist, album := firstTag(track, "title"), firstTag(track, "artist"), firstTag(track, "album")
 	if title == "" {
@@ -273,6 +278,9 @@ func (s *Search) lookup(ctx context.Context, track library.Track, request Search
 	results := make(chan response, len(names))
 	var wg sync.WaitGroup
 	for _, name := range names {
+		if len(reference) > 0 && name == "Spotify" {
+			continue
+		}
 		provider := s.sources[name]
 		if provider == nil {
 			status[name] = "not configured"
@@ -309,6 +317,9 @@ func (s *Search) lookup(ctx context.Context, track library.Track, request Search
 		add(bySource[name])
 	}
 	ranked := matching.Rank(matching.Input{Track: track}, combined)
+	if len(reference) > 0 {
+		return append(reference, ranked[:min(len(ranked), 30-len(reference))]...), status
+	}
 	if s.identify != nil && (request.Fingerprint || len(ranked) == 0 || ranked[0].Recommendation == "none") && ctx.Err() == nil {
 		items, err := s.identify(ctx, track)
 		if err != nil {

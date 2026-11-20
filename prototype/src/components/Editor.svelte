@@ -23,7 +23,12 @@
   const advanced=[['albumartist','Album artist'],['date','Release date'],['track','Track number'],['tracktotal','Total tracks'],['disc','Disc number'],['disctotal','Total discs'],['composer','Composer'],['comment','Comment']];
   function duration(seconds) { if (!seconds) return '—'; return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'); }
   function change(field,value,clear=false){onChange({ids:bulk?editor.ids:[track.id],field,value,clear});}
-  function find(){tab='matches';onSearch?.(bulk?editor.ids:[track.id],query);}
+  let spotifyReference=$derived(candidates.some(candidate => candidate.provider === 'Spotify') && /^https:\/\/open\.spotify\.com\//i.test(lookup?.sourceUrl || ''));
+  function find(){
+    tab='matches';
+    if (spotifyReference) onSearch?.([track.id], query, false, false, 'single', lookup.sourceUrl);
+    else onSearch?.(bulk?editor.ids:[track.id],query);
+  }
   function labelValue(field){return values[field]?.mixed?'':(values[field]?.value??'');}
   function selectTrack(id){
     if (!id) return;
@@ -86,7 +91,7 @@
     <p class="small">{production ? 'Compare version and duration before choosing.' : 'Simulated suggestions. Compare version and duration before choosing.'}</p>
     <form class="candidate-search" onsubmit={e=>{e.preventDefault();find();}}><label for="candidate-query">Search another match</label><input id="candidate-query" bind:value={query} placeholder="Title or artist" maxlength="500"/><div class="button-row"><button class="primary" disabled={searching || !onSearch}>Find matches</button><button type="button" disabled={searching || !onSearch} onclick={()=>{tab='matches';onSearch(bulk?editor.ids:[track.id],'',true);}}>{production ? 'Identify by fingerprint' : 'Fingerprint demo'}</button></div></form>
     {#if production}
-      <form class="candidate-search source-lookup" onsubmit={event=>{event.preventDefault();onSearch([track.id], '', false, false, 'single', sourceUrl.trim());}}>
+      <form class="candidate-search source-lookup" onsubmit={event=>{event.preventDefault();onSearch([track.id], query, false, false, 'single', sourceUrl.trim());}}>
         <label for="source-link">Paste track or release link</label>
         <input id="source-link" type="url" autocomplete="off" maxlength="2048" bind:value={sourceUrl} placeholder="https://…" required/>
         <button disabled={searching || !sourceUrl.trim()}>Look up link</button>
@@ -102,6 +107,9 @@
       </div>
     {/if}
     {#if !searching&&!lookup?.error&&search?.candidatesById?.[track.id]&&candidates.length===0}<div class="empty compact"><h3>No matches found</h3><p>You can try another search or edit tags manually.</p><button onclick={()=>tab='edit'}>Edit manually</button></div>{/if}
+    {#if spotifyReference}
+      <p class="small">{candidates.some(candidate => candidate.provider !== 'Spotify') ? 'Compare the Spotify reference with the tag proposals below.' : 'No applicable tags found. Refine the title or artist to search the other catalogs again.'}</p>
+    {/if}
     <div class="candidates">{#each candidates as candidate}
       {@const selectedMatch = draft?.candidate?.id === candidate.id}
       {@const reference = production && candidate.provider === 'Spotify'}
