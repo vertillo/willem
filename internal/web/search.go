@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"willem/internal/audio"
 	"willem/internal/jobs"
@@ -63,6 +64,7 @@ func (s *server) searchRoutes(mux *http.ServeMux) {
 		result(w, draft, err)
 	}))
 	mux.HandleFunc("GET /api/searches/{jobId}/artwork", s.requireSession(false, s.searchArtwork))
+	mux.HandleFunc("POST /api/searches/{jobId}/artwork", s.requireSession(true, s.prepareSearchArtwork))
 	mux.HandleFunc("GET /api/covers/{id}", s.requireSession(false, s.embeddedArtwork))
 }
 
@@ -73,17 +75,67 @@ func (s *server) searchArtwork(w http.ResponseWriter, r *http.Request, _ session
 		result(w, nil, err)
 		return
 	}
-	data, err := providers.DownloadArtwork(r.Context(), target)
-	if err != nil {
-		result(w, nil, library.ErrNotFound)
-		return
+	target = coverArchiveOriginal(target)
+	if query.Get("size") == "thumbnail" && strings.HasPrefix(target, "https://coverartarchive.org/release/") {
+		target += "-250"
 	}
-	image, err := audio.ValidateArtwork(data)
+	image, err := catalogArtwork(r.Context(), target)
 	if err != nil {
 		result(w, nil, library.ErrNotFound)
 		return
 	}
 	sendArtwork(w, image)
+}
+
+func coverArchiveOriginal(target string) string {
+	if strings.HasPrefix(target, "https://coverartarchive.org/release/") {
+		return strings.TrimSuffix(target, "-500")
+	}
+	return target
+}
+
+func catalogArtwork(ctx context.Context, target string) (audio.Artwork, error) {
+	data, err := providers.DownloadArtwork(ctx, target)
+	if err != nil {
+		return audio.Artwork{}, err
+	}
+	return audio.DisplayArtwork(data)
+}
+
+func (s *server) prepareSearchArtwork(w http.ResponseWriter, r *http.Request, _ session) {
+	query := r.URL.Query()
+	key := query.Get("candidateId")
+	if !strings.HasPrefix(key, "MusicBrainz/") {
+		result(w, nil, library.ErrInvalid)
+		return
+	}
+	target, err := s.config.SearchIndex.SearchArtwork(r.Context(), r.PathValue("jobId"), query.Get("trackId"), key)
+	if err != nil {
+		result(w, nil, err)
+		return
+	}
+	settingsStore, ok := s.config.Library.(LibraryStore)
+	if !ok || s.config.Covers.Dir == "" {
+		result(w, nil, library.ErrNotFound)
+		return
+	}
+	settings, err := settingsStore.Settings(r.Context())
+	if err != nil {
+		result(w, nil, err)
+		return
+	}
+	image, err := catalogArtwork(r.Context(), coverArchiveOriginal(target))
+	if err != nil {
+		result(w, nil, library.ErrNotFound)
+		return
+	}
+	data, err := audio.LimitDownloadedArtwork(image.Data, settings.DownloadedCoverMaxPixels, settings.DownloadedCoverMaxBytes)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "ARTWORK_LIMIT", "This cover could not be prepared with the current settings.")
+		return
+	}
+	id, err := s.config.Covers.Save(data)
+	result(w, map[string]string{"coverId": id}, err)
 }
 
 func (s *server) embeddedArtwork(w http.ResponseWriter, r *http.Request, _ session) {

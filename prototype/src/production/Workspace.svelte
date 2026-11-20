@@ -467,13 +467,12 @@
   async function chooseProviderCover(id, image) {
     if (!await flush()) return;
     try {
-      const response = await fetch(image.dataUrl);
-      if (!response.ok) throw new Error('This cover is unavailable.');
-      const { coverId } = await api.uploadCover(await response.blob());
-      if (editor?.id !== id) return;
-      const before = editor.draft;
+      const current = editor;
+      const { coverId } = await api.prepareCover(image.dataUrl);
+      if (editor !== current || current?.id !== id) return;
+      const before = current.draft;
       const updated = await api.patchDraft(id, { trackRevision: before.trackRevision, version: before.version, coverId });
-      if (editor?.id === id) {
+      if (editor === current) {
         editor.draft = updated;
         drafts[id] = presentDraft(updated);
       }

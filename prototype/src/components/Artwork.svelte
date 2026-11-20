@@ -19,11 +19,11 @@
 {#if art}
   <button type="button" class="artwork art-{group}" class:large bind:this={trigger}
     aria-label={'View ' + label.toLowerCase()} onclick={show}>
-    <img src={art.dataUrl} alt="" />
+    <img src={art.thumbnailUrl || art.dataUrl} alt="" loading="lazy" />
   </button>
   {#if open}
     <dialog class="cover-dialog" aria-label={label} bind:this={dialog} onclose={close}>
-      <img src={art.dataUrl} alt={label} style:--cover-ratio={art.width / art.height} />
+      <img src={art.dataUrl} alt={label} />
       <button onclick={()=>dialog.close()}>Close</button>
     </dialog>
   {/if}

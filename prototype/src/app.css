@@ -82,7 +82,7 @@ button.artwork { padding: 0; min-height: 0; border: 0; }
 button.artwork:hover img { opacity: .85; }
 .cover-dialog { max-width: 96vw; max-height: 94dvh; overflow: auto; overscroll-behavior: contain; color: var(--text); background: var(--surface); border: var(--stroke); box-shadow: var(--offset-shadow); padding: 14px; }
 .cover-dialog::backdrop { background: var(--scrim); }
-.cover-dialog img { display: block; width: min(calc(96vw - 32px), calc((94dvh - 86px) * var(--cover-ratio))); height: auto; max-width: 100%; margin: 0 auto 12px; object-fit: contain; }
+.cover-dialog img { display: block; width: auto; height: auto; max-width: calc(96vw - 32px); max-height: calc(94dvh - 86px); margin: 0 auto 12px; object-fit: contain; }
 .cover-dialog button { display: flex; margin-left: auto; }
 .editor-footer { flex-wrap: wrap; gap: 8px; }
 .editor-footer > button { flex: 1 1 auto; }

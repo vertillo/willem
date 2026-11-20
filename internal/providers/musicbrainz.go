@@ -64,7 +64,7 @@ func (r mbRecording) candidate(release mbRelease) Candidate {
 	}
 	if release.ID != "" {
 		c.Tags["musicbrainz_album_id"] = []string{release.ID}
-		c.ArtworkURL = "https://coverartarchive.org/release/" + url.PathEscape(release.ID) + "/front-500"
+		c.ArtworkURL = "https://coverartarchive.org/release/" + url.PathEscape(release.ID) + "/front"
 	}
 	if release.Date != "" {
 		c.Tags["date"] = []string{release.Date}
@@ -103,7 +103,7 @@ func (p *MusicBrainz) Release(ctx context.Context, id string) (Release, error) {
 	if err := p.client.JSON(ctx, http.MethodGet, endpoint(p.base, "/release/"+url.PathEscape(id), params), nil, nil, &response); err != nil {
 		return Release{}, err
 	}
-	release := Release{Source: "MusicBrainz", ID: id, Tags: tags("", credits(response.Artists), response.Title), ArtworkURL: "https://coverartarchive.org/release/" + url.PathEscape(id) + "/front-500", SourceURL: "https://musicbrainz.org/release/" + url.PathEscape(id)}
+	release := Release{Source: "MusicBrainz", ID: id, Tags: tags("", credits(response.Artists), response.Title), ArtworkURL: "https://coverartarchive.org/release/" + url.PathEscape(id) + "/front", SourceURL: "https://musicbrainz.org/release/" + url.PathEscape(id)}
 	if response.Date != "" {
 		release.Tags["date"] = []string{response.Date}
 		if len(response.Date) >= 4 {

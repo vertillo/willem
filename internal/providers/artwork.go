@@ -82,8 +82,8 @@ func DownloadArtwork(ctx context.Context, rawURL string) ([]byte, error) {
 	if response.StatusCode != http.StatusOK {
 		return nil, HTTPError{response.StatusCode}
 	}
-	payload, err := io.ReadAll(io.LimitReader(response.Body, audio.MaxArtworkBytes+1))
-	if err != nil || len(payload) > audio.MaxArtworkBytes {
+	payload, err := io.ReadAll(io.LimitReader(response.Body, audio.MaxDisplayArtworkBytes+1))
+	if err != nil || len(payload) > audio.MaxDisplayArtworkBytes {
 		return nil, errors.New("artwork exceeds the size limit")
 	}
 	return payload, nil

@@ -46,6 +46,7 @@ export function createAPI(getToken) {
     renamePreview: (id, track, filename) => request('/api/previews/' + encode(id) + '/files/' + encode(track), { method: 'PATCH', body: { filename } }),
     approvePreview: (id, trackId = '') => request('/api/previews/' + encode(id) + '/approve', { method: 'POST', body: { trackId } }),
     confirmPreview: (id, version) => request('/api/previews/' + encode(id) + '/confirm', { method: 'POST', body: { version } }),
+    prepareCover: path => request(path, { method: 'POST' }),
     async uploadCover(file) {
       const response = await fetch('/api/covers', { method: 'POST', body: file, headers: { 'X-CSRF-Token': getToken() } });
       const data = await response.json();

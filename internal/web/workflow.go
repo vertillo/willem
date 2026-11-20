@@ -156,7 +156,12 @@ func (s *server) workflowRoutes(mux *http.ServeMux) {
 		if !decode(w, r, &input) {
 			return
 		}
-		result(w, input, db.SaveSettings(r.Context(), input))
+		if err := db.SaveSettings(r.Context(), input); err != nil {
+			result(w, nil, err)
+			return
+		}
+		saved, err := db.Settings(r.Context())
+		result(w, saved, err)
 	})
 }
 

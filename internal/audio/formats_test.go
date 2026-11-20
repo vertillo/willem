@@ -264,3 +264,28 @@ func TestProbeMP3WithoutDurationSummary(t *testing.T) {
 		t.Fatalf("unexpected duration %d: %v", metadata.DurationMS, err)
 	}
 }
+
+func TestLimitDownloadedArtworkPreservesOriginalAndFitsSettings(t *testing.T) {
+	var original bytes.Buffer
+	source := image.NewRGBA(image.Rect(0, 0, 1600, 1000))
+	for y := range 1000 {
+		for x := range 1600 {
+			source.SetRGBA(x, y, color.RGBA{uint8(x), uint8(y), uint8(x * y), 255})
+		}
+	}
+	if err := png.Encode(&original, source); err != nil {
+		t.Fatal(err)
+	}
+	art, err := DisplayArtwork(original.Bytes())
+	if err != nil || art.Width != 1600 || art.Height != 1000 || !bytes.Equal(art.Data, original.Bytes()) {
+		t.Fatalf("original was changed: %dx%d %v", art.Width, art.Height, err)
+	}
+	limited, err := LimitDownloadedArtwork(original.Bytes(), 1000, 10*1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	art, err = ValidateArtwork(limited)
+	if err != nil || art.Width > 1000 || art.Height > 625 || len(art.Data) > 10*1024 {
+		t.Fatalf("limits not enforced: %dx%d %d bytes %v", art.Width, art.Height, len(art.Data), err)
+	}
+}

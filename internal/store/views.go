@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 
+	"willem/internal/audio"
 	"willem/internal/library"
 )
 
@@ -82,7 +83,14 @@ func (s *Store) Settings(ctx context.Context) (library.Settings, error) {
 }
 
 func (s *Store) SaveSettings(ctx context.Context, settings library.Settings) error {
-	if !library.ValidPattern(settings.Pattern) {
+	if settings.DownloadedCoverMaxPixels == 0 {
+		settings.DownloadedCoverMaxPixels = library.DefaultSettings.DownloadedCoverMaxPixels
+	}
+	if settings.DownloadedCoverMaxBytes == 0 {
+		settings.DownloadedCoverMaxBytes = library.DefaultSettings.DownloadedCoverMaxBytes
+	}
+	if !library.ValidPattern(settings.Pattern) || settings.DownloadedCoverMaxPixels < 1 || settings.DownloadedCoverMaxPixels > audio.MaxArtworkSide ||
+		settings.DownloadedCoverMaxBytes < 1024 || settings.DownloadedCoverMaxBytes > audio.MaxArtworkBytes {
 		return library.ErrInvalid
 	}
 	seen := map[string]bool{}

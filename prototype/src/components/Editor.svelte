@@ -110,7 +110,11 @@
           {#if reference}<span class="small">Reference only</span>
           {:else}<button class="text-button candidate-state" aria-pressed={selectedMatch} onclick={()=>onPick(track.id,candidate)}>{selectedMatch ? 'Selected proposal' : 'Use this match'}</button>{/if}
           {#if production && candidate.sourceUrl}<a class="small" href={candidate.sourceUrl} target="_blank" rel="noreferrer">Open on {candidate.provider}</a>{/if}
-          {#if production && candidate.cover && candidate.provider === 'MusicBrainz' && onProviderCover}<button class="text-button" onclick={()=>onProviderCover(track.id,candidate.cover)}>Use this cover if permitted</button>{/if}
+          {#if production && candidate.cover}
+            {#if candidate.provider === 'MusicBrainz' && onProviderCover}
+              <button class="text-button" onclick={()=>onProviderCover(track.id,candidate.cover)}>Use this cover if permitted</button>
+            {:else}<span class="small">Reference cover</span>{/if}
+          {/if}
         </div>
       </article>
     {/each}</div>
