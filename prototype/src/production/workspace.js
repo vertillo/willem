@@ -1,13 +1,28 @@
 import { defaultFilters } from '../lib/library.js';
 import { createDraft } from '../lib/editing.js';
 
+const reviewPaths = { inbox: 'review-move', library: 'review-changes' };
+
 export function workspaceRoute(path, collection = 'inbox') {
   if (path === '/settings' || path === '/history') return { page: collection, view: path.slice(1) };
-  return { page: path === '/library' ? 'library' : 'inbox', view: 'list' };
+  const [, root, section, id, action] = path.split('/');
+  const page = root === 'library' ? 'library' : 'inbox';
+  if (root === page && id && !path.endsWith('/')) {
+    try {
+      if (section === 'tracks' && action === 'edit' && path.split('/').length === 5) return { page, view: 'list', track: decodeURIComponent(id) };
+      if (section === reviewPaths[page] && path.split('/').length === 4) return { page, view: 'preview', previewId: decodeURIComponent(id) };
+    } catch {
+      // A malformed identifier must not be sent to the API.
+    }
+  }
+  return { page, view: 'list' };
 }
 
-export function workspaceURL(page, view) {
-  return '/' + (view === 'settings' || view === 'history' ? view : page);
+export function workspaceURL(page, view, { track, previewId } = {}) {
+  if (view === 'settings' || view === 'history') return '/' + view;
+  if (previewId) return `/${page}/${reviewPaths[page]}/${encodeURIComponent(previewId)}`;
+  if (track) return `/${page}/tracks/${encodeURIComponent(track)}/edit`;
+  return '/' + page;
 }
 
 export function createPages(scopeIds = {}) {

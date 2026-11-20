@@ -142,3 +142,26 @@ func TestTrackRouteUsesIndexAndRequiresSession(t *testing.T) {
 		t.Fatalf("unknown track status: %d", res.Code)
 	}
 }
+
+func TestWorkspaceDeepLinksServeApp(t *testing.T) {
+	hash, err := HashPassword("music password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := New(Config{Origin: testOrigin, PasswordHash: hash})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/inbox", "/library", "/settings", "/history", "/inbox/tracks/t1/edit", "/library/tracks/t1/edit", "/inbox/review-move/p1", "/library/review-changes/p2"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest("GET", testOrigin+path, nil))
+		if rec.Code != 200 {
+			t.Errorf("%s returned %d: %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest("GET", testOrigin+"/api/nonexistent", nil))
+	if rec.Code != 401 {
+		t.Errorf("anonymous API returned %d", rec.Code)
+	}
+}

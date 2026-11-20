@@ -32,6 +32,7 @@
   let page = $state(initialRoute.page);
   let view = $state(initialRoute.view);
   let error = $state('');
+  let routeError = $state('');
   let notice = $state('');
   let revision = $state(0);
   let job = $state(null);
@@ -62,25 +63,47 @@
     else error = err.message;
   }
 
-  function resolveHistory() {
+  function recordRoute(context = {}, method = 'pushState') {
+    const entry = { page, view, ...context };
+    history[method]({ willem: entry }, '', workspaceURL(page, view, entry));
+  }
+
+  async function resolveHistory() {
     const request = ++editorRequest;
-    const entry = history.state?.willem ?? workspaceRoute(window.location.pathname);
+    if (!await flush() || request !== editorRequest) return;
+    const stored = history.state?.willem;
+    const path = window.location.pathname;
+    const context = stored && workspaceURL(stored.page, stored.view, stored) === path ? stored : {};
+    const entry = { ...context, ...workspaceRoute(path, context.page) };
     page = entry.page;
     view = entry.view;
+    routeError = '';
     editor = null;
     preview = null;
     previewOffset = 0;
     previewTrack = null;
     previewOutside = 0;
-    if (entry.previewId) api.preview(entry.previewId).then(value => {
-      if (request === editorRequest) preview = value;
-    }).catch(err => { if (request === editorRequest) report(err); });
-    else if (entry.track) void openTrack(entry.track, null, false, entry.scopeId, entry.index, entry.total, entry.bulk, entry.tab);
+    if (entry.previewId) {
+      try {
+        const value = await api.preview(entry.previewId);
+        if (request !== editorRequest) return;
+        if (value.operation !== (page === 'inbox' ? 'move' : 'library-edit')) {
+          routeError = 'This review belongs to a different collection.';
+          return;
+        }
+        preview = value;
+      } catch (err) {
+        if (request !== editorRequest) return;
+        if (err.status === 401) report(err);
+        else routeError = err.message;
+      }
+    } else if (entry.track) {
+      await openTrack(entry.track, null, false, entry.scopeId, entry.index, entry.total, entry.bulk, entry.tab, true, entry.page);
+    }
   }
 
   onMount(() => {
-    if (history.state?.willem) resolveHistory();
-    else history.replaceState({ willem: { page, view } }, '', workspaceURL(page, view));
+    void resolveHistory();
     for (const collection of ['inbox', 'library']) {
       if (pages[collection].selection.id) void workspace.updateScopeFilter(collection).catch(err => {
         if (err.status !== 404) report(err);
@@ -206,7 +229,8 @@
     page = target;
     view = section;
     editor = null;
-    history.pushState({ willem: { page, view } }, '', workspaceURL(page, view));
+    routeError = '';
+    recordRoute();
     await tick();
     heading?.focus();
   }
@@ -255,13 +279,18 @@
     active.selection = { id: '', selected: 0, outsideFilter: 0, ids: [] };
   }
 
-  async function openTrack(id, trigger, record = true, scopeId = null, index = 0, total = 1, editAll = false, startTab = 'edit', readMatches = true) {
+  async function openTrack(id, trigger, record = true, scopeId = null, index = 0, total = 1, editAll = false, startTab = 'edit', readMatches = true, expectedPage = null) {
     const request = ++editorRequest;
     if (!await flush() || request !== editorRequest) return;
     try {
       const [track, draft, album, duplicates] = await Promise.all([
         api.track(id), api.draft(id), api.related(id, 'album'), api.related(id, 'duplicates'),
       ]);
+      if (request !== editorRequest) return;
+      if (expectedPage && track.root !== expectedPage) {
+        routeError = 'This track belongs to a different collection.';
+        return false;
+      }
       if (!scopeId && active.selection.id && active.selection.ids.includes(id)) {
         const position = await api.scopePosition(active.selection.id, id);
         scopeId = active.selection.id;
@@ -271,6 +300,7 @@
       if (request !== editorRequest) return;
       page = track.root;
       view = 'list';
+      routeError = '';
       returnFocus = trigger || returnFocus;
       drafts = { [id]: presentDraft(draft) };
       editor = { id, tracks: [presentTrack(track)], draft, scopeId, index, total, mode: 'single',
@@ -282,12 +312,18 @@
       if (readMatches) api.latestSearch(id).then(({ jobId }) => {
         if (jobId && match === matchRequest && request === editorRequest) return loadMatches(jobId, id);
       }).catch(report);
-      if (record) history.pushState({ willem: { page, view, track: id, scopeId, index, total, bulk: editAll, tab: startTab } }, '', workspaceURL(page, view));
+      if (record || !expectedPage) recordRoute({ track: id, scopeId, index, total, bulk: editAll, tab: startTab }, record ? 'pushState' : 'replaceState');
       await tick();
       if (request !== editorRequest) return false;
       document.getElementById('editor-heading')?.focus({ preventScroll: true });
       return true;
-    } catch (err) { if (request === editorRequest) report(err); return false; }
+    } catch (err) {
+      if (request === editorRequest) {
+        if (expectedPage && err.status !== 401) routeError = err.message;
+        else report(err);
+      }
+      return false;
+    }
   }
 
   $effect(() => {
@@ -346,7 +382,7 @@
     if (!await flush()) return;
     editorRequest++;
     editor = null;
-    history.replaceState({ willem: { page, view } }, '', workspaceURL(page, view));
+    recordRoute({}, 'replaceState');
     await tick();
     document.getElementById(returnFocus)?.focus({ preventScroll: true });
   }
@@ -428,7 +464,7 @@
       previewOffset = 0;
       previewTrack = null;
       view = 'preview';
-      history.pushState({ willem: { page, view, previewId: preview.id } }, '', workspaceURL(page, view));
+      recordRoute({ previewId: preview.id });
     } catch (err) { report(err); }
   }
 
@@ -496,7 +532,7 @@
         drafts[editor.id] = presentDraft(updated);
       }
     }
-    history.replaceState({ willem: { page, view, track: editor?.id } }, '', workspaceURL(page, view));
+    recordRoute(editor ? { track: editor.id, scopeId: editor.scopeId, index: editor.index, total: editor.total, bulk, tab } : {}, 'replaceState');
     await tick();
     document.getElementById('editor-heading')?.focus({ preventScroll: true });
   }
@@ -510,7 +546,7 @@
       if (request !== editorRequest) return;
       ++editorRequest;
       view = 'history';
-      history.pushState({ willem: { page, view } }, '', workspaceURL(page, view));
+      recordRoute();
       revision++;
       editor = null;
     } catch (err) { report(err); }
@@ -554,7 +590,7 @@
       previewOffset = 0;
       page = preview.operation === 'move' ? 'inbox' : 'library';
       view = 'preview';
-      history.pushState({ willem: { page, view, previewId: preview.id } }, '', workspaceURL(page, view));
+      recordRoute({ previewId: preview.id });
     } catch (err) { report(err); }
   }
 
@@ -643,7 +679,10 @@
       {#if searchJob && ['running', 'queued', 'paused'].includes(searchJob.status) && !editor}
         <p class="message" role="status">Finding matches · {searchJob.completed} of {searchJob.total}<button onclick={cancelSearch}>Cancel search</button></p>
       {/if}
-      {#if view === 'preview' && preview}
+      {#if routeError}
+        <p role="alert" class="message error">{routeError}</p>
+        <a href={workspaceURL(page, 'list')}>Back to {page === 'inbox' ? 'Inbox' : 'Music Library'}</a>
+      {:else if view === 'preview' && preview}
         <Preview preview={displayPreview(preview)} drafts={Object.fromEntries(preview.items.map(item => [item.id,{ ...presentDraft(item.draft), filenameOverride: item.filename }]))}
           bulkApprovalIds={[]} outsideCount={previewOutside} busy={previewBusy}
           remote={{ ...preview, openTrack: previewTrack, offset: previewOffset, turn: turnPreview }}

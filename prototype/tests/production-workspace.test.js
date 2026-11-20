@@ -97,6 +97,18 @@ test('restores the navigation section from each direct URL', () => {
   assert.deepEqual(workspaceRoute('/'), { page: 'inbox', view: 'list' });
 });
 
+test('round-trips editor and saved review URLs', () => {
+  for (const [path, route] of [
+    ['/inbox/tracks/t1/edit', { page: 'inbox', view: 'list', track: 't1' }],
+    ['/library/tracks/t1/edit', { page: 'library', view: 'list', track: 't1' }],
+    ['/inbox/review-move/p1', { page: 'inbox', view: 'preview', previewId: 'p1' }],
+    ['/library/review-changes/p2', { page: 'library', view: 'preview', previewId: 'p2' }],
+  ]) {
+    assert.deepEqual(workspaceRoute(path), route);
+    assert.equal(workspaceURL(route.page, route.view, route), path);
+  }
+});
+
 test('loads only the current track results when older responses arrive late', async () => {
   let finishOld;
   const workspace = createWorkspace({ candidates: (job, track) => track === 'old'
