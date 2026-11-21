@@ -29,7 +29,7 @@ Tabella, filtri e preview usano le stesse regole per i controlli che possono ese
 
 ## Tag e Spotify
 
-La precedenza rimane quella del codice corrente. Si parte dai tag del file, si applicano solo i campi supportati e valorizzati del candidato selezionato e infine si applicano le modifiche e rimozioni esplicite dell’utente. Un campo assente o vuoto nella risposta del provider lascia il valore del file. Cambiando candidato si sostituisce la proposta precedente e si conservano le modifiche manuali. La preview mostra il risultato prima della conferma.
+La scelta di un candidato sostituisce l’intero insieme di tag gestiti da Willem. I campi valorizzati dal provider prendono il valore del candidato. I campi gestiti che il provider omette o lascia vuoti vengono rimossi. Le modifiche e le rimozioni esplicite dell’utente hanno sempre precedenza. Cambiando candidato si sostituisce la proposta precedente e si conservano le modifiche manuali. La preview mostra i valori risultanti e i tag che verranno rimossi prima della conferma. I tag proprietari o fuori dall’insieme gestito da Willem e le tracce senza un candidato selezionato mantengono il trattamento corrente. La cover segue le regole della sezione successiva.
 
 Un candidato Spotify entra nello stesso percorso di selezione, bozza, revisione e scrittura degli altri. Un link identifica il risultato Spotify da cui scegliere la traccia o l’edizione. La ricerca generale usa il ranking esistente e la schermata conserva il link alla fonte. Per Spotify si popolano i campi supportati che la risposta rende disponibili, inclusi titolo, artisti, album, artista dell’album, data e numeri di traccia e disco. Il progetto non aggiunge un catalogo alternativo per compensare campi mancanti o indisponibilità dell’API.
 
@@ -46,4 +46,4 @@ Prima di pubblicare il file, si rilegge la cover frontale del file temporaneo e 
 - Avvio Compose in HTTP su loopback, anche con porta personalizzata. Login e scritture dalla modalità locale e da una configurazione HTTPS rappresentativa, con controllo di origine e cookie.
 - Approvazione, modifica della bozza, collisione creata e rimossa, rientro manuale e Undo, verificando tabella, filtri e preview.
 - Download riuscito, fallito, cambio di edizione con download tardivo e conservazione della scelta manuale. Verifica della cover incorporata in MP3, FLAC e M4A, incluso il caso di scrittura errata prima della pubblicazione.
-- Risultato e link Spotify applicabili. Un candidato con campi incompleti conserva quelli già presenti nel file, rispetta le modifiche manuali e non riporta in bozza i campi di un candidato precedente.
+- Risultato e link Spotify applicabili. Un candidato con campi incompleti rimuove i tag gestiti che mancano, mostra le rimozioni nella preview, rispetta le modifiche manuali e sostituisce i campi del candidato precedente.
