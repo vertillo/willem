@@ -255,11 +255,10 @@ type Settings struct {
 	Pattern                  string   `json:"pattern"`
 	Providers                []string `json:"providers"`
 	DownloadedCoverMaxPixels int      `json:"downloadedCoverMaxPixels"`
-	DownloadedCoverMaxBytes  int      `json:"downloadedCoverMaxBytes"`
 }
 
 var DefaultSettings = Settings{Pattern: "{artist} - {title}", Providers: []string{"MusicBrainz", "Spotify", "Deezer", "Discogs"},
-	DownloadedCoverMaxPixels: audio.MaxArtworkSide, DownloadedCoverMaxBytes: audio.MaxArtworkBytes}
+	DownloadedCoverMaxPixels: audio.MaxArtworkSide}
 
 func ValidPattern(pattern string) bool {
 	if len(pattern) > 240 || strings.TrimSpace(pattern) == "" || strings.ContainsAny(pattern, "/\\\x00") {

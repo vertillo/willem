@@ -70,15 +70,15 @@ func DisplayArtwork(data []byte) (Artwork, error) {
 	return Artwork{MIME: "image/" + kind, Width: size.Width, Height: size.Height, Data: data}, nil
 }
 
-func LimitDownloadedArtwork(data []byte, maxSide, maxBytes int) ([]byte, error) {
-	if maxSide < 1 || maxSide > MaxArtworkSide || maxBytes < 1024 || maxBytes > MaxArtworkBytes {
+func LimitDownloadedArtwork(data []byte, maxSide int) ([]byte, error) {
+	if maxSide < 1 || maxSide > MaxArtworkSide {
 		return nil, errors.New("invalid downloaded cover limits")
 	}
 	art, err := DisplayArtwork(data)
 	if err != nil {
 		return nil, err
 	}
-	if max(art.Width, art.Height) <= maxSide && len(data) <= maxBytes {
+	if max(art.Width, art.Height) <= maxSide && len(data) <= MaxArtworkBytes {
 		return data, nil
 	}
 	source, _, err := image.Decode(bytes.NewReader(data))
@@ -96,7 +96,7 @@ func LimitDownloadedArtwork(data []byte, maxSide, maxBytes int) ([]byte, error) 
 			if err = jpeg.Encode(&encoded, output, &jpeg.Options{Quality: quality}); err != nil {
 				return nil, err
 			}
-			if encoded.Len() <= maxBytes {
+			if encoded.Len() <= MaxArtworkBytes {
 				return encoded.Bytes(), nil
 			}
 		}

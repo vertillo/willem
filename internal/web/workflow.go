@@ -152,17 +152,27 @@ func (s *server) workflowRoutes(mux *http.ServeMux) {
 		result(w, data, err)
 	})
 	s.workflow(mux, "PUT /api/settings", true, func(w http.ResponseWriter, r *http.Request, db LibraryStore) {
-		var input library.Settings
+		var input struct {
+			library.Settings
+			LegacyByteLimit json.RawMessage `json:"downloadedCoverMaxBytes"`
+		}
 		if !decode(w, r, &input) {
 			return
 		}
-		if err := db.SaveSettings(r.Context(), input); err != nil {
-			result(w, nil, err)
-			return
-		}
-		saved, err := db.Settings(r.Context())
-		result(w, saved, err)
+		saveSettings(w, r, db, input.Settings)
 	})
+	s.workflow(mux, "POST /api/settings/reset", true, func(w http.ResponseWriter, r *http.Request, db LibraryStore) {
+		saveSettings(w, r, db, library.DefaultSettings)
+	})
+}
+
+func saveSettings(w http.ResponseWriter, r *http.Request, db LibraryStore, settings library.Settings) {
+	if err := db.SaveSettings(r.Context(), settings); err != nil {
+		result(w, nil, err)
+		return
+	}
+	saved, err := db.Settings(r.Context())
+	result(w, saved, err)
 }
 
 func saveView(w http.ResponseWriter, r *http.Request, db LibraryStore) {

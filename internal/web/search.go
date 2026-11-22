@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -158,7 +159,7 @@ func (s *server) prepareSearchArtwork(w http.ResponseWriter, r *http.Request, _ 
 	case err != nil:
 		issue = "Could not download the edition's cover. Try again or keep the original."
 	default:
-		data, err := audio.LimitDownloadedArtwork(image.Data, settings.DownloadedCoverMaxPixels, settings.DownloadedCoverMaxBytes)
+		data, err := audio.LimitDownloadedArtwork(image.Data, settings.DownloadedCoverMaxPixels)
 		if err != nil {
 			issue = "Could not prepare the cover with the current limits. Try again or keep the original."
 		} else if id, err = s.config.Covers.Save(data); err != nil {
@@ -183,6 +184,10 @@ func (s *server) coverByID(w http.ResponseWriter, r *http.Request, state session
 func (s *server) embeddedArtwork(w http.ResponseWriter, r *http.Request, _ session) {
 	track, found, err := s.config.Library.TrackByID(r.Context(), r.PathValue("id"))
 	if err != nil || !found {
+		result(w, nil, library.ErrNotFound)
+		return
+	}
+	if expected := r.URL.Query().Get("revision"); expected != "" && expected != strconv.FormatInt(track.Revision, 10) {
 		result(w, nil, library.ErrNotFound)
 		return
 	}

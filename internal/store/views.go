@@ -88,11 +88,7 @@ func (s *Store) SaveSettings(ctx context.Context, settings library.Settings) err
 	if settings.DownloadedCoverMaxPixels == 0 {
 		settings.DownloadedCoverMaxPixels = library.DefaultSettings.DownloadedCoverMaxPixels
 	}
-	if settings.DownloadedCoverMaxBytes == 0 {
-		settings.DownloadedCoverMaxBytes = library.DefaultSettings.DownloadedCoverMaxBytes
-	}
-	if !library.ValidPattern(settings.Pattern) || settings.DownloadedCoverMaxPixels < 1 || settings.DownloadedCoverMaxPixels > audio.MaxArtworkSide ||
-		settings.DownloadedCoverMaxBytes < 1024 || settings.DownloadedCoverMaxBytes > audio.MaxArtworkBytes {
+	if !library.ValidPattern(settings.Pattern) || settings.DownloadedCoverMaxPixels < 1 || settings.DownloadedCoverMaxPixels > audio.MaxArtworkSide {
 		return library.ErrInvalid
 	}
 	seen := map[string]bool{}

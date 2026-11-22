@@ -148,3 +148,7 @@ button.artwork:hover img { opacity: .85; }
   border-inline-start: 4px solid var(--border);
 }
 summary { cursor: pointer; }
+.cover-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.selected-match { align-items: flex-start; gap: 4px; }
+.cover-pair > div { min-width: 0; align-items: flex-start; }
+.cover-pair .text-button { padding-inline: 0; text-align: start; }

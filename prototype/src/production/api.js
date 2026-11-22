@@ -37,6 +37,7 @@ export function createAPI(getToken) {
     deleteView: id => request('/api/views/' + encode(id), { method: 'DELETE' }),
     settings: () => request('/api/settings'),
     saveSettings: body => request('/api/settings', { method: 'PUT', body }),
+    resetSettings: () => request('/api/settings/reset', { method: 'POST' }),
     search: body => request('/api/searches', { method: 'POST', body }),
     candidates: (job, track, offset = 0) => request('/api/searches/' + encode(job) + '/candidates?' + new URLSearchParams({ trackId: track, offset, limit: 100 })),
     latestSearch: track => request('/api/tracks/' + encode(track) + '/search'),

@@ -61,7 +61,7 @@ func reviewCoverMove(t *testing.T, format string, tampered, webp bool) {
 	if err := png.Encode(&original, image.NewRGBA(image.Rect(0, 0, 1600, 1600))); err != nil {
 		t.Fatal(err)
 	}
-	data, err := audio.LimitDownloadedArtwork(original.Bytes(), 1000, 256*1024)
+	data, err := audio.LimitDownloadedArtwork(original.Bytes(), 1000)
 	if err != nil {
 		t.Fatal(err)
 	}

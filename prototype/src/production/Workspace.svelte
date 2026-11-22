@@ -642,8 +642,18 @@
         await api.patchScope(scopeId, { coverId, generation: scope.generation });
         draft = await api.draft(current.id);
       } else {
-        const { trackRevision, version } = current.draft;
-        draft = await api.patchDraft(current.id, { trackRevision, version, coverId, keepOriginalCover });
+        const before = current.draft;
+        const { trackRevision, version } = before;
+        const patch = { trackRevision, version, coverId, keepOriginalCover };
+        try {
+          draft = await api.patchDraft(current.id, patch);
+        } catch (err) {
+          if (err.status !== 409 || !before.catalogCover || before.catalogCover.id || before.catalogCover.error) throw err;
+          const latest = await api.draft(current.id);
+          if (latest.trackRevision !== trackRevision || latest.version !== version + 1 || latest.candidateId !== before.candidateId ||
+              latest.coverId !== before.coverId || !latest.catalogCover || (!latest.catalogCover.id && !latest.catalogCover.error)) throw err;
+          draft = await api.patchDraft(current.id, { ...patch, version: latest.version });
+        }
       }
       current.draft = draft;
       if (editor === current) drafts[current.id] = presentDraft(draft);
@@ -722,6 +732,10 @@
     try { settings = await api.saveSettings(data); revision++; notice = 'Settings saved.'; } catch (err) { report(err); }
   }
 
+  async function resetSettings() {
+    try { settings = await api.resetSettings(); revision++; notice = 'Default settings restored.'; } catch (err) { report(err); }
+  }
+
   async function scan() {
     try { job = await api.scan(page); } catch (err) { report(err); }
   }
@@ -774,7 +788,7 @@
       {:else if view === 'preview'}
         <p role="status" class="message">Loading review…</p>
       {:else if view === 'settings' && settings}
-        <Settings {settings} production onSave={saveSettings}/>
+        {#key settings}<Settings {settings} production onSave={saveSettings} onReset={resetSettings}/>{/key}
       {:else if view === 'history' && operationHistory}
         <History history={operationHistory} page={historyPage} onPage={refreshHistory}
           onUndo={id => historyAction('undo', id)} onResume={id => historyAction('resume', id)}

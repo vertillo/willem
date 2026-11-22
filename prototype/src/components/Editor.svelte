@@ -34,6 +34,42 @@
     onActive(id);
   }
   let uploadError=$state('');
+  let coverSaving=$state(false);
+  const coverTypes = ['image/png', 'image/jpeg', 'image/webp'];
+  const coverIds = () => bulk ? editor.ids : [track.id];
+
+  async function saveImage(load) {
+    if (!onCover || coverSaving) return;
+    uploadError = '';
+    coverSaving = true;
+    const ids = coverIds();
+    try {
+      const file = await load();
+      if (file !== undefined) await onCover(file, ids);
+    } catch (error) { uploadError = error.message; }
+    finally { coverSaving = false; }
+  }
+
+  function pasteCover(event) {
+    const file = Array.from(event.clipboardData?.files || []).find(item => coverTypes.includes(item.type));
+    if (!file || !onCover) return;
+    event.preventDefault();
+    void saveImage(() => file);
+  }
+
+  function readClipboard() {
+    void saveImage(async () => {
+      try {
+        for (const item of await navigator.clipboard.read()) {
+          const type = coverTypes.find(format => item.types.includes(format));
+          if (type) return new File([await item.getType(type)], 'cover.' + type.split('/')[1], { type });
+        }
+      } catch {
+        throw new Error('Press Ctrl+V or Command+V here, or upload an image.');
+      }
+      throw new Error('Copy a PNG, JPEG or WebP image first.');
+    });
+  }
   let panel;
 
   onMount(() => {
@@ -56,14 +92,7 @@
 <aside class="editor-panel" aria-label="Metadata editor" bind:this={panel}>
   <div class="editor-body">
   <div class="panel-heading"><h2 id="editor-heading" tabindex="-1">{bulk?'Edit '+total+' tracks':'Edit metadata'}</h2><button class="icon-button" aria-label="Close editor" onclick={onClose}><Icon name="close"/></button></div>
-  <div class="editor-track"><Artwork {track} cover={effective.cover} label="Proposed cover" large/><div><h3>{track.tags.title||track.path.split('/').at(-1)}</h3><p>{track.tags.artist||'Unknown artist'} · {track.format}{production ? ' · ' + duration(track.duration) : ''}</p>{#if production}<p>{track.tags.album || 'No album'}</p>{/if}</div></div>
-  {#if production && draft?.catalogCover && !draft.catalogCover.id}
-    <div class="message" role="status">
-      {coverPreparing ? 'Downloading the cover…' : draft.catalogCover.error || 'The cover still needs to be downloaded.'}
-      <button class="text-button" disabled={coverPreparing} onclick={onRetryCover}>Retry download</button>
-      <button class="text-button" onclick={onKeepOriginalCover}>Keep original cover</button>
-    </div>
-  {/if}
+  <div class="editor-track"><Artwork {track} label="Cover in file" large showLoadError/><div><h3>{track.tags.title||track.path.split('/').at(-1)}</h3><p>{track.tags.artist||'Unknown artist'} · {track.format}{production ? ' · ' + duration(track.duration) : ''}</p>{#if production}<p>{track.tags.album || 'No album'}</p>{/if}</div></div>
   {#if total>1 && !production}<div class="editor-scope">{#if !production}<label><input type="checkbox" bind:checked={bulk}/> Edit all {total} selected tracks</label><label for="active-track">Review one track</label><select id="active-track" value={track.id} onchange={e=>selectTrack(e.currentTarget.value)}>{#each selected as t}<option value={t.id}>{t.tags.title||t.path.split('/').at(-1)}</option>{/each}</select><label for="group-mode">Match grouping</label><select id="group-mode" value={editor.mode} onchange={e=>onMode(e.currentTarget.value)}><option value="single">Individual tracks</option><option value="album">Albums</option></select>{/if}
   {#if editor.mode==='album'}{#each groups as group}<p class="small">{group.id} · {group.trackIds.length} files{#if group.missingPositions.length} · Missing positions: {group.missingPositions.join(', ')}{/if}</p><details><summary>Review album mapping</summary><ul class="file-results">{#each selected.filter(t=>group.trackIds.includes(t.id)) as member}<li><span>{member.tags.title||'Untitled'}</span><span>{drafts[member.id]?.candidate?.tags.title||'Unmatched'}</span></li>{/each}</ul></details>{/each}{/if}</div>{/if}
   {#if inbox}
@@ -142,7 +171,34 @@
       {#each advanced as [field,label]}<div class="field"><div class="field-label"><label for={'tag-'+field}>{label}{#if values[field]?.mixed}<span class="mixed">Mixed</span>{/if}</label><button class="text-button" aria-label={'Clear '+label} onclick={()=>change(field,undefined,true)}>Clear</button></div><input id={'tag-'+field} value={labelValue(field)} placeholder={values[field]?.mixed?'Mixed values · leave unchanged':''} oninput={e=>change(field,e.currentTarget.value)} maxlength="2000"/></div>{/each}
       <label class="checkbox-line"><input type="checkbox" checked={!!labelValue('compilation')} onchange={e=>change('compilation',e.currentTarget.checked)}/>Compilation{#if values.compilation?.mixed}<span class="mixed">Mixed</span>{/if}</label><p class="small path">{track.path}</p><p class="small">Source IDs: {JSON.stringify(effective.tags.sourceIds||{})}</p>
     </details>
-    <div class="cover-editor"><h3>Embedded cover</h3><div class="cover-pair"><div><Artwork {track} label="Current cover" large/><span class="small">Current</span></div><div><Artwork {track} cover={effective.cover} label="Proposed cover" large/><span class="small">Proposed</span></div></div><label for="cover-upload">Upload a cover</label><input id="cover-upload" type="file" disabled={!onCover} accept="image/png,image/jpeg,image/webp" onchange={async e=>{uploadError='';try{await onCover(e.currentTarget.files?.[0],bulk?editor.ids:[track.id]);}catch(error){uploadError=error.message;}}}/><button class="text-button" disabled={!onCover} onclick={()=>onCover?.(null,bulk?editor.ids:[track.id])}>Remove cover</button>{#if uploadError}<p class="error" role="alert">{uploadError}</p>{/if}</div>
+    <section class="cover-editor" aria-labelledby="cover-heading" onpaste={pasteCover}>
+      <h3 id="cover-heading">Embedded cover</h3>
+      <div class="cover-pair">
+        <div><Artwork {track} label="Cover in file" large showLoadError/><span class="small">In file</span></div>
+        <div>
+          {#if production && draft?.catalogCover && !draft.catalogCover.id}
+            <span class="small">Proposed</span>
+            <span role="status">{coverPreparing ? 'Downloading cover…' : draft.catalogCover.error ? 'Cover unavailable' : 'Cover download pending'}</span>
+            {#if !coverPreparing}<button class="text-button" onclick={onRetryCover}>Retry</button>{/if}
+            <button class="text-button" onclick={onKeepOriginalCover}>Use current cover</button>
+          {:else}
+            <Artwork {track} cover={effective.cover} label="Proposed cover" large showLoadError/><span class="small">Proposed</span>
+          {/if}
+        </div>
+      </div>
+      <label for="cover-upload">Upload image</label>
+      <input id="cover-upload" type="file" disabled={!onCover || coverSaving} accept={coverTypes.join(',')} onchange={event => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = '';
+        if (file) void saveImage(() => file);
+      }}/>
+      <div class="cover-actions">
+        <button class="text-button" disabled={!onCover || coverSaving} onclick={readClipboard}>Paste image</button>
+        <button class="text-button" disabled={!onCover || coverSaving} onclick={() => saveImage(() => null)}>Remove cover</button>
+      </div>
+      {#if coverSaving}<p class="small" role="status">Saving cover…</p>{/if}
+      {#if uploadError}<p class="error" role="alert">{uploadError}</p>{/if}
+    </section>
   {/if}
   {#if inbox && review?.reason}<p class="message warning">{review.reason}</p>{/if}
   {#if inbox && matchNeedsReview(track, draft?.candidate) && draft?.approvedRevision !== track.revision}

@@ -281,8 +281,8 @@ func TestProbeMP3WithoutDurationSummary(t *testing.T) {
 
 func TestLimitDownloadedArtworkPreservesOriginalAndFitsSettings(t *testing.T) {
 	var original bytes.Buffer
-	source := image.NewRGBA(image.Rect(0, 0, 1600, 1000))
-	for y := range 1000 {
+	source := image.NewRGBA(image.Rect(0, 0, 1600, 800))
+	for y := range 800 {
 		for x := range 1600 {
 			source.SetRGBA(x, y, color.RGBA{uint8(x), uint8(y), uint8(x * y), 255})
 		}
@@ -291,15 +291,19 @@ func TestLimitDownloadedArtworkPreservesOriginalAndFitsSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	art, err := DisplayArtwork(original.Bytes())
-	if err != nil || art.Width != 1600 || art.Height != 1000 || !bytes.Equal(art.Data, original.Bytes()) {
+	if err != nil || art.Width != 1600 || art.Height != 800 || !bytes.Equal(art.Data, original.Bytes()) {
 		t.Fatalf("original was changed: %dx%d %v", art.Width, art.Height, err)
 	}
-	limited, err := LimitDownloadedArtwork(original.Bytes(), 1000, 10*1024)
+	unchanged, err := LimitDownloadedArtwork(original.Bytes(), 1600)
+	if err != nil || !bytes.Equal(unchanged, original.Bytes()) {
+		t.Fatalf("artwork within the limit was changed: %v", err)
+	}
+	limited, err := LimitDownloadedArtwork(original.Bytes(), 600)
 	if err != nil {
 		t.Fatal(err)
 	}
 	art, err = ValidateArtwork(limited)
-	if err != nil || art.Width > 1000 || art.Height > 625 || len(art.Data) > 10*1024 {
+	if err != nil || art.Width != 600 || art.Height != 300 {
 		t.Fatalf("limits not enforced: %dx%d %d bytes %v", art.Width, art.Height, len(art.Data), err)
 	}
 }

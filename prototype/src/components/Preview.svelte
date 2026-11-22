@@ -36,14 +36,14 @@
       {/if}
       {#each item.errors.filter(error=>error.code!=='APPROVAL_REQUIRED') as error}<p class="message error">{error.message}</p>{/each}
       {#each item.warnings as warning}<p class="message warning">{warning.message}</p>{/each}
-      <div class="diff-scroll"><table class="diff-table"><thead><tr><th>Field</th><th>Current</th><th>Proposed</th></tr></thead><tbody>
+      <div class="diff-scroll"><table class="diff-table"><thead><tr><th>Field</th><th>In file</th><th>{moving ? 'After move' : 'Proposed'}</th></tr></thead><tbody>
         {#each Object.keys({...item.before.tags,...item.after.tags}) as field}
           <tr class:changed={different(item.before.tags[field],item.after.tags[field])}><th>{labels[field]||field}</th><td>{text(item.before.tags[field])}</td><td>{item.before.tags[field] !== undefined && item.after.tags[field] === undefined ? 'Remove tag' : text(item.after.tags[field])}{#if drafts[item.id]?.overrides?.[field]!==undefined}<span class="small override-note">Manual override</span>{/if}</td></tr>
         {/each}
         <tr class:changed={item.coverChange ? item.coverChange !== 'unchanged' : different(item.before.cover,item.after.cover)}>
           <th>Cover</th>
-          <td><Artwork track={item.before} label="Current cover" large showLoadError/><span class="small">{item.before.cover ? 'Embedded cover' : 'No cover'}</span></td>
-          <td><Artwork track={item.after} label="Proposed cover" large showLoadError/><span class="small">{item.coverChange === 'removed' ? 'Remove cover' : item.after.cover ? (item.coverChange === 'unchanged' ? 'Keep current cover' : 'Embed this cover') : 'No cover'}</span></td>
+          <td><Artwork track={item.before} label="Cover in file" large showLoadError/><span class="small">{item.before.cover ? 'Embedded cover' : 'No cover'}</span></td>
+          <td><Artwork track={item.after} label={moving ? 'Cover after move' : 'Cover after changes'} large showLoadError/><span class="small">{item.coverChange === 'removed' ? 'Remove cover' : item.after.cover ? (item.coverChange === 'unchanged' ? 'Keep embedded cover' : 'Embed this cover') : 'No cover'}</span></td>
         </tr>
         <tr class:changed={item.before.path!==item.after.path}><th>Path</th><td class="path">{item.before.path}</td><td class="path">{item.after.path}</td></tr>
       </tbody></table></div>

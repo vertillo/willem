@@ -311,24 +311,29 @@ func TestNextPreviewApprovalReturnsAbsolutePosition(t *testing.T) {
 	}
 }
 
-func TestDownloadedCoverSettingsRoundTripAndLegacyDefaults(t *testing.T) {
+func TestCoverSettingsIgnoreLegacyByteLimit(t *testing.T) {
 	db := workflowStore(t)
 	ctx := t.Context()
-	if _, err := db.db.ExecContext(ctx, `INSERT INTO settings(slot,content) VALUES(1,'{"pattern":"{title}","providers":["Deezer"]}')`); err != nil {
+	if _, err := db.db.ExecContext(ctx, `INSERT INTO settings(slot,content) VALUES(1,'{"pattern":"{title}","providers":["Deezer"],"downloadedCoverMaxBytes":1024}')`); err != nil {
 		t.Fatal(err)
 	}
 	settings, err := db.Settings(ctx)
 	if err != nil || settings.Pattern != "{title}" || settings.DownloadedCoverMaxPixels != library.DefaultSettings.DownloadedCoverMaxPixels {
 		t.Fatalf("legacy settings: %+v %v", settings, err)
 	}
-	settings.DownloadedCoverMaxPixels, settings.DownloadedCoverMaxBytes = 1000, 128*1024
+	settings.DownloadedCoverMaxPixels = 1000
 	if err = db.SaveSettings(ctx, settings); err != nil {
 		t.Fatal(err)
 	}
 	current, err := db.Settings(ctx)
-	if err != nil || current.DownloadedCoverMaxPixels != 1000 || current.DownloadedCoverMaxBytes != 128*1024 {
+	if err != nil || current.DownloadedCoverMaxPixels != 1000 {
 		t.Fatalf("changed settings: %+v %v", current, err)
 	}
+	var hasLegacy int
+	if err = db.db.QueryRowContext(ctx, "SELECT json_type(content,'$.downloadedCoverMaxBytes') IS NOT NULL FROM settings WHERE slot=1").Scan(&hasLegacy); err != nil || hasLegacy != 0 {
+		t.Fatalf("obsolete byte limit persisted: %d %v", hasLegacy, err)
+	}
+
 }
 
 func TestBulkEditScopeKeepsItsOriginalMembership(t *testing.T) {
