@@ -79,8 +79,8 @@ func (s *Store) FinishUndoRecord(ctx context.Context, id string, record changes.
 	if track.FinalizedAt != nil {
 		finalized = track.FinalizedAt.UTC().Format(time.RFC3339Nano)
 	}
-	err = tx.QueryRowContext(ctx, `UPDATE tracks SET root=?,relative_path=?,revision=revision+1,tags=?,duration_ms=?,cover_id=?,finalized_at=?,probe_error='',size=?,modified_ns=?,device=?,inode=?
-		WHERE id=? AND root=? AND relative_path=? RETURNING revision`, track.Root, track.RelativePath, string(content), track.DurationMS, track.CoverID, finalized, track.Stamp.Size, track.Stamp.ModifiedNS, track.Stamp.Device, track.Stamp.Inode, track.ID, record.Item.After.Root, record.Item.After.RelativePath).Scan(&track.Revision)
+	err = tx.QueryRowContext(ctx, `UPDATE tracks SET root=?,relative_path=?,revision=revision+1,tags=?,duration_ms=?,cover_id=?,finalized_at=?,probe_error='',size=?,modified_ns=?,device=?,inode=?,file_digest=?
+		WHERE id=? AND root=? AND relative_path=? RETURNING revision`, track.Root, track.RelativePath, string(content), track.DurationMS, track.CoverID, finalized, track.Stamp.Size, track.Stamp.ModifiedNS, track.Stamp.Device, track.Stamp.Inode, track.FileDigest, track.ID, record.Item.After.Root, record.Item.After.RelativePath).Scan(&track.Revision)
 	if err != nil {
 		return err
 	}

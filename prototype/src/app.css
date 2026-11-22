@@ -190,3 +190,13 @@ summary { cursor: pointer; }
   .track-scroll .title-col { width: clamp(155px, 48vw, 220px); }
   .track-scroll .actions-col { width: 64px; }
 }
+
+.upload { max-width: 720px; }
+.upload-drop { margin-block: 20px; padding: 18px; border: 1px dashed var(--border); display: grid; gap: 8px; }
+.upload-drop.dragging { border-color: var(--link); background: var(--selection); }
+.upload-drop label { font-weight: 650; }
+.upload-drop input { max-width: 100%; }
+.upload-drop p { margin: 0; }
+.upload-files { list-style: none; margin: 0 0 18px; padding: 0; border-top: 1px solid var(--line); }
+.upload-files li { display: grid; gap: 4px; padding-block: 10px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.upload-files progress { width: 100%; }

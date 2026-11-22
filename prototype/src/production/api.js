@@ -49,6 +49,32 @@ export function createAPI(getToken) {
     approvePreview: (id, trackId = '') => request('/api/previews/' + encode(id) + '/approve', { method: 'POST', body: { trackId } }),
     confirmPreview: (id, version) => request('/api/previews/' + encode(id) + '/confirm', { method: 'POST', body: { version } }),
     prepareCover: (id, body) => request('/api/drafts/' + encode(id) + '/artwork', { method: 'POST', body }),
+    uploadTrack(file, onProgress, signal) {
+      return new Promise((resolve, reject) => {
+        const request = new XMLHttpRequest();
+        const abort = () => request.abort();
+        if (signal.aborted) { reject(signal.reason); return; }
+        request.open('POST', '/api/uploads?name=' + encode(file.name));
+        request.responseType = 'json';
+        request.setRequestHeader('Content-Type', 'application/octet-stream');
+        request.setRequestHeader('X-CSRF-Token', getToken());
+        request.upload.onprogress = event => {
+          if (event.lengthComputable) onProgress(Math.floor(100 * event.loaded / event.total));
+        };
+        request.onload = () => {
+          const data = request.response;
+          if (request.status === 200 && data) resolve(data);
+          else reject(Object.assign(new Error(data?.message || 'Could not upload this file. Try again.'), {
+            status: request.status, code: data?.code,
+          }));
+        };
+        request.onerror = () => reject(new Error('Connection interrupted. Try again.'));
+        request.onabort = () => reject(signal.reason);
+        request.onloadend = () => signal.removeEventListener('abort', abort);
+        signal.addEventListener('abort', abort, { once: true });
+        request.send(file);
+      });
+    },
     async uploadCover(file) {
       const response = await fetch('/api/covers', { method: 'POST', body: file, headers: { 'X-CSRF-Token': getToken() } });
       const data = await response.json();

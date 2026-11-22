@@ -4,7 +4,7 @@ import { createDraft } from '../lib/editing.js';
 const reviewPaths = { inbox: 'review-move', library: 'review-changes' };
 
 export function workspaceRoute(path, collection = 'inbox') {
-  if (path === '/settings' || path === '/history') return { page: collection, view: path.slice(1) };
+  if (path === '/settings' || path === '/history' || path === '/upload') return { page: collection, view: path.slice(1) };
   const parts = path.split('/');
   const [, root, section, id, action] = parts;
   const page = root === 'library' ? 'library' : 'inbox';
@@ -21,7 +21,7 @@ export function workspaceRoute(path, collection = 'inbox') {
 }
 
 export function workspaceURL(page, view, { track, previewId } = {}) {
-  if (view === 'settings' || view === 'history') return '/' + view;
+  if (view === 'settings' || view === 'history' || view === 'upload') return '/' + view;
   if (previewId) return `/${page}/${reviewPaths[page]}/${encodeURIComponent(previewId)}`;
   if (track) return `/${page}/tracks/${encodeURIComponent(track)}/edit`;
   return '/' + page;

@@ -19,11 +19,11 @@ cookie = ""
 csrf = ""
 
 
-def request(path, method="GET", data=None, expected=200, request_origin=origin, request_base=base):
+def request(path, method="GET", data=None, expected=200, request_origin=origin, request_base=base, content_type=None):
     body = data if isinstance(data, bytes) else json.dumps(data).encode() if data is not None else None
     headers = {"Origin": request_origin, "Cookie": cookie, "X-CSRF-Token": csrf}
     if body is not None:
-        headers["Content-Type"] = "image/png" if isinstance(data, bytes) else "application/json"
+        headers["Content-Type"] = content_type or ("image/png" if isinstance(data, bytes) else "application/json")
     try:
         with urlopen(Request(request_base + path, body, headers, method=method), timeout=10) as response:
             assert response.status == expected, response.status
@@ -110,6 +110,11 @@ if measuring:
                    check=True, stdout=subprocess.DEVNULL)
     time.sleep(2)
     phase = "write"
+fixture = Path("internal/audio/testdata/original.flac").read_bytes()
+upload_path = "/api/uploads?name=original.flac"
+upload = json.loads(request(upload_path, "POST", fixture, content_type="application/octet-stream")[1])
+assert upload == {"name": "original.flac", "status": "indexed"}, upload
+request(upload_path, "POST", fixture, expected=409, content_type="application/octet-stream")
 track = wait_for(lambda: next(iter(call("/api/tracks?view=inbox")["items"]), None))
 saved = call("/api/views", "POST", {"name": "Release test", "query": {"view": "inbox"}})
 scope = call("/api/scopes", "POST", {"query": {"view": "inbox"}, "ids": [track["id"]]})
@@ -124,6 +129,8 @@ assert preview["needsApproval"] == 1 and preview["ready"] == 0
 call("/api/previews/" + preview["id"] + "/approve", "POST", {"trackId": track["id"]})
 current = call("/api/previews/" + preview["id"])
 assert current["ready"] == 1
+assert not call("/api/previews/" + preview["id"] + "/next-approval?after=" + track["id"])["trackId"]
+assert (Path(os.environ["INBOX_DIR"]) / "original.flac").read_bytes() == fixture
 job = call("/api/previews/" + preview["id"] + "/confirm", "POST", {"version": current["version"]})
 
 
@@ -136,6 +143,11 @@ def completed():
 wait_for(completed)
 assert not (Path(os.environ["INBOX_DIR"]) / "original.flac").exists()
 assert len(list(Path(os.environ["MUSIC_LIBRARY_DIR"]).glob("*.flac"))) == (100001 if measuring else 1)
+written = call("/api/tracks/" + track["id"])
+assert written["revision"] > track["revision"]
+artwork = "/api/tracks/" + track["id"] + "/artwork?revision="
+assert request(artwork + str(written["revision"]))[1] == image
+request(artwork + str(track["revision"]), expected=404)
 if measuring:
     time.sleep(1)
     stop.set()
@@ -183,6 +195,11 @@ login()
 assert any(view["id"] == saved["id"] for view in call("/api/views"))
 assert call("/api/tracks?view=library")["items"][0]["tags"]["title"] == ["Smoke changed"]
 assert request("/api/covers/" + cover_id)[1] == image
+assert call("/api/history")["batches"][0]["undoAvailable"]
+settings = call("/api/settings")
+assert "downloadedCoverMaxBytes" not in settings
+call("/api/settings", "PUT", {**settings, "pattern": "{title}", "downloadedCoverMaxBytes": 1024})
+assert call("/api/settings/reset", "POST") == settings
 assert call("/api/history")["batches"][0]["undoAvailable"]
 call("/api/history/" + job["id"] + "/undo", "POST")
 wait_for(lambda: call("/api/history")["batches"][0]["undoStatus"] == "undone")

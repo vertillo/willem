@@ -83,12 +83,12 @@ func (e *Engine) openUndoSource(ctx context.Context, record Record) (*os.File, e
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, ErrConflict
 	}
-	file, err := e.openExpected(track, library.Stamp(info))
+	file, err := e.openExpected(ctx, track, library.Stamp(info), "")
 	if err != nil {
 		return nil, ErrConflict
 	}
 	if library.Stamp(info) != record.PublishedStamp {
-		digest, err := fullDigest(ctx, file)
+		digest, err := library.FileDigest(ctx, file)
 		if err != nil || digest != record.Extra.PublishedHash || digest == "" {
 			file.Close()
 			return nil, ErrConflict
@@ -143,6 +143,10 @@ func (e *Engine) undoOne(ctx context.Context, job string, record Record) error {
 			return err
 		}
 		record.Extra.UndoStamp = library.Stamp(info)
+		record.Extra.UndoHash, err = library.FileDigest(ctx, temp)
+		if err != nil {
+			return err
+		}
 		record.Stage = "undo-staged"
 		if err = syncParent(to, tempName); err != nil {
 			return err
@@ -155,7 +159,8 @@ func (e *Engine) undoOne(ctx context.Context, job string, record Record) error {
 		}
 	}
 	if record.Stage == "undo-staged" {
-		if !hasStamp(to, before.RelativePath, record.Extra.UndoStamp) {
+		written, alreadyPublished := e.writtenStamp(ctx, to, before, record.Extra.UndoStamp, record.Extra.UndoHash)
+		if !alreadyPublished {
 			if !hasStamp(from, after.RelativePath, record.Extra.UndoSourceStamp) {
 				return ErrConflict
 			}
@@ -177,6 +182,8 @@ func (e *Engine) undoOne(ctx context.Context, job string, record Record) error {
 			if err != nil {
 				return err
 			}
+		} else {
+			record.Extra.UndoStamp = written
 		}
 		if err = syncParent(to, before.RelativePath); err != nil {
 			return err
@@ -186,7 +193,8 @@ func (e *Engine) undoOne(ctx context.Context, job string, record Record) error {
 			return err
 		}
 	}
-	if !hasStamp(to, before.RelativePath, record.Extra.UndoStamp) {
+	written, verified := e.writtenStamp(ctx, to, before, record.Extra.UndoStamp, record.Extra.UndoHash)
+	if !verified {
 		return ErrConflict
 	}
 	if !same {
@@ -200,7 +208,8 @@ func (e *Engine) undoOne(ctx context.Context, job string, record Record) error {
 	if err = syncParent(to, tempName); err != nil {
 		return err
 	}
-	before.Stamp = record.Extra.UndoStamp
+	before.Stamp = written
+	before.FileDigest = record.Extra.UndoHash
 	return e.Store.FinishUndoRecord(ctx, job, record, before)
 }
 

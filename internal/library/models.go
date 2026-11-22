@@ -24,6 +24,7 @@ type Track struct {
 	FinalizedAt  *time.Time `json:"finalizedAt,omitempty"`
 	ProbeError   string     `json:"probeError,omitempty"`
 	Stamp        FileStamp  `json:"-"`
+	FileDigest   string     `json:"-"`
 }
 
 type FileStamp struct {

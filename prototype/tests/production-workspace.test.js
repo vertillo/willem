@@ -89,7 +89,7 @@ test('opens the next preview awaiting approval across pages', async () => {
 
 
 test('restores the navigation section from each direct URL', () => {
-  for (const path of ['/inbox', '/library', '/settings', '/history']) {
+  for (const path of ['/inbox', '/library', '/upload', '/settings', '/history']) {
     const { page, view } = workspaceRoute(path);
     assert.equal(workspaceURL(page, view), path);
     assert.equal(new URL(workspaceURL(page, view), 'https://willem.example/').origin, 'https://willem.example');

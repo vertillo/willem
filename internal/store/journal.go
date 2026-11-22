@@ -69,8 +69,8 @@ func (s *Store) FinishRecord(ctx context.Context, id string, record changes.Reco
 	if track.FinalizedAt != nil {
 		finalized = track.FinalizedAt.UTC().Format(time.RFC3339Nano)
 	}
-	res, err := tx.ExecContext(ctx, `UPDATE tracks SET root=?,relative_path=?,revision=revision+1,tags=?,duration_ms=?,cover_id=?,finalized_at=?,probe_error='',size=?,modified_ns=?,device=?,inode=?
-		WHERE id=? AND revision=?`, track.Root, track.RelativePath, string(content), track.DurationMS, track.CoverID, finalized, track.Stamp.Size, track.Stamp.ModifiedNS, track.Stamp.Device, track.Stamp.Inode, track.ID, record.Item.Before.Revision)
+	res, err := tx.ExecContext(ctx, `UPDATE tracks SET root=?,relative_path=?,revision=revision+1,tags=?,duration_ms=?,cover_id=?,finalized_at=?,probe_error='',size=?,modified_ns=?,device=?,inode=?,file_digest=?
+		WHERE id=? AND revision=?`, track.Root, track.RelativePath, string(content), track.DurationMS, track.CoverID, finalized, track.Stamp.Size, track.Stamp.ModifiedNS, track.Stamp.Device, track.Stamp.Inode, track.FileDigest, track.ID, record.Item.Before.Revision)
 	if err != nil {
 		return err
 	}

@@ -6,6 +6,11 @@
   let { settings,scenario,onSave,onScenario,onReset,production=false }=$props();
   let pattern=$state(untrack(()=>settings.pattern)),enabled=$state(untrack(()=>[...settings.providers]));
   let maxPixels=$state(untrack(()=>settings.downloadedCoverMaxPixels));
+  $effect(() => {
+    pattern = settings.pattern;
+    enabled = [...settings.providers];
+    maxPixels = settings.downloadedCoverMaxPixels;
+  });
   let validation=$derived(validatePattern(pattern));
   const scenarios=['normal','no match','provider unavailable','load error','partial failure','name conflict','near undo quota','expired undo','external change'];
 </script>

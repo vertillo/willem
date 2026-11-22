@@ -191,7 +191,7 @@ func (s *server) embeddedArtwork(w http.ResponseWriter, r *http.Request, _ sessi
 		result(w, nil, library.ErrNotFound)
 		return
 	}
-	file, err := library.OpenAudio(s.config.Roots, track)
+	file, err := library.OpenAudio(r.Context(), s.config.Roots, track)
 	if err != nil {
 		result(w, nil, library.ErrNotFound)
 		return

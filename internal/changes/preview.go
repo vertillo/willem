@@ -24,15 +24,16 @@ type Issue struct {
 }
 
 type Item struct {
-	ID       string            `json:"id"`
-	Before   library.Track     `json:"before"`
-	After    library.Track     `json:"after"`
-	Stamp    library.FileStamp `json:"stamp"`
-	Draft    library.Draft     `json:"draft"`
-	Edit     audio.Edit        `json:"edit"`
-	Filename string            `json:"filename"`
-	Errors   []Issue           `json:"errors"`
-	Warnings []Issue           `json:"warnings"`
+	ID           string            `json:"id"`
+	Before       library.Track     `json:"before"`
+	After        library.Track     `json:"after"`
+	Stamp        library.FileStamp `json:"stamp"`
+	SourceDigest string            `json:"sourceDigest,omitempty"`
+	Draft        library.Draft     `json:"draft"`
+	Edit         audio.Edit        `json:"edit"`
+	Filename     string            `json:"filename"`
+	Errors       []Issue           `json:"errors"`
+	Warnings     []Issue           `json:"warnings"`
 }
 
 type PreviewRequest struct {
@@ -152,7 +153,7 @@ func BuildItem(before library.Track, draft library.Draft, operation, pattern, fi
 	}
 	set, clear := draft.TagChanges(before.Tags)
 	edit := audio.Edit{Set: set, Clear: clear, CoverID: draft.EffectiveCoverID()}
-	item := Item{ID: before.ID, Before: before, Stamp: before.Stamp, Draft: draft, Filename: filename, Errors: []Issue{}, Warnings: []Issue{}}
+	item := Item{ID: before.ID, Before: before, Stamp: before.Stamp, SourceDigest: before.FileDigest, Draft: draft, Filename: filename, Errors: []Issue{}, Warnings: []Issue{}}
 	for field, values := range edit.Set {
 		after.Tags[field] = values
 	}

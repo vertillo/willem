@@ -124,7 +124,28 @@ func reviewCoverMove(t *testing.T, format string, tampered, webp bool) {
 	if err != nil || !found || updated.Root != "library" {
 		t.Fatalf("library track: %+v %v", updated, err)
 	}
-	file, err := library.OpenAudio(roots, updated)
+	if format == "flac" {
+		file := filepath.Join(roots.Library, updated.RelativePath)
+		info, err := os.Stat(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		replacement := filepath.Join(roots.Library, "remapped-inode")
+		if err := os.WriteFile(replacement, payload, info.Mode().Perm()); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(replacement, info.ModTime(), info.ModTime()); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(replacement, file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file, err := library.OpenAudio(ctx, roots, updated)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -105,7 +105,7 @@ func run() error {
 	if key := os.Getenv("ACOUSTID_APP_KEY"); key != "" {
 		client := providers.NewAcoustID(providers.NewClient(&http.Client{}), key)
 		identify = func(ctx context.Context, track library.Track) ([]providers.Candidate, error) {
-			file, err := library.OpenAudio(roots, track)
+			file, err := library.OpenAudio(ctx, roots, track)
 			if err != nil {
 				return nil, err
 			}
@@ -125,6 +125,7 @@ func run() error {
 		Library:               index,
 		Jobs:                  index,
 		Scanner:               jobManager,
+		UploadGate:            gate,
 		Search:                search,
 		SearchIndex:           index,
 		Roots:                 roots,

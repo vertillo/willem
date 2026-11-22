@@ -174,6 +174,7 @@ func (s *Store) RenamePreview(ctx context.Context, id, trackID, filename string,
 			return err
 		}
 		previous.Before.Stamp = previous.Stamp
+		previous.Before.FileDigest = previous.SourceDigest
 		item := changes.BuildPreviewItem(previous.Before, previous.Draft, operation, settings.Pattern, filename, occupied, s.roots.Inbox)
 		return putPreviewItem(ctx, tx, id, item)
 	})
@@ -223,6 +224,7 @@ func (s *Store) ApprovePreview(ctx context.Context, id, trackID string, occupied
 			for _, item := range picked {
 				last = item.ID
 				item.Before.Stamp = item.Stamp
+				item.Before.FileDigest = item.SourceDigest
 				checked := changes.BuildPreviewItem(item.Before, item.Draft, operation, settings.Pattern, item.Filename, occupied, s.roots.Inbox)
 				if checked.NeedsApproval() {
 					checked.Draft.ApprovedRevision = checked.Before.Revision

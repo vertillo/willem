@@ -6,6 +6,7 @@
   import Settings from '../components/Settings.svelte';
   import Preview from '../components/Preview.svelte';
   import History from './History.svelte';
+  import Upload from '../components/Upload.svelte';
   import { updateDraft } from '../lib/editing.js';
   import { createAPI } from './api.js';
   import { createPages, createWorkspace, workspaceRoute, workspaceURL, presentTrack, presentDraft, presentPreviewItem } from './workspace.js';
@@ -309,14 +310,11 @@
     const request = ++editorRequest;
     if (!await flush() || request !== editorRequest) return;
     try {
-      const [track, draft, album, duplicates] = await Promise.all([
+      const requestedRevision = revision;
+      let [track, draft, album, duplicates] = await Promise.all([
         api.track(id), api.draft(id), api.related(id, 'album'), api.related(id, 'duplicates'),
       ]);
       if (request !== editorRequest) return;
-      if (expectedPage && track.root !== expectedPage) {
-        routeError = 'This track belongs to a different collection.';
-        return false;
-      }
       if (!scopeId && active.selection.id && active.selection.ids.includes(id)) {
         const position = await api.scopePosition(active.selection.id, id);
         scopeId = active.selection.id;
@@ -324,6 +322,15 @@
         total = position.total;
       }
       if (request !== editorRequest) return;
+      if (requestedRevision !== revision || track.revision !== draft.trackRevision) {
+        [track, draft] = await Promise.all([api.track(id), api.draft(id)]);
+        if (request !== editorRequest) return;
+        if (track.revision !== draft.trackRevision) throw new Error('This file changed while opening. Try again.');
+      }
+      if (expectedPage && track.root !== expectedPage) {
+        routeError = 'This track belongs to a different collection.';
+        return false;
+      }
       page = track.root;
       view = 'list';
       routeError = '';
@@ -706,7 +713,8 @@
     void saveCover(() => undefined, null, true).catch(() => {});
   }
 
-  function coverDraft(file) {
+  function coverDraft(file, ids) {
+    if (!ids.includes(editor?.id)) return;
     return saveCover(async () => file ? (await api.uploadCover(file)).coverId : '', bulk ? editor?.scopeId : null);
   }
 
@@ -729,12 +737,18 @@
   async function lock() { if (await flush()) await onLock(); }
 </script>
 
+<svelte:head>
+  <title>{view === 'upload' ? 'Upload' : view === 'settings' ? 'Settings' : view === 'history' ? 'History' :
+    view === 'preview' ? (page === 'inbox' ? 'Review move' : 'Review changes') : page === 'inbox' ? 'Inbox' : 'Music library'} · willem</title>
+</svelte:head>
+
 <div class="app-shell">
   <aside class="sidebar">
     <a class="brand" href="/" aria-label="willem home"><Icon name="audio" size={27}/><span>willem</span></a>
     <nav aria-label="Main navigation">
       <button class="collection-nav" class:active={page === 'inbox' && view === 'list'} aria-label="Inbox" onclick={() => navigate('inbox')}><Icon name="inbox"/><span>Inbox</span></button>
       <button class="collection-nav" class:active={page === 'library' && view === 'list'} aria-label="Music library" onclick={() => navigate('library')}><Icon name="folder"/><span>Music library</span><span class="short-label" aria-hidden="true">Library</span></button>
+      <button class="collection-nav" class:active={view === 'upload'} aria-label="Upload" onclick={() => navigate(page, 'upload')}><Icon name="upload"/><span>Upload</span></button>
       <button class:active={view === 'history'} aria-label="History" onclick={() => navigate(page, 'history')}><Icon name="reset"/>History</button>
       <button class:active={view === 'settings'} aria-label="Settings" onclick={() => navigate(page, 'settings')}><Icon name="settings"/>Settings</button>
     </nav>
@@ -769,8 +783,10 @@
           onApprove={approvePreview}/>
       {:else if view === 'preview'}
         <p role="status" class="message">Loading review…</p>
+      {:else if view === 'upload'}
+        <Upload onUpload={api.uploadTrack} {onExpired} onOpenInbox={() => navigate('inbox')}/>
       {:else if view === 'settings' && settings}
-        {#key settings}<Settings {settings} production onSave={saveSettings} onReset={resetSettings}/>{/key}
+        <Settings {settings} production onSave={saveSettings} onReset={resetSettings}/>
       {:else if view === 'history' && operationHistory}
         <History history={operationHistory} page={historyPage} onPage={refreshHistory}
           onUndo={id => historyAction('undo', id)} onResume={id => historyAction('resume', id)}

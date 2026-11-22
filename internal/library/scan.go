@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -216,6 +217,7 @@ func scanFile(ctx context.Context, root *os.Root, kind, path string, info fs.Fil
 	}
 	track.Revision++
 	track.Stamp = stamp
+	track.FileDigest = ""
 	track.Format = audio.FormatForPath(path)
 	track.Tags = metadata.Tags
 	if track.Tags == nil {
@@ -234,7 +236,7 @@ func scanFile(ctx context.Context, root *os.Root, kind, path string, info fs.Fil
 	return writer.Mark(track)
 }
 
-func OpenAudio(roots Roots, track Track) (*os.File, error) {
+func OpenAudio(ctx context.Context, roots Roots, track Track) (*os.File, error) {
 	var path string
 	switch track.Root {
 	case "inbox":
@@ -253,7 +255,10 @@ func OpenAudio(roots Roots, track Track) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !visible.Mode().IsRegular() || Stamp(visible) != track.Stamp {
+	observed := Stamp(visible)
+	movedInode := observed != track.Stamp
+	if !visible.Mode().IsRegular() || (movedInode && (track.FileDigest == "" ||
+		observed.Device != track.Stamp.Device || observed.Size != track.Stamp.Size || observed.ModifiedNS != track.Stamp.ModifiedNS)) {
 		return nil, ErrStale
 	}
 	file, err := root.Open(track.RelativePath)
@@ -261,12 +266,55 @@ func OpenAudio(roots Roots, track Track) (*os.File, error) {
 		return nil, err
 	}
 	info, err := file.Stat()
-	if err != nil || !os.SameFile(visible, info) || Stamp(info) != track.Stamp {
+	if err != nil || !os.SameFile(visible, info) || Stamp(info) != observed {
 		file.Close()
 		if err != nil {
 			return nil, err
 		}
 		return nil, ErrStale
 	}
+	// Some mounted filesystems remap the inode after a rename. Accept only the bytes Willem published.
+	if movedInode {
+		digest, err := FileDigest(ctx, file)
+		if err != nil || digest != track.FileDigest {
+			file.Close()
+			if err != nil {
+				return nil, err
+			}
+			return nil, ErrStale
+		}
+	}
 	return file, nil
+}
+
+func FileDigest(ctx context.Context, file *os.File) (string, error) {
+	info, err := file.Stat()
+	if err != nil {
+		return "", err
+	}
+	hash := sha256.New()
+	_, err = io.Copy(hash, digestReader{ctx, io.NewSectionReader(file, 0, info.Size())})
+	if err != nil {
+		return "", err
+	}
+	after, err := file.Stat()
+	if err != nil {
+		return "", err
+	}
+	if Stamp(after) != Stamp(info) {
+		return "", ErrStale
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+type digestReader struct {
+	ctx context.Context
+	io.Reader
+}
+
+func (r digestReader) Read(data []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(data)
 }

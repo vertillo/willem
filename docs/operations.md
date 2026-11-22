@@ -6,14 +6,14 @@ Su Ubuntu LTS, usa Docker con il plugin Compose. Scegli tre directory locali dis
 
 Crea `.env` dalla [configurazione di esempio](../.env.example) se il file non esiste. Se hai già configurato le chiavi, aggiungi le variabili mancanti al file esistente. Limita l'accesso con `chmod 600 .env`. Imposta i percorsi assoluti `INBOX_DIR`, `MUSIC_LIBRARY_DIR` e `WILLEM_DATA_DIR`. I campi provider sono facoltativi e sono descritti nel [README](../README.md).
 
-Costruisci l'immagine con `docker build -t willem:local .`. Per un'installazione riproducibile, usa come tag il commit e assegna il medesimo tag a `WILLEM_IMAGE`. Per generare l'hash della password, esegui in Bash:
+Costruisci l'immagine dalla repo e genera l'hash della password.
 
 ```bash
-read -rsp 'Willem password: ' willem_password
-printf '\n'
-printf '%s\n' "$willem_password" | docker run --rm -i willem:local hash-password
-unset willem_password
+docker compose build
+bash tools/hash-password.sh
 ```
+
+Compose usa `willem:local` per impostazione predefinita. Per avviare un'immagine già costruita, imposta `WILLEM_IMAGE` sul suo tag. Per usare lo stesso tag con lo script dell'hash, esporta la variabile nella shell.
 
 Copia l'hash Argon2id in `WILLEM_PASSWORD_HASH='…'`, con gli apici singoli per conservare i caratteri `$`. Per accedere dal computer di Willem, lascia vuoto `WILLEM_ORIGIN` e apri `http://127.0.0.1:1846`. Se cambi `WILLEM_HOST_PORT`, usa quella porta nel browser. Per accedere via proxy, imposta `WILLEM_ORIGIN` sull'origine HTTPS esatta, porta inclusa quando diversa da 443. Avvia con `docker compose config --quiet` e `docker compose up -d --no-build --wait`.
 

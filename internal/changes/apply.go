@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -26,8 +25,10 @@ var ErrConflict = errors.New("file operation conflicts with external changes")
 
 type JournalExtra struct {
 	PublishedHash   string
+	SourceStamp     library.FileStamp
 	UndoStamp       library.FileStamp
 	UndoSourceStamp library.FileStamp
+	UndoHash        string
 }
 type Record struct {
 	Extra          JournalExtra      `json:"-"`
@@ -189,7 +190,7 @@ func (e *Engine) preflight(ctx context.Context, job string, quota int64) error {
 		if record.Stage != "planned" {
 			return nil
 		}
-		file, err := e.openExpected(record.Item.Before, record.Item.Stamp)
+		file, err := e.openExpected(ctx, record.Item.Before, record.Item.Stamp, record.Item.SourceDigest)
 		if err != nil {
 			return e.fail(ctx, job, record, "FILE_CHANGED", "The source file changed before the write.")
 		}
@@ -218,9 +219,26 @@ func (e *Engine) preflight(ctx context.Context, job string, quota int64) error {
 	})
 }
 
-func (e *Engine) openExpected(track library.Track, stamp library.FileStamp) (*os.File, error) {
+func (e *Engine) openExpected(ctx context.Context, track library.Track, stamp library.FileStamp, digest string) (*os.File, error) {
 	track.Stamp = stamp
-	return library.OpenAudio(e.Roots, track)
+	track.FileDigest = digest
+	return library.OpenAudio(ctx, e.Roots, track)
+}
+
+func (e *Engine) writtenStamp(ctx context.Context, root *os.Root, track library.Track, expected library.FileStamp, digest string) (library.FileStamp, bool) {
+	if hasStamp(root, track.RelativePath, expected) {
+		return expected, true
+	}
+	file, err := e.openExpected(ctx, track, expected, digest)
+	if err != nil {
+		return expected, false
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return expected, false
+	}
+	return library.Stamp(info), true
 }
 
 func (e *Engine) applyOne(ctx context.Context, job string, record Record) error {
@@ -234,8 +252,12 @@ func (e *Engine) applyOne(ctx context.Context, job string, record Record) error 
 		return err
 	}
 	defer to.Close()
+	sourceStamp := record.Extra.SourceStamp
+	if sourceStamp == (library.FileStamp{}) {
+		sourceStamp = record.Item.Stamp
+	}
 	if record.Stage == "reserved" {
-		source, err := e.openExpected(record.Item.Before, record.Item.Stamp)
+		source, err := e.openExpected(ctx, record.Item.Before, sourceStamp, record.Item.SourceDigest)
 		if err != nil {
 			return e.fail(ctx, job, record, "FILE_CHANGED", "The source file changed before the write.")
 		}
@@ -249,6 +271,8 @@ func (e *Engine) applyOne(ctx context.Context, job string, record Record) error 
 		defer temp.Close()
 		info, err := source.Stat()
 		if err == nil {
+			sourceStamp = library.Stamp(info)
+			record.Extra.SourceStamp = sourceStamp
 			err = temp.Chmod(info.Mode().Perm())
 		}
 		edit := record.Item.Edit
@@ -299,7 +323,7 @@ func (e *Engine) applyOne(ctx context.Context, job string, record Record) error 
 		record.TempName = tempName
 		record.PublishedStamp = library.Stamp(info)
 		record.Stage = "staged"
-		record.Extra.PublishedHash, err = fullDigest(ctx, temp)
+		record.Extra.PublishedHash, err = library.FileDigest(ctx, temp)
 		if err != nil {
 			return err
 		}
@@ -312,8 +336,9 @@ func (e *Engine) applyOne(ctx context.Context, job string, record Record) error 
 	}
 	if record.Stage == "staged" {
 		same := record.Item.Before.Root == record.Item.After.Root && record.Item.Before.RelativePath == record.Item.After.RelativePath
-		if !hasStamp(to, record.Item.After.RelativePath, record.PublishedStamp) {
-			if !hasStamp(from, record.Item.Before.RelativePath, record.Item.Stamp) {
+		written, alreadyPublished := e.writtenStamp(ctx, to, record.Item.After, record.PublishedStamp, record.Extra.PublishedHash)
+		if !alreadyPublished {
+			if !hasStamp(from, record.Item.Before.RelativePath, sourceStamp) {
 				_ = to.Remove(record.TempName)
 				return e.fail(ctx, job, record, "FILE_CHANGED", "The source file changed before publication.")
 			}
@@ -339,8 +364,11 @@ func (e *Engine) applyOne(ctx context.Context, job string, record Record) error 
 			if err = e.step("after-publish"); err != nil {
 				return err
 			}
-		} else if err = syncParent(to, record.Item.After.RelativePath); err != nil {
-			return err
+		} else {
+			record.PublishedStamp = written
+			if err = syncParent(to, record.Item.After.RelativePath); err != nil {
+				return err
+			}
 		}
 		record.Stage = "published"
 		if err = e.Store.UpdateRecord(ctx, job, record); err != nil {
@@ -350,12 +378,14 @@ func (e *Engine) applyOne(ctx context.Context, job string, record Record) error 
 	if record.Stage != "published" {
 		return errors.New("unexpected write journal state")
 	}
-	if !hasStamp(to, record.Item.After.RelativePath, record.PublishedStamp) {
+	after := record.Item.After
+	file, err := e.openExpected(ctx, after, record.PublishedStamp, record.Extra.PublishedHash)
+	if err != nil {
 		return ErrConflict
 	}
-	after := record.Item.After
-	file, err := to.Open(after.RelativePath)
+	info, err := file.Stat()
 	if err != nil {
+		file.Close()
 		return err
 	}
 	metadata, err := audio.Probe(ctx, file)
@@ -363,7 +393,8 @@ func (e *Engine) applyOne(ctx context.Context, job string, record Record) error 
 		file.Close()
 		return err
 	}
-	after.Stamp = record.PublishedStamp
+	after.Stamp = library.Stamp(info)
+	after.FileDigest = record.Extra.PublishedHash
 	after.Tags = metadata.Tags
 	after.DurationMS = metadata.DurationMS
 	if record.Item.Edit.CoverID != nil && *record.Item.Edit.CoverID == "" {
@@ -388,7 +419,7 @@ func (e *Engine) applyOne(ctx context.Context, job string, record Record) error 
 		after.FinalizedAt = &now
 	}
 	if record.Item.Before.Root != after.Root || record.Item.Before.RelativePath != after.RelativePath {
-		if err = removeExpected(from, record.Item.Before.RelativePath, record.Item.Stamp); err != nil {
+		if err = removeExpected(from, record.Item.Before.RelativePath, sourceStamp); err != nil {
 			return err
 		}
 	}
@@ -511,32 +542,4 @@ func (e *Engine) removeSnapshot(name string) {
 	}
 	defer root.Close()
 	_ = root.Remove(name)
-}
-
-func fullDigest(ctx context.Context, file *os.File) (string, error) {
-	info, err := file.Stat()
-	if err != nil {
-		return "", err
-	}
-	hash := sha256.New()
-	_, err = io.Copy(hash, readerWithContext(ctx, file, info.Size()))
-	if err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(hash.Sum(nil)), nil
-}
-
-type cancelReader struct {
-	ctx context.Context
-	io.Reader
-}
-
-func (r cancelReader) Read(data []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return r.Reader.Read(data)
-}
-func readerWithContext(ctx context.Context, f *os.File, size int64) io.Reader {
-	return cancelReader{ctx, io.NewSectionReader(f, 0, size)}
 }

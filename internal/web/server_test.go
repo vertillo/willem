@@ -157,7 +157,7 @@ func TestWorkspaceDeepLinksServeApp(t *testing.T) {
 	if root.Code != http.StatusOK && root.Code != http.StatusServiceUnavailable {
 		t.Fatalf("unexpected app entry status: %d", root.Code)
 	}
-	for _, path := range []string{"/inbox", "/library", "/settings", "/history", "/inbox/tracks/t1/edit", "/library/tracks/t1/edit", "/inbox/review-move/p1", "/library/review-changes/p2", "/inbox/review-move", "/library/review-changes/"} {
+	for _, path := range []string{"/inbox", "/library", "/upload", "/settings", "/history", "/inbox/tracks/t1/edit", "/library/tracks/t1/edit", "/inbox/review-move/p1", "/library/review-changes/p2", "/inbox/review-move", "/library/review-changes/"} {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest("GET", testOrigin+path, nil))
 		if rec.Code != root.Code {

@@ -13,7 +13,7 @@ Esegui i comandi dalla radice del progetto con Docker e il plugin Compose. Se il
 
    Per una prova su macOS, esegui `mkdir -p .local/willem/{inbox,music,state}` e usa i percorsi assoluti di queste cartelle al posto dei percorsi di esempio sotto `/srv`. Imposta `WILLEM_UID` e `WILLEM_GID` ai valori restituiti da `id -u` e `id -g`.
 
-3. Costruisci l’immagine con `docker build -t willem:local .` e imposta `WILLEM_IMAGE=willem:local`. Genera l’hash della password con `bash tools/hash-password.sh` e inseriscilo in `WILLEM_PASSWORD_HASH` tra apici singoli.
+3. Esegui `docker compose build` per costruire Willem dalla repo. Genera l’hash della password con `bash tools/hash-password.sh` e inseriscilo in `WILLEM_PASSWORD_HASH` tra apici singoli.
 4. Per l’accesso locale lascia vuoto `WILLEM_ORIGIN`. Per l’accesso remoto imposta l’indirizzo HTTPS pubblico e configura il proxy perché inoltri a `http://127.0.0.1:1846`.
 
 ```sh
@@ -23,6 +23,8 @@ curl -fsS http://127.0.0.1:1846/healthz
 ```
 
 Il controllo deve restituire `{"status":"ok"}`. Apri [Willem in locale](http://localhost:1846) oppure usa `http://127.0.0.1:1846`. Per l’accesso remoto, apri l’indirizzo HTTPS impostato in `WILLEM_ORIGIN`. Accedi con la password scelta. Per fermare Willem usa `docker compose stop`. Per backup e ripristino consulta la [guida operativa](docs/operations.md).
+
+Per aggiungere file dal browser, apri **Upload**, seleziona o trascina i file audio e premi **Upload**. I file arrivano nella Inbox configurata. Willem segnala i nomi già presenti e lascia il file esistente al suo posto.
 
 ## Avvio del prototipo
 

@@ -39,6 +39,7 @@ type Config struct {
 	Scanner               *jobs.Manager
 	Search                *jobs.Search
 	SearchIndex           SearchAPI
+	UploadGate            chan struct{}
 	Roots                 library.Roots
 	now                   func() time.Time
 }
@@ -109,6 +110,7 @@ func New(cfg Config) (http.Handler, error) {
 	mux.HandleFunc("DELETE /api/session", s.requireSession(true, s.signOut))
 	s.workflowRoutes(mux)
 	s.jobRoutes(mux)
+	s.uploadRoutes(mux)
 	s.searchRoutes(mux)
 	s.changeRoutes(mux)
 	s.historyRoutes(mux)
@@ -126,7 +128,7 @@ func New(cfg Config) (http.Handler, error) {
 		}
 		http.ServeFileFS(w, r, static, "app.html")
 	}
-	for _, path := range []string{"/{$}", "/inbox", "/library", "/settings", "/history",
+	for _, path := range []string{"/{$}", "/inbox", "/library", "/upload", "/settings", "/history",
 		"/inbox/tracks/{id}/edit", "/library/tracks/{id}/edit",
 		"/inbox/review-move/{id}", "/library/review-changes/{id}",
 		"/inbox/review-move", "/inbox/review-move/{$}", "/library/review-changes", "/library/review-changes/{$}"} {
