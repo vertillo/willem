@@ -127,6 +127,7 @@ func run() error {
 		AllowInsecureLoopback: local || os.Getenv("WILLEM_PUBLISHED_LOOPBACK") == "1",
 		Library:               index,
 		Jobs:                  index,
+		Notifications:         index,
 		Scanner:               jobManager,
 		UploadGate:            gate,
 		Search:                search,

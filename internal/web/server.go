@@ -36,6 +36,7 @@ type Config struct {
 	AllowInsecureLoopback bool
 	Library               LibraryStore
 	Jobs                  JobAPI
+	Notifications         NotificationStore
 	Scanner               *jobs.Manager
 	Search                *jobs.Search
 	SearchIndex           SearchAPI
@@ -110,6 +111,7 @@ func New(cfg Config) (http.Handler, error) {
 	mux.HandleFunc("DELETE /api/session", s.requireSession(true, s.signOut))
 	s.workflowRoutes(mux)
 	s.jobRoutes(mux)
+	s.notificationRoutes(mux)
 	s.uploadRoutes(mux)
 	s.searchRoutes(mux)
 	s.changeRoutes(mux)
