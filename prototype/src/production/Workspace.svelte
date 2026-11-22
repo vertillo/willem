@@ -574,6 +574,7 @@
   async function applyPreview() {
     if (previewBusy) return;
     previewBusy = true;
+    error = '';
     try {
       const request = editorRequest;
       job = await api.confirmPreview(preview.id, preview.version);
@@ -602,9 +603,14 @@
   });
 
   $effect(() => {
-    if (view !== 'history' || !operationHistory?.batches.some(batch =>
-      batch.undoStatus === 'running' || ['queued', 'running'].includes(batch.status))) return;
-    const timer = setTimeout(() => { void refreshHistory(); revision++; }, 1000);
+    const undoPending = operationHistory?.batches.some(batch => batch.undoStatus === 'running');
+    const historyPending = view === 'history' && operationHistory?.batches.some(batch => ['queued', 'running'].includes(batch.status));
+    if (!undoPending && !historyPending) return;
+    const timer = setTimeout(async () => {
+      await refreshHistory();
+      revision++;
+      if (undoPending) void refreshWrittenTrack();
+    }, 1000);
     return () => clearTimeout(timer);
   });
 

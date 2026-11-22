@@ -90,6 +90,7 @@ def sample():
 
 
 assert call("/healthz") == {"status": "ok"}
+assert not list(Path(os.environ["INBOX_DIR"]).glob(".willem-upload-*"))
 assert b"on-air-acid-mint" in request("/")[1]
 request("/api/tracks?view=inbox", expected=401)
 login()
@@ -208,7 +209,7 @@ assert not list(Path(os.environ["MUSIC_LIBRARY_DIR"]).glob("*.flac"))
 assert call("/api/drafts/" + track["id"])["coverId"] == cover_id
 request("/api/session", "DELETE", expected=204)
 request("/api/tracks?view=inbox", expected=401)
-print("Compose health, protected routes, authenticated move and undo after restart verified.")
+print("Verified Compose health, upload and cleanup, move, artwork, settings reset, and undo after restart.")
 
 if os.environ.get("WILLEM_TEST_RESTORE") == "1":
     print("Verified restored SQLite state, operation journal, snapshot and original audio on separate mounts.")

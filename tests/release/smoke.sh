@@ -21,6 +21,7 @@ export WILLEM_HOST_PORT
 WILLEM_HOST_PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
 export INBOX_DIR="$tmp/inbox" MUSIC_LIBRARY_DIR="$tmp/library" WILLEM_DATA_DIR="$tmp/state"
 mkdir -p "$INBOX_DIR" "$MUSIC_LIBRARY_DIR" "$WILLEM_DATA_DIR"
+printf 'interrupted upload' > "$INBOX_DIR/.willem-upload-1234567890abcdef1234567890abcdef.flac"
 if [ "${WILLEM_TEST_MEASURE:-0}" = 1 ]; then
     python3 - <<'FIXTURES'
 import array

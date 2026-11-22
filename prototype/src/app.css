@@ -181,10 +181,15 @@ summary { cursor: pointer; }
 .table-actions-menu button { justify-content: flex-start; background: transparent; border-color: transparent; }
 .table-actions-menu button:hover { background: var(--soft); }
 @container (max-width: 930px) {
+  .table-scroll-hint.small { display: block; }
   .track-scroll .actions-col { position: sticky; right: 0; }
   .track-scroll td.actions-col { background: var(--surface); }
   .track-scroll .selected td.actions-col { background: var(--selection); }
   .track-scroll tbody tr:not(.spacer):hover td.actions-col { background: var(--soft); }
+}
+.table-scroll-hint.small { margin-block: 8px 0; }
+@container (min-width: 931px) {
+  .table-scroll-hint.small { display: none; }
 }
 @media (max-width: 760px) {
   .track-scroll .title-col { width: clamp(155px, 48vw, 220px); }
