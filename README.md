@@ -22,7 +22,7 @@ docker compose up -d --no-build --wait
 curl -fsS http://127.0.0.1:1846/healthz
 ```
 
-Il controllo deve restituire `{"status":"ok"}`. Apri [Willem in locale](http://127.0.0.1:1846) o l’indirizzo HTTPS impostato in `WILLEM_ORIGIN` e accedi con la password scelta. Per fermare Willem usa `docker compose stop`. Per backup e ripristino consulta la [guida operativa](docs/operations.md).
+Il controllo deve restituire `{"status":"ok"}`. Apri [Willem in locale](http://localhost:1846) oppure usa `http://127.0.0.1:1846`. Per l’accesso remoto, apri l’indirizzo HTTPS impostato in `WILLEM_ORIGIN`. Accedi con la password scelta. Per fermare Willem usa `docker compose stop`. Per backup e ripristino consulta la [guida operativa](docs/operations.md).
 
 ## Avvio del prototipo
 

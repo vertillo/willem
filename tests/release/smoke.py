@@ -12,19 +12,20 @@ import time
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
-base = "http://127.0.0.1:" + os.environ["WILLEM_HOST_PORT"]
-origin = os.environ["WILLEM_ORIGIN"] or base
+port = os.environ["WILLEM_HOST_PORT"]
+origin = os.environ["WILLEM_ORIGIN"] or "http://localhost:" + port
+base = "http://127.0.0.1:" + port if origin.startswith("https://") else origin
 cookie = ""
 csrf = ""
 
 
-def request(path, method="GET", data=None, expected=200, request_origin=origin):
+def request(path, method="GET", data=None, expected=200, request_origin=origin, request_base=base):
     body = data if isinstance(data, bytes) else json.dumps(data).encode() if data is not None else None
     headers = {"Origin": request_origin, "Cookie": cookie, "X-CSRF-Token": csrf}
     if body is not None:
         headers["Content-Type"] = "image/png" if isinstance(data, bytes) else "application/json"
     try:
-        with urlopen(Request(base + path, body, headers, method=method), timeout=10) as response:
+        with urlopen(Request(request_base + path, body, headers, method=method), timeout=10) as response:
             assert response.status == expected, response.status
             return response.headers, response.read()
     except HTTPError as error:
@@ -41,6 +42,10 @@ def login():
     global cookie, csrf
     password = {"password": "willem smoke test password"}
     request("/api/session", "POST", password, expected=403, request_origin="https://wrong.example")
+    if origin.startswith("http://"):
+        ipv4 = "http://127.0.0.1:" + port
+        request("/api/session", "POST", password, expected=403, request_origin=ipv4)
+        request("/api/session", "POST", password, request_origin=ipv4, request_base=ipv4)
     headers, body = request("/api/session", "POST", password)
     assert "HttpOnly" in headers["Set-Cookie"]
     assert ("Secure" in headers["Set-Cookie"]) == origin.startswith("https://")

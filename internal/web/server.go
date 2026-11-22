@@ -52,6 +52,7 @@ type server struct {
 	config       Config
 	password     passwordHash
 	secure       bool
+	localAlias   string
 	cookieName   string
 	hashing      chan struct{}
 	mu           sync.Mutex
@@ -66,7 +67,8 @@ func New(cfg Config) (http.Handler, error) {
 		return nil, errors.New("set WILLEM_ORIGIN to the browser origin")
 	}
 	secure := origin.Scheme == "https"
-	if !secure && !(origin.Scheme == "http" && cfg.AllowInsecureLoopback && net.ParseIP(origin.Hostname()).IsLoopback()) {
+	host := origin.Hostname()
+	if !secure && !(origin.Scheme == "http" && cfg.AllowInsecureLoopback && (host == "localhost" || net.ParseIP(host).IsLoopback())) {
 		return nil, errors.New("WILLEM_ORIGIN must use HTTPS or explicit loopback development mode")
 	}
 	password, err := parsePasswordHash(cfg.PasswordHash)
@@ -81,6 +83,21 @@ func New(cfg Config) (http.Handler, error) {
 		cookieName = "__Host-willem"
 	}
 	s := &server{config: cfg, password: password, secure: secure, cookieName: cookieName, hashing: make(chan struct{}, 1), sessions: make(map[string]session)}
+	if !secure {
+		var alias string
+		switch host {
+		case "127.0.0.1":
+			alias = "localhost"
+		case "localhost":
+			alias = "127.0.0.1"
+		}
+		if alias != "" {
+			if port := origin.Port(); port != "" {
+				alias = net.JoinHostPort(alias, port)
+			}
+			s.localAlias = "http://" + alias
+		}
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -126,8 +143,16 @@ func New(cfg Config) (http.Handler, error) {
 	}), nil
 }
 
+func (s *server) allowedOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if !s.secure && origin != "http://"+r.Host {
+		return false
+	}
+	return origin == s.config.Origin || (s.localAlias != "" && origin == s.localAlias)
+}
+
 func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get("Origin") != s.config.Origin {
+	if !s.allowedOrigin(r) {
 		writeError(w, http.StatusForbidden, "ORIGIN", "This request origin is not allowed.")
 		return
 	}
@@ -201,7 +226,7 @@ func (s *server) requireSession(mutation bool, next func(http.ResponseWriter, *h
 			writeError(w, http.StatusUnauthorized, "AUTH_REQUIRED", "Sign in to continue.")
 			return
 		}
-		if mutation && (r.Header.Get("Origin") != s.config.Origin || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-CSRF-Token")), []byte(state.csrf)) != 1) {
+		if mutation && (!s.allowedOrigin(r) || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-CSRF-Token")), []byte(state.csrf)) != 1) {
 			writeError(w, http.StatusForbidden, "CSRF", "This request could not be verified.")
 			return
 		}

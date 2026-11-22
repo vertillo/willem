@@ -12,6 +12,7 @@ jobs:
       - run: docker build -t willem:local .
       - run: bash tests/release/check-image.sh
       - run: bash tests/release/smoke.sh
+      - run: WILLEM_TEST_LOCAL=1 bash tests/release/smoke.sh
       - run: bash tests/release/restore.sh
       - name: Audit Go dependencies
         run: |
