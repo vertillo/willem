@@ -170,6 +170,26 @@ func reviewCoverMove(t *testing.T, format string, tampered, webp bool) {
 	if err != nil || art.Width != 1000 || !bytes.Equal(art.Data, data) {
 		t.Fatalf("embedded cover differs: %v", err)
 	}
+	if format == "flac" {
+		draft, err := db.GetDraft(ctx, updated.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.PatchDraft(ctx, updated.ID, library.DraftPatch{TrackRevision: updated.Revision, Version: draft.Version, Set: library.Tags{"title": {"New draft"}}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := library.Scan(ctx, roots, db, audio.Probe); err != nil {
+			t.Fatal(err)
+		}
+		scanned, found, err := db.TrackByID(ctx, updated.ID)
+		if err != nil || !found || scanned.Revision != updated.Revision || scanned.FileDigest != updated.FileDigest || scanned.Stamp.Inode == updated.Stamp.Inode {
+			t.Fatalf("scan after inode remap changed the track revision or lost identity: %+v %v", scanned, err)
+		}
+		draft, err = db.GetDraft(ctx, updated.ID)
+		if err != nil || len(draft.Set["title"]) != 1 || draft.Set["title"][0] != "New draft" || draft.TrackRevision != updated.Revision {
+			t.Fatalf("scan after inode remap changed the draft: %+v %v", draft, err)
+		}
+	}
 	if updated.CoverID != coverID {
 		t.Errorf("preview cover %q was correctly embedded but index used cover ID %q", coverID, updated.CoverID)
 	}

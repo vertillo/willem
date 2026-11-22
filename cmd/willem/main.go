@@ -69,6 +69,9 @@ func run() error {
 	if err := library.ValidateRoots(roots); err != nil {
 		return err
 	}
+	if err := library.CleanupUploads(roots.Inbox); err != nil {
+		slog.Warn("could not clean interrupted Inbox uploads", "event", "upload_cleanup", "error", err)
+	}
 	if scratch := os.Getenv("TMPDIR"); scratch == filepath.Join(roots.Data, "tmp") {
 		if err := os.MkdirAll(scratch, 0o700); err != nil {
 			return err

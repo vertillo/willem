@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 )
 
 const MaxTrackUploadBytes = 512 << 20
+const uploadStagingPrefix = ".willem-upload-"
 
 var (
 	ErrUploadDuplicate = errors.New("an Inbox entry already has this name")
@@ -47,7 +49,7 @@ func UploadInbox(ctx context.Context, inbox, name string, source io.Reader, inde
 
 	var random [16]byte
 	rand.Read(random[:])
-	temp := fmt.Sprintf(".willem-upload-%x%s", random, filepath.Ext(name))
+	temp := fmt.Sprintf("%s%x%s", uploadStagingPrefix, random, filepath.Ext(name))
 	file, err := root.OpenFile(temp, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return false, err
@@ -113,4 +115,49 @@ func UploadInbox(ctx context.Context, inbox, name string, source io.Reader, inde
 		})
 	})
 	return true, errors.Join(err, durabilityErr)
+}
+
+func CleanupUploads(inbox string) error {
+	root, err := os.OpenRoot(inbox)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	dir, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	var cleanupErr error
+	removed := false
+	for {
+		entries, err := dir.ReadDir(128)
+		for _, entry := range entries {
+			name := entry.Name()
+			suffix := filepath.Ext(name)
+			id, owned := strings.CutPrefix(strings.TrimSuffix(name, suffix), uploadStagingPrefix)
+			if !owned || len(id) != 32 || id != strings.ToLower(id) || !entry.Type().IsRegular() || audio.FormatForPath(name) == "" {
+				continue
+			}
+			if _, err := hex.DecodeString(id); err != nil {
+				continue
+			}
+			if err := root.Remove(name); err == nil {
+				removed = true
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				cleanupErr = errors.Join(cleanupErr, err)
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			cleanupErr = errors.Join(cleanupErr, err)
+			break
+		}
+	}
+	if removed {
+		cleanupErr = errors.Join(cleanupErr, dir.Sync())
+	}
+	return cleanupErr
 }

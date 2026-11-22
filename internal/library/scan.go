@@ -188,7 +188,17 @@ func scanFile(ctx context.Context, root *os.Root, kind, path string, info fs.Fil
 	if !os.SameFile(info, opened) || Stamp(opened) != stamp {
 		return errors.New("audio file changed while scanning")
 	}
-	metadata, probeErr := probe(ctx, file)
+	var metadata audio.Metadata
+	var probeErr error
+	remapped := false
+	if found && !unchanged && track.FileDigest != "" && track.Writable == audio.Writable(track.Format) &&
+		track.ProbeError == "" && track.DurationMS > 0 && sameFileMetadata(stamp, track.Stamp) {
+		digest, err := FileDigest(ctx, file)
+		remapped = err == nil && digest == track.FileDigest
+	}
+	if !remapped {
+		metadata, probeErr = probe(ctx, file)
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -202,6 +212,10 @@ func scanFile(ctx context.Context, root *os.Root, kind, path string, info fs.Fil
 	}
 	if Stamp(after) != stamp || !os.SameFile(info, visible) || Stamp(visible) != stamp {
 		return errors.New("audio file changed while scanning")
+	}
+	if remapped {
+		track.Stamp = stamp
+		return writer.Mark(track)
 	}
 	if unchanged {
 		if probeErr != nil || metadata.DurationMS <= 0 {
@@ -257,8 +271,7 @@ func OpenAudio(ctx context.Context, roots Roots, track Track) (*os.File, error) 
 	}
 	observed := Stamp(visible)
 	movedInode := observed != track.Stamp
-	if !visible.Mode().IsRegular() || (movedInode && (track.FileDigest == "" ||
-		observed.Device != track.Stamp.Device || observed.Size != track.Stamp.Size || observed.ModifiedNS != track.Stamp.ModifiedNS)) {
+	if !visible.Mode().IsRegular() || (movedInode && (track.FileDigest == "" || !sameFileMetadata(observed, track.Stamp))) {
 		return nil, ErrStale
 	}
 	file, err := root.Open(track.RelativePath)
@@ -285,6 +298,10 @@ func OpenAudio(ctx context.Context, roots Roots, track Track) (*os.File, error) 
 		}
 	}
 	return file, nil
+}
+
+func sameFileMetadata(a, b FileStamp) bool {
+	return a.Device == b.Device && a.Size == b.Size && a.ModifiedNS == b.ModifiedNS
 }
 
 func FileDigest(ctx context.Context, file *os.File) (string, error) {
