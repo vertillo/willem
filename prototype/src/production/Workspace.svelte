@@ -22,9 +22,7 @@
     const scopes = { inbox: pages.inbox.selection.id, library: pages.library.selection.id };
     try { sessionStorage.setItem(selectionKey, JSON.stringify(scopes)); } catch {}
   });
-  let saved = $state([]);
   let settings = $state(null);
-  let facets = $state({});
   let editorRequest = 0;
   let matchRequest = 0;
   const initialRoute = workspaceRoute(window.location.pathname);
@@ -111,7 +109,6 @@
         if (err.status !== 404) report(err);
       });
     }
-    api.views().then(value => saved = value).catch(report);
     api.settings().then(value => settings = value).catch(report);
     api.activeJobs().then(items => {
       if (!job) job = items.find(item => item.kind === 'scan' || item.kind === 'changes') || null;
@@ -272,14 +269,11 @@
   $effect(() => {
     const target = page;
     revision;
-    let active = true;
     const scopeId = pages[target].selection.id;
     if (view === 'list' && scopeId) void workspace.refreshSelection(target).catch(err => {
       if (err.status !== 404) report(err);
       else if (pages[target].selection.id === scopeId) pages[target].selection = { id: '', selected: 0, outsideFilter: 0, ids: [] };
     });
-    api.facets(target).then(values => { if (active) facets = values; }).catch(report);
-    return () => { active = false; };
   });
 
   async function readRange(range, accept) {
@@ -295,15 +289,16 @@
     workspace.setFilter(page, field, value);
     clearTimeout(filterTimer);
     const target = page;
-    filterTimer = setTimeout(() => workspace.updateScopeFilter(target).catch(report), 250);
+    if (field === 'query') filterTimer = setTimeout(() => workspace.updateScopeFilter(target).catch(report), 250);
+    else void workspace.updateScopeFilter(target).catch(report);
   }
 
   function changeSelection(id) {
     void workspace.toggleSelection(page, id).catch(report);
   }
 
-  async function selectAll() {
-    try { await workspace.selectAll(page); revision++; } catch (err) { report(err); }
+  async function selectAll(checked) {
+    try { await workspace.selectAll(page, checked); revision++; } catch (err) { report(err); }
   }
 
   function clearSelection() {
@@ -715,19 +710,6 @@
     return saveCover(async () => file ? (await api.uploadCover(file)).coverId : '', bulk ? editor?.scopeId : null);
   }
 
-  async function saveView(name, id) {
-    try {
-      const old = saved.find(item => item.id === id);
-      await api.saveView({ name, query: old?.query || workspace.query(page) }, id);
-      saved = await api.views();
-    } catch (err) { report(err); }
-  }
-
-  async function changeView(id, name) {
-    if (name !== undefined) return saveView(name, id);
-    try { await api.deleteView(id); saved = await api.views(); } catch (err) { report(err); }
-  }
-
   async function saveSettings(data) {
     try { settings = await api.saveSettings(data); revision++; notice = 'Settings saved.'; } catch (err) { report(err); }
   }
@@ -797,16 +779,14 @@
       {:else}
         <div class="library-layout" class:editing={!!editor}>
           {#key page}
-            <Library {page} readRange={readRange} filters={active.filters} sort={active.sort}
-              filterOptions={facets} reviewById={{}} selection={active.selection}
+            <Library {page} readRange={readRange} filters={active.filters} sort={active.sort} direction={active.direction}
+              reviewById={{}} selection={active.selection}
               list={active.list} remoteTotal={active.total} refreshKey={revision} busy={false} onFilters={setFilters}
               onScan={scan} scanning={job?.kind === 'scan' && ['queued', 'running', 'paused'].includes(job.status)}
               selectionLocked={!!editor?.scopeId}
               onSelection={clearSelection} onSelectAll={selectAll} onToggle={changeSelection}
               onList={change => workspace.setPosition(page, change)}
-              onEditTrack={openTrack} onEditSelection={editSelection} onMove={() => openPreview([], true)} onFindTrack={searchRow} onFindMatches={() => searchTracks(null, '', false, true)}
-              savedViews={saved.filter(item => item.query.view === page)} onSaveView={name => { void saveView(name); return true; }}
-              onChangeView={changeView} onRestoreView={saved => { workspace.restoreView(saved); void workspace.updateScopeFilter(page).catch(report); }}/>
+              onEditTrack={openTrack} onEditSelection={editSelection} onMove={() => openPreview([], true)} onFindTrack={searchRow} onFindMatches={() => searchTracks(null, '', false, true)}/>
           {/key}
           {#if editor}{#key editor.id}
             <Editor tracks={editor.tracks} {drafts} editor={{ ids: [editor.id], activeId: editor.id, mode: editor.mode }}

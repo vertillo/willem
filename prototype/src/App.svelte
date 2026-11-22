@@ -10,7 +10,7 @@
   import { readCover } from './lib/covers.js';
   import { createDemoState,readScaleRange,demoCandidates,applyScenario } from './lib/demo.js';
   import { createDraft,updateDraft,chooseCandidate,approvalSummary,approveDraft,groupSelection,mapAlbum } from './lib/editing.js';
-  import { queryRange,matchingIds,defaultFilters,normalizeFormatFilter,pageLocations,pageSorts,parentFolder,reconcilePageSelections,nearestTrackId,nextReviewId,captureView,reviewGroup,duplicateCandidates } from './lib/library.js';
+  import { queryRange,matchingIds,defaultFilters,normalizeFormatFilter,pageLocations,pageSorts,defaultSortDirection,reconcilePageSelections,nearestTrackId,nextReviewId,reviewGroup,duplicateCandidates } from './lib/library.js';
   import { loadDemo,saveDemo,resetDemo } from './lib/persistence.js';
   import { createBatch,reserveHistory,stepBatch,cancelBatch,undoLatest,retryScope } from './lib/operations.js';
   let { storageKind = 'localStorage', home = '/' } = $props();
@@ -20,6 +20,14 @@
   const saved=loadDemo(storage,message=>loadWarnings.push(message));
   const scale=new URLSearchParams(location.search).get('scale')==='100000';
   const freshDemo = createDemoState(saved?.theme || initialTheme);
+  function quickFilters(page, filters) {
+    return { ...defaultFilters(page), query: filters.query, format: normalizeFormatFilter(filters.format),
+      ...(page === 'inbox' ? { status: filters.status } : {}) };
+  }
+  for (const page of ['inbox', 'library']) {
+    if (saved) saved.pages[page].filters = quickFilters(page, saved.pages[page].filters);
+    if (saved?.pages[page].sort === 'review') saved.pages[page].sort = 'arrival';
+  }
   let state = $state(scale ? { ...freshDemo, authenticated: saved?.authenticated ?? false, page: 'library' } : saved ?? freshDemo);
   let password=$state(''),loginError=$state(''),storageError=$state(''),notice=$state(loadWarnings.join(' '));
   let heading=$state(), editorSession=$state(0), listSession=$state(0);
@@ -42,15 +50,10 @@
       .map(track => [track.id, inboxReview(track, state.drafts[track.id], state.tracks,
         { pattern: state.settings.pattern, failure: failures.get(track.id) })]));
   });
-  let query = $derived({ page: state.page, filters: context.filters, sort: context.sort, reviewById });
+  let direction = $derived(context.direction || defaultSortDirection(context.sort));
+  let query = $derived({ page: state.page, filters: context.filters, sort: context.sort, direction, reviewById });
   let ids = $derived(matchingIds(state.tracks, query));
   let editorScope = $derived({ ...state.editor, ids: selectedReviewOrder(state.editor.ids) });
-  let filterOptions = $derived.by(() => {
-    const tracks = state.tracks.filter(track => track.location === (inbox ? 'incoming' : 'destination'));
-    const values = key => [...new Set(tracks.map(track => String(track.tags[key] || '')).filter(Boolean))].sort();
-    return { album: values('album'), year: values('year'), genre: values('genre'),
-      folder: [...new Set(tracks.map(track => parentFolder(track.path)))].sort() };
-  });
   let activeTrack = $derived(state.tracks.find(t => t.id === state.editor.activeId));
   let previewScope = $derived(state.previewScope || { ids: state.editor.ids, operation: inbox ? 'move' : 'library-edit' });
   let preview = $derived(state.view === 'preview' ? buildPreview(state.tracks, state.drafts, {
@@ -74,17 +77,19 @@
     if (key === 'reset') {
       context.filters = defaultFilters(state.page);
       context.sort = pageSorts[state.page][0];
-    } else if (key === 'sort') context.sort = value;
-    else context.filters[key] = value;
+    } else if (key === 'sort') {
+      context.direction = context.sort === value ? (direction === 'asc' ? 'desc' : 'asc') : defaultSortDirection(value);
+      context.sort = value;
+    } else context.filters[key] = value;
     resetPosition();
   }
   function ensureDrafts(ids){for(const id of ids){const track=state.tracks.find(t=>t.id===id);if(track&&!state.drafts[id])state.drafts[id]=createDraft(track);}}
   function navigationEntry(back = false, scrollY = window.scrollY) {
-    const { filters, sort, selection, list } = context;
+    const { filters, sort, selection, list, direction } = context;
     return { page: state.page, view: state.view, editor: $state.snapshot(state.editor),
       previewScope: state.view === 'preview' ? $state.snapshot(previewScope) : undefined,
       reviewOrder: $state.snapshot(reviewOrder), editorTab, editorBulk, editorOpener, scrollY, back,
-      listContext: $state.snapshot({ filters, sort, selection, list }) };
+      listContext: $state.snapshot({ filters, sort, selection, list, direction }) };
   }
   function rememberNavigation() {
     if (scale || !state.authenticated) return;
@@ -111,10 +116,11 @@
     const editorIds = editor.ids.filter(id => trackIds.has(id));
     state.page = page;
     if (entry.listContext) {
-      const { filters, sort, selection, list } = entry.listContext;
+      const { filters, sort, selection, list, direction } = entry.listContext;
       const pageState = state.pages[page];
-      pageState.filters = { ...filters, format: normalizeFormatFilter(filters.format) };
-      pageState.sort = sort;
+      pageState.filters = quickFilters(page, filters);
+      pageState.sort = sort === 'review' ? 'arrival' : sort;
+      pageState.direction = direction;
       pageState.selection.ids = selection.ids.filter(id => trackIds.has(id));
       pageState.list = { ...list, anchorId: trackIds.has(list.anchorId) ? list.anchorId : null };
       listSession++;
@@ -251,28 +257,6 @@
       state.page = page;
       editTracks([id]);
     });
-  }
-  function saveView(name) {
-    const title = name.trim();
-    if (!title || (context.savedViews?.length ?? 0) >= 64) return false;
-    const next = $state.snapshot(state);
-    captureView(next.pages[state.page], crypto.randomUUID(), title);
-    return checkpoint(next);
-  }
-  function restoreView(view) {
-    context.filters = { ...view.filters };
-    context.sort = view.sort;
-    resetPosition();
-  }
-  function changeView(id, name) {
-    const next = $state.snapshot(state);
-    const page = next.pages[state.page];
-    if (name === undefined) page.savedViews = page.savedViews.filter(view => view.id !== id);
-    else if (name.trim()) {
-      const view = page.savedViews.find(view => view.id === id);
-      if (view) view.name = name.trim();
-    }
-    checkpoint(next);
   }
   function openPreview(ids, operation = inbox ? 'move' : 'library-edit') {
     if (busy || !ids.length) return;
@@ -469,14 +453,13 @@
         <div class="library-layout" class:editing={!!activeTrack&&!state.pendingBatch}>
           {#key state.page + listSession}
             <Library readRange={async options=>scale?readScaleRange(options):queryRange(state.tracks,{...query,...options})}
-              page={state.page} filters={context.filters} sort={context.sort} selection={context.selection} list={context.list}
-              {filterOptions} {reviewById} allIds={ids} {scale} scenario={state.scenario}
+              page={state.page} filters={context.filters} sort={context.sort} {direction} selection={context.selection} list={context.list}
+              {reviewById} allIds={ids} {scale} scenario={state.scenario}
               refreshKey={state.tracks.map(t=>t.id+':'+t.revision).join(',')+ids.join(',')}
               onFilters={setFilter} onSelection={selected=>context.selection.ids=selected}
               onList={value=>{if(!scale)context.list=value;}} onEditTrack={editRowTrack} onFindTrack={findTrack} onEditSelection={editSelection}
               onFindMatches={findSelection} {busy}
-              onMove={()=>openPreview(context.selection.ids)}
-              savedViews={context.savedViews ?? []} onSaveView={saveView} onRestoreView={restoreView} onChangeView={changeView}/>
+              onMove={()=>openPreview(context.selection.ids)}/>
           {/key}
           {#if activeTrack&&!state.pendingBatch}{#key editorSession}<Editor tracks={state.tracks} drafts={state.drafts} editor={editorScope} search={state.pendingSearch}
             bind:tab={editorTab} bind:bulk={editorBulk}

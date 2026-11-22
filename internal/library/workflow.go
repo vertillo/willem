@@ -19,6 +19,7 @@ var (
 type Query struct {
 	View          string   `json:"view"`
 	Sort          string   `json:"sort"`
+	Direction     string   `json:"direction,omitempty"`
 	Search        string   `json:"search"`
 	Format        string   `json:"format"`
 	Status        string   `json:"status"`
@@ -37,6 +38,9 @@ type Query struct {
 }
 
 func (q Query) Valid() bool {
+	if q.Direction != "" && q.Direction != "asc" && q.Direction != "desc" {
+		return false
+	}
 	if len(q.Search) > 500 || len(q.Folder) > 4096 || (q.Folder != "" && !filepath.IsLocal(q.Folder)) {
 		return false
 	}
@@ -50,10 +54,10 @@ func (q Query) Valid() bool {
 	}
 	switch q.View {
 	case "inbox":
-		return (q.Sort == "" || q.Sort == "arrival" || q.Sort == "review") &&
+		return slices.Contains([]string{"", "arrival", "review", "title", "artist", "album", "duration", "status"}, q.Sort) &&
 			(q.Status == "" || q.Status == "all" || q.Status == "review" || q.Status == "ready" || q.Status == "blocked")
 	case "library":
-		return q.Sort == "" || q.Sort == "title" || q.Sort == "artist" || q.Sort == "year" || q.Sort == "finalized"
+		return slices.Contains([]string{"", "title", "artist", "album", "year", "genre", "duration", "finalized"}, q.Sort)
 	default:
 		return false
 	}
@@ -73,9 +77,10 @@ type Selection struct {
 }
 
 type ScopeEdit struct {
-	Include []string `json:"include"`
-	Exclude []string `json:"exclude"`
-	Filter  *Query   `json:"filter"`
+	Include        []string `json:"include"`
+	Exclude        []string `json:"exclude"`
+	Filter         *Query   `json:"filter"`
+	SelectMatching *bool    `json:"selectMatching"`
 }
 
 type Scope struct {

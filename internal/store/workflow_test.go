@@ -524,3 +524,60 @@ func TestPreviewAndInboxShowCurrentFilesystemBlockers(t *testing.T) {
 	}
 	check("SOURCE_UNAVAILABLE")
 }
+
+func TestFilteredSelectionPreservesOutsideTracks(t *testing.T) {
+	db := workflowStore(t)
+	ctx := t.Context()
+	scope, err := db.CreateScope(ctx, library.Selection{Query: library.Query{View: "inbox"}, IDs: []string{"a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	filter := library.Query{View: "inbox", Format: "MP3"}
+	enabled := true
+	scope, err = db.EditScope(ctx, scope.ID, library.ScopeEdit{Filter: &filter, SelectMatching: &enabled})
+	if err != nil || scope.Selected != 2 || scope.OutsideFilter != 1 {
+		t.Fatalf("add results: %+v %v", scope, err)
+	}
+	enabled = false
+	scope, err = db.EditScope(ctx, scope.ID, library.ScopeEdit{Filter: &filter, SelectMatching: &enabled})
+	if err != nil || scope.Selected != 1 || scope.OutsideFilter != 1 {
+		t.Fatalf("remove results: %+v %v", scope, err)
+	}
+	result, err := db.ScopeTracks(ctx, scope.ID, 0, 2)
+	if err != nil || len(result.Items) != 1 || result.Items[0].ID != "a" {
+		t.Fatalf("remaining tracks: %+v %v", result, err)
+	}
+}
+
+func TestColumnSortAcrossTrackPages(t *testing.T) {
+	db := workflowStore(t)
+	ctx := t.Context()
+	if err := db.UpdateScanRoot(ctx, "library", func(scan library.ScanWriter) error {
+		for _, test := range []struct {
+			id, year string
+			length   int64
+		}{{"a", "2020", 120000}, {"b", "2020", 90000}, {"c", "", 0}, {"d", "1999", 150000}} {
+			track := library.Track{ID: "lib-" + test.id, Root: "library", RelativePath: test.id + ".flac", Revision: 1, DurationMS: test.length, Tags: library.Tags{"year": {test.year}}}
+			if err := scan.Mark(track); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		key, direction, order string
+	}{
+		{"year", "asc", "dabc"}, {"year", "desc", "abdc"},
+		{"duration", "asc", "badc"}, {"duration", "desc", "dabc"},
+		{"title", "desc", "dcba"},
+	} {
+		for i := range len(test.order) {
+			page, err := db.ListTracks(ctx, library.Query{View: "library", Sort: test.key, Direction: test.direction}, i, 1)
+			if err != nil || len(page.Items) != 1 || page.Items[0].ID != "lib-"+test.order[i:i+1] {
+				t.Fatalf("%s %s page %d: %+v %v", test.key, test.direction, i, page, err)
+			}
+		}
+	}
+}

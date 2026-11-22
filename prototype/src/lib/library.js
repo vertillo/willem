@@ -53,7 +53,8 @@ function matches(track, { query = '', location = 'all', format = 'all', status =
     (!text || [track.path, ...Object.values(track.tags)].join(' ').normalize('NFKC').toLowerCase().includes(text));
 }
 export const pageLocations = { inbox: 'incoming', library: 'destination' };
-export const pageSorts = { inbox: ['arrival', 'review'], library: ['title', 'artist', 'year', 'finalized'] };
+export const pageSorts = { inbox: ['arrival', 'review', 'title', 'artist', 'album', 'duration', 'status'], library: ['title', 'artist', 'album', 'year', 'genre', 'duration', 'finalized'] };
+export const defaultSortDirection = key => key === 'arrival' || key === 'finalized' ? 'desc' : 'asc';
 export const parentFolder = path => path.slice(0, path.lastIndexOf('/'));
 
 export function reconcilePageSelections(pages, tracks) {
@@ -69,7 +70,7 @@ export function defaultFilters(page) {
     : { ...common, album: '', year: '', genre: '', finalizedFrom: '', finalizedTo: '' };
 }
 
-function orderedTracks(tracks, { page, filters, sort, reviewById = {}, ...legacy }) {
+function orderedTracks(tracks, { page, filters, sort, direction, reviewById = {}, ...legacy }) {
   if (!page) return tracks.filter(track => matches(track, legacy));
   const f = { ...defaultFilters(page), ...filters };
   const found = tracks.filter(track => {
@@ -91,16 +92,25 @@ function orderedTracks(tracks, { page, filters, sort, reviewById = {}, ...legacy
   });
   const compareRecent = (a, b, field) => (b[field] || '').localeCompare(a[field] || '');
   const priority = { review: 0, blocked: 1, ready: 2 };
+  const key = sort || pageSorts[page][0];
+  const descending = (direction || defaultSortDirection(key)) === 'desc';
+  const sortValue = track => {
+    switch (key) {
+      case 'arrival': return track.arrivedAt;
+      case 'finalized': return track.finalizedAt;
+      case 'duration': return track.duration || null;
+      case 'status': return reviewById[track.id]?.status;
+      case 'title': return track.tags.title || track.path.split('/').at(-1);
+      default: return track.tags[key];
+    }
+  };
   return found.sort((a, b) => {
-    let order;
-    if (page === 'inbox') {
-      order = (sort === 'review' ? (priority[reviewById[a.id]?.status] ?? 0) - (priority[reviewById[b.id]?.status] ?? 0) : 0) ||
-        compareRecent(a, b, 'arrivedAt');
-    } else if (sort === 'finalized') {
-      order = compareRecent(a, b, 'finalizedAt');
-    } else {
-      const key = sort || 'title';
-      order = String(a.tags[key] || '').localeCompare(String(b.tags[key] || ''), undefined, { numeric: true });
+    let order = 0;
+    if (key === 'review') order = (priority[reviewById[a.id]?.status] ?? 0) - (priority[reviewById[b.id]?.status] ?? 0) || compareRecent(a, b, 'arrivedAt');
+    else {
+      const left = sortValue(a), right = sortValue(b);
+      order = Number(!left) - Number(!right);
+      if (!order && left && right) order = String(left).localeCompare(String(right), undefined, { numeric: true, sensitivity: 'base' }) * (descending ? -1 : 1);
     }
     return order || a.id.localeCompare(b.id, undefined, { numeric: true });
   });

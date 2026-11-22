@@ -1,4 +1,4 @@
-import { defaultFilters } from '../lib/library.js';
+import { defaultFilters, defaultSortDirection } from '../lib/library.js';
 import { createDraft } from '../lib/editing.js';
 
 const reviewPaths = { inbox: 'review-move', library: 'review-changes' };
@@ -31,6 +31,7 @@ export function createPages(scopeIds = {}) {
   return Object.fromEntries(['inbox', 'library'].map(view => [view, {
     filters: defaultFilters(view),
     sort: view === 'inbox' ? 'arrival' : 'title',
+    direction: view === 'inbox' ? 'desc' : 'asc',
     list: { scrollTop: 0, loadedCount: 12, anchorId: null, anchorOffset: 0 },
     selection: { id: typeof scopeIds?.[view] === 'string' ? scopeIds[view] : '', selected: 0, outsideFilter: 0, ids: [] },
     total: 0,
@@ -39,10 +40,10 @@ export function createPages(scopeIds = {}) {
 
 export function createWorkspace(api, pages = createPages()) {
   function query(view) {
-    const { filters, sort } = pages[view];
+    const { filters, sort, direction } = pages[view];
     const { query: search, minScore, maxScore, ...criteria } = filters;
     return {
-      ...criteria, view, sort, search,
+      ...criteria, view, sort, direction, search,
       ...(minScore !== undefined && minScore !== '' ? { minScore: Number(minScore) } : {}),
       ...(maxScore !== undefined && maxScore !== '' ? { maxScore: Number(maxScore) } : {}),
     };
@@ -96,16 +97,28 @@ export function createWorkspace(api, pages = createPages()) {
     },
     setFilter(view, field, value) {
       readSequence[view]++;
+      filterSequence[view]++;
       if (field === 'reset') pages[view].filters = defaultFilters(view);
-      else if (field === 'sort') pages[view].sort = value;
+      else if (field === 'sort') {
+        const page = pages[view];
+        page.direction = page.sort === value ? (page.direction === 'asc' ? 'desc' : 'asc') : defaultSortDirection(value);
+        page.sort = value;
+      }
       else pages[view].filters[field] = value;
       setPosition(view, { scrollTop: 0, loadedCount: 12, anchorId: null, anchorOffset: 0 });
     },
     selectionReady: view => selectionPending[view],
-    selectAll(view) {
+    selectAll(view, selectMatching = true) {
+      const filter = query(view);
+      const token = filterSequence[view];
       return changeSelection(view, async selection => {
-        const result = await api.createScope({ query: query(view), all: true });
-        Object.assign(selection, result, { ids: [] });
+        if (!selection.id && !selectMatching) return;
+        const result = selection.id
+          ? await api.editScope(selection.id, { filter, selectMatching })
+          : await api.createScope({ query: filter, all: true });
+        selection.id = result.id;
+        if (token === filterSequence[view]) Object.assign(selection, result);
+        selection.ids = [];
       });
     },
     toggleSelection(view, id) {
@@ -145,26 +158,30 @@ export function createWorkspace(api, pages = createPages()) {
       const target = trackId ? Math.floor(position / 30) * 30 : offset;
       return { preview: await api.preview(id, target), offset: target, trackId: trackId || null };
     },
-    async updateScopeFilter(view) {
-      const current = pages[view].selection;
-      if (current.id) {
-        const filter = ++filterSequence[view];
+    updateScopeFilter(view) {
+      const token = ++filterSequence[view];
+      const filter = query(view);
+      return changeSelection(view, async current => {
+        if (!current.id || token !== filterSequence[view]) return;
         try {
-          const result = await api.editScope(current.id, { filter: query(view) });
-          if (current.id === result.id && filter === filterSequence[view]) Object.assign(current, result);
+          const result = await api.editScope(current.id, { filter });
+          if (current.id === result.id && token === filterSequence[view]) Object.assign(current, result);
         } finally {
-          if (filter === filterSequence[view]) filterSequence[view]++;
+          if (token === filterSequence[view]) filterSequence[view]++;
         }
-      }
+      });
     },
     restoreView(saved) {
-      const { view, sort, search, ...filters } = saved.query;
+      const { view, sort, direction, search, ...filters } = saved.query;
       readSequence[view]++;
       pages[view].filters = { ...defaultFilters(view), ...filters, query: search || '',
         ...('minScore' in filters ? { minScore: filters.minScore ?? '' } : {}),
         ...('maxScore' in filters ? { maxScore: filters.maxScore ?? '' } : {}),
       };
-      if (sort) pages[view].sort = sort;
+      if (sort) {
+        pages[view].sort = sort;
+        pages[view].direction = direction || defaultSortDirection(sort);
+      }
       setPosition(view, { scrollTop: 0, loadedCount: 12, anchorId: null, anchorOffset: 0 });
     },
     async nextReview(scope, index) {

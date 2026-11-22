@@ -20,6 +20,7 @@ func init() {
 		"willem_lower":         strings.ToLower,
 		"willem_duplicate_key": library.DuplicateKey,
 		"willem_folder":        path.Dir,
+		"willem_basename":      path.Base,
 	} {
 		sqlite.MustRegisterDeterministicScalarFunction(name, 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
 			text, _ := args[0].(string)
@@ -144,22 +145,35 @@ func (s *Store) sqlFilter(q library.Query) (string, []any) {
 }
 
 func (s *Store) sortTracks(q library.Query) string {
-	if q.View == "inbox" {
-		if q.Sort == "review" {
-			return "CASE " + s.reviewStatusSQL() + " WHEN 'blocked' THEN 1 WHEN 'ready' THEN 2 ELSE 0 END, arrived_at DESC, id"
+	key := q.Sort
+	if key == "" {
+		key = "title"
+		if q.View == "inbox" {
+			key = "arrival"
 		}
-		return "arrived_at DESC, id"
 	}
-	switch q.Sort {
-	case "artist":
-		return "willem_lower(tags->>'$.artist[0]'), id"
+	column := "willem_lower(COALESCE(NULLIF(tags->>'$.title[0]', ''), willem_basename(relative_path)))"
+	switch key {
+	case "arrival":
+		column = "arrived_at"
+	case "review":
+		return "CASE " + s.reviewStatusSQL() + " WHEN 'blocked' THEN 1 WHEN 'ready' THEN 2 ELSE 0 END, arrived_at DESC, id"
+	case "status":
+		column = s.reviewStatusSQL()
+	case "artist", "album", "genre":
+		column = "NULLIF(willem_lower(tags->>'$." + key + "[0]'), '')"
 	case "year":
-		return "CAST(tags->>'$.year[0]' AS INTEGER), id"
+		column = "NULLIF(CAST(tags->>'$.year[0]' AS INTEGER), 0)"
+	case "duration":
+		column = "NULLIF(duration_ms, 0)"
 	case "finalized":
-		return "finalized_at DESC, id"
-	default:
-		return "willem_lower(tags->>'$.title[0]'), id"
+		column = "finalized_at"
 	}
+	direction := " ASC"
+	if q.Direction == "desc" || (q.Direction == "" && (key == "arrival" || key == "finalized")) {
+		direction = " DESC"
+	}
+	return column + direction + " NULLS LAST, id"
 }
 
 func (s *Store) ListTracks(ctx context.Context, q library.Query, offset, limit int) (library.Page, error) {

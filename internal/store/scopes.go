@@ -152,7 +152,7 @@ func (s *Store) Scope(ctx context.Context, id string) (library.Scope, error) {
 }
 
 func (s *Store) EditScope(ctx context.Context, id string, edit library.ScopeEdit) (library.Scope, error) {
-	if len(edit.Include)+len(edit.Exclude) > 1000 {
+	if len(edit.Include)+len(edit.Exclude) > 1000 || (edit.SelectMatching != nil && edit.Filter == nil) {
 		return library.Scope{}, library.ErrInvalid
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -169,6 +169,23 @@ func (s *Store) EditScope(ctx context.Context, id string, edit library.ScopeEdit
 			return library.Scope{}, library.ErrInvalid
 		}
 		query = *edit.Filter
+	}
+	membershipChanged := len(edit.Include)+len(edit.Exclude) > 0
+	if edit.SelectMatching != nil {
+		condition, args := s.sqlFilter(query)
+		command := "DELETE FROM selection_tracks WHERE selection_id=? AND track_id IN (SELECT id FROM tracks WHERE " + condition + ")"
+		if *edit.SelectMatching {
+			command = "INSERT OR IGNORE INTO selection_tracks(selection_id,track_id) SELECT ?,id FROM tracks WHERE " + condition
+		}
+		res, err := tx.ExecContext(ctx, command, append([]any{id}, args...)...)
+		if err != nil {
+			return library.Scope{}, err
+		}
+		changed, err := res.RowsAffected()
+		if err != nil {
+			return library.Scope{}, err
+		}
+		membershipChanged = membershipChanged || changed > 0
 	}
 	for _, track := range edit.Include {
 		if err = includeTrack(ctx, tx, id, query.View, track); err != nil {
@@ -187,7 +204,7 @@ func (s *Store) EditScope(ctx context.Context, id string, edit library.ScopeEdit
 	if _, err = tx.ExecContext(ctx, "UPDATE selections SET filter=?,modified_at=? WHERE id=?", string(filter), time.Now().Unix(), id); err != nil {
 		return library.Scope{}, err
 	}
-	if len(edit.Include)+len(edit.Exclude) > 0 {
+	if membershipChanged {
 		if err = advanceGeneration(ctx, tx); err != nil {
 			return library.Scope{}, err
 		}

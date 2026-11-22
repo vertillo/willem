@@ -210,3 +210,46 @@ test('ends the review queue without reopening the first row', async () => {
   });
   assert.deepEqual(await workspace.nextApproval('preview', 30, 'approved'), { preview, offset: 30, trackId: null });
 });
+
+test('selects and deselects filtered results without replacing the existing scope', async () => {
+  const requests = [];
+  const workspace = createWorkspace({
+    createScope: async () => { throw new Error('existing scope must be reused'); },
+    editScope: async (id, edit) => {
+      requests.push([id, edit.selectMatching, edit.filter.search]);
+      return { id, selected: edit.selectMatching ? 4 : 2, outsideFilter: 2 };
+    },
+  });
+  Object.assign(workspace.pages.inbox.selection, { id: 'scope', selected: 2, outsideFilter: 2 });
+  workspace.setFilter('inbox', 'query', 'Björk');
+  await workspace.selectAll('inbox', true);
+  assert.equal(workspace.pages.inbox.selection.selected, 4);
+  await workspace.selectAll('inbox', false);
+  assert.equal(workspace.pages.inbox.selection.selected, 2);
+  assert.deepEqual(requests, [['scope', true, 'Björk'], ['scope', false, 'Björk']]);
+});
+
+test('ignores stale selection counts when selecting all results', async () => {
+  let finish;
+  let started;
+  const pending = new Promise(resolve => started = resolve);
+  const workspace = createWorkspace({
+    createScope: ({ query }) => new Promise(resolve => {
+      assert.equal(query.search, 'old');
+      finish = () => resolve({ id: 'scope', selected: 3, outsideFilter: 0 });
+      started();
+    }),
+    editScope: async (id, { filter }) => {
+      assert.equal(filter.search, 'new');
+      return { id, selected: 3, outsideFilter: 2 };
+    },
+  });
+  workspace.setFilter('inbox', 'query', 'old');
+  const selecting = workspace.selectAll('inbox');
+  await pending;
+  workspace.setFilter('inbox', 'query', 'new');
+  const updating = workspace.updateScopeFilter('inbox');
+  finish();
+  await Promise.all([selecting, updating]);
+  assert.equal(workspace.pages.inbox.selection.outsideFilter, 2);
+});

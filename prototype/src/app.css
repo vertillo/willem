@@ -152,3 +152,41 @@ summary { cursor: pointer; }
 .selected-match { align-items: flex-start; gap: 4px; }
 .cover-pair > div { min-width: 0; align-items: flex-start; }
 .cover-pair .text-button { padding-inline: 0; text-align: start; }
+
+.track-scroll { --table-heading-height: 54px; }
+.track-scroll table { min-width: 920px; }
+.track-scroll .check-col { width: 76px; }
+.track-scroll :is(.album-col, .time-col, .status-col) { display: table-cell; }
+.track-scroll .title-col { width: auto; }
+.track-scroll .artist-col, .track-scroll .album-col, .track-scroll .genre-col { width: 106px; }
+.track-scroll .year-col { width: 56px; }
+.track-scroll .time-col { width: 77px; }
+.track-scroll .status-col { width: 112px; }
+.track-scroll .date-col { width: 124px; font-variant-numeric: tabular-nums; }
+.track-scroll :is(th, td).check-col { padding: 4px; text-align: center; }
+.track-scroll th .check-target { margin: auto; }
+.table-selection-count { display: block; font: 600 11px/1.15 var(--font-body); text-transform: none; }
+.table-selection-count span { display: block; margin-top: 3px; color: var(--muted); }
+.track-scroll .column-sort, .track-scroll .table-actions-trigger {
+  border: 0; background: transparent; padding: 3px; min-height: 44px; width: 100%; justify-content: flex-start; text-align: start;
+}
+.column-sort span { display: inline-flex; transform: rotate(-90deg); }
+.column-sort span.descending { transform: rotate(90deg); }
+.track-scroll .table-actions-trigger { justify-content: center; }
+.table-actions-menu:popover-open {
+  display: grid; padding: 6px; gap: 2px; margin: 4px 0; inset: auto;
+  border: var(--stroke); background: var(--surface); color: var(--text);
+  position-area: block-end span-inline-start; position-try-fallbacks: flip-block;
+}
+.table-actions-menu button { justify-content: flex-start; background: transparent; border-color: transparent; }
+.table-actions-menu button:hover { background: var(--soft); }
+@container (max-width: 930px) {
+  .track-scroll .actions-col { position: sticky; right: 0; }
+  .track-scroll td.actions-col { background: var(--surface); }
+  .track-scroll .selected td.actions-col { background: var(--selection); }
+  .track-scroll tbody tr:not(.spacer):hover td.actions-col { background: var(--soft); }
+}
+@media (max-width: 760px) {
+  .track-scroll .title-col { width: clamp(155px, 48vw, 220px); }
+  .track-scroll .actions-col { width: 64px; }
+}
