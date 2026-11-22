@@ -91,7 +91,7 @@ func Probe(ctx context.Context, file *os.File) (Metadata, error) {
 			tags["artist"] = values
 		}
 	}
-	for key, value := range map[string]int{"track": parsed.Track(), "tracktotal": parsed.TrackTotal(), "disc": parsed.Disc(), "disctotal": parsed.DiscTotal(), "year": parsed.Year()} {
+	for key, value := range map[string]int{"track": parsed.Track(), "tracktotal": parsed.TrackTotal(), "disc": parsed.Disc(), "disctotal": parsed.DiscTotal(), "year": releaseYear(parsed)} {
 		if value > 0 {
 			tags[key] = []string{strconv.Itoa(value)}
 		}
@@ -99,7 +99,7 @@ func Probe(ctx context.Context, file *os.File) (Metadata, error) {
 	if parsed.IsCompilation() {
 		tags["compilation"] = []string{"true"}
 	}
-	if date := parsed.CustomValue("DATE"); date != "" {
+	if date := parsed.CustomValue("DATE"); date != "" && (parsed.Container() != mtag.ContainerFLAC || len(date) > 4) {
 		tags["date"] = []string{date}
 	} else if tag := parsed.ID3v2(); tag != nil {
 		if date := tag.Text(id3v2.FrameRecordingTime); len(date) > 4 {

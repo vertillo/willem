@@ -134,22 +134,7 @@ func applyFields(file *mtag.File, fields map[string][]string) error {
 				file.RemoveCustom("COMMENT")
 			}
 			file.SetComment(value)
-		case "date":
-			if value == "" {
-				file.RemoveCustom("DATE")
-				if file.Container() == mtag.ContainerMP3 {
-					file.SetYear(file.Year())
-				}
-			} else {
-				file.SetCustomValues("DATE", value)
-			}
-			if len(value) >= 4 && fields["year"] == nil {
-				year, _ := strconv.Atoi(value[:4])
-				file.SetYear(year)
-			}
-		case "year":
-			year, _ := strconv.Atoi(value)
-			file.SetYear(year)
+		case "date", "year":
 		case "compilation":
 			if len(set) == 0 {
 				if err := file.RemoveField(mtag.FieldCompilation); err != nil {
@@ -167,6 +152,7 @@ func applyFields(file *mtag.File, fields map[string][]string) error {
 			return errors.New("unsupported tag field")
 		}
 	}
+	applyReleaseDate(file, fields)
 	if err := setNumberPair(file.SetTrack, file.Track(), file.TrackTotal(), fields, "track", "tracktotal"); err != nil {
 		return err
 	}
@@ -174,6 +160,54 @@ func applyFields(file *mtag.File, fields map[string][]string) error {
 		return err
 	}
 	return file.Err()
+}
+
+func applyReleaseDate(file *mtag.File, fields map[string][]string) {
+	dateValues, changeDate := fields["date"]
+	yearValues, changeYear := fields["year"]
+	if !changeDate && !changeYear {
+		return
+	}
+	date, year := file.CustomValue("DATE"), releaseYear(file)
+	if !changeDate && file.Container() == mtag.ContainerMP3 && date == "" {
+		if tag := file.ID3v2(); tag != nil && len(tag.Text(id3v2.FrameRecordingTime)) > 4 {
+			date = tag.Text(id3v2.FrameRecordingTime)
+		}
+	}
+	if changeDate {
+		date = cell(dateValues)
+		if len(date) >= 4 && !changeYear {
+			year, _ = strconv.Atoi(date[:4])
+		}
+	}
+	if changeYear {
+		year, _ = strconv.Atoi(cell(yearValues))
+	}
+	file.SetYear(year)
+	if file.Container() == mtag.ContainerFLAC {
+		if len(date) > 4 {
+			file.SetCustomValues("DATE", date)
+			nativeYear, _ := strconv.Atoi(date[:4])
+			if year != nativeYear {
+				file.SetCustomValues("YEAR", strconv.Itoa(year))
+			}
+		}
+		return
+	}
+	if date == "" {
+		file.RemoveCustom("DATE")
+	} else {
+		file.SetCustomValues("DATE", date)
+	}
+}
+
+func releaseYear(file *mtag.File) int {
+	if file.Container() == mtag.ContainerFLAC {
+		if year, err := strconv.Atoi(file.CustomValue("YEAR")); err == nil {
+			return year
+		}
+	}
+	return file.Year()
 }
 
 func setNumberPair(set func(int, int), index, total int, fields map[string][]string, key, totalKey string) error {

@@ -73,7 +73,7 @@ func (i *Item) AddCollision() {
 func (i Item) Ready() bool         { return len(i.Errors) == 0 }
 func (i Item) NeedsApproval() bool { return len(i.Errors) == 1 && i.Errors[0].Code == ApprovalRequired }
 func (i Item) BulkApprovable() bool {
-	return i.NeedsApproval() && i.Draft.CandidateID != "" && i.Draft.Provider != "Spotify" && len(i.Warnings) == 0
+	return i.NeedsApproval() && i.Draft.CandidateID != "" && len(i.Warnings) == 0
 }
 
 func BuildItem(before library.Track, draft library.Draft, operation, pattern, filename string) Item {
@@ -82,26 +82,14 @@ func BuildItem(before library.Track, draft library.Draft, operation, pattern, fi
 	if after.Tags == nil {
 		after.Tags = library.Tags{}
 	}
-	edit := audio.Edit{Set: map[string][]string{}, Clear: draft.Clear, CoverID: draft.CoverID}
+	set, clear := draft.TagChanges(before.Tags)
+	edit := audio.Edit{Set: set, Clear: clear, CoverID: draft.CoverID}
 	item := Item{ID: before.ID, Before: before, Stamp: before.Stamp, Draft: draft, Filename: filename, Errors: []Issue{}, Warnings: []Issue{}}
-	if draft.Provider == "Spotify" && draft.CandidateID != "" {
-		item.Warnings = append(item.Warnings, Issue{"REFERENCE_ONLY", "Spotify is shown as a reference. Apply tags from another source or enter them manually."})
-	} else {
-		for field, values := range draft.CandidateTags {
-			if allowedTag(field) && first(values) != "" {
-				edit.Set[field] = values
-			}
-		}
-	}
-	for field, values := range draft.Set {
-		edit.Set[field] = values
-	}
 	for field, values := range edit.Set {
 		after.Tags[field] = values
 	}
 	for _, field := range edit.Clear {
 		delete(after.Tags, field)
-		delete(edit.Set, field)
 	}
 	if edit.CoverID != nil {
 		after.CoverID = *edit.CoverID
@@ -182,11 +170,4 @@ func first(values []string) string {
 		return values[0]
 	}
 	return ""
-}
-
-func allowedTag(field string) bool {
-	return field != "" && !strings.ContainsRune(field, '|') && strings.Contains(
-		"|title|artist|albumartist|album|genre|date|year|track|tracktotal|disc|disctotal|composer|comment|compilation|musicbrainz_recording_id|musicbrainz_album_id|",
-		"|"+field+"|",
-	)
 }

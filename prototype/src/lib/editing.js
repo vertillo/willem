@@ -40,6 +40,9 @@ export function approvalSummary(tracks, drafts, ids, { individual = false } = {}
 
 export function effectiveTrack(track,draft=createDraft(track)) {
   const next=JSON.parse(JSON.stringify(track));
+  if (draft.replaceManagedTags && draft.candidate) {
+    for (const field of [...editableFields, 'musicbrainz_recording_id', 'musicbrainz_album_id']) delete next.tags[field];
+  }
   for(const [field,value] of Object.entries(draft.candidate?.tags||{}))
     if(value!==''&&value!==null&&value!==undefined) next.tags[field]=value;
   Object.assign(next.tags,draft.overrides);

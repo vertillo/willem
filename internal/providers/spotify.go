@@ -51,10 +51,11 @@ func (p *Spotify) auth(ctx context.Context) (http.Header, error) {
 type spotifyName struct{ Name string }
 type spotifyImage struct{ URL string }
 type spotifyAlbum struct {
-	ID, Name, ReleaseDate string
-	Images                []spotifyImage
-	Artists               []spotifyName
-	Tracks                struct {
+	ID, Name    string
+	ReleaseDate string `json:"release_date"`
+	Images      []spotifyImage
+	Artists     []spotifyName
+	Tracks      struct {
 		Items []spotifyTrack
 		Next  string
 	}
@@ -76,12 +77,27 @@ func (t spotifyTrack) candidate() Candidate {
 		c.SourceURL = "https://open.spotify.com/track/" + url.PathEscape(t.ID)
 	}
 	c.Tags = tags(t.Name, "", "")
+	if t.TrackNumber > 0 {
+		c.Tags["track"] = []string{strconv.Itoa(t.TrackNumber)}
+	}
+	if t.DiscNumber > 0 {
+		c.Tags["disc"] = []string{strconv.Itoa(t.DiscNumber)}
+	}
 	for _, artist := range t.Artists {
 		c.Tags["artist"] = append(c.Tags["artist"], artist.Name)
 	}
 	if t.Album != nil {
 		c.ReleaseID = t.Album.ID
 		c.Tags["album"] = []string{t.Album.Name}
+		if len(t.Album.Artists) > 0 {
+			c.Tags["albumartist"] = []string{t.Album.Artists[0].Name}
+		}
+		if len(t.Album.ReleaseDate) >= 4 {
+			c.Tags["year"] = []string{t.Album.ReleaseDate[:4]}
+			if len(t.Album.ReleaseDate) > 4 {
+				c.Tags["date"] = []string{t.Album.ReleaseDate}
+			}
+		}
 		if len(t.Album.Images) > 0 {
 			c.ArtworkURL = t.Album.Images[0].URL
 		}

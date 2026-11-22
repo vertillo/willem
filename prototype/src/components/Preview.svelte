@@ -37,7 +37,7 @@
       {#each item.warnings as warning}<p class="message warning">{warning.message}</p>{/each}
       <div class="diff-scroll"><table class="diff-table"><thead><tr><th>Field</th><th>Current</th><th>Proposed</th></tr></thead><tbody>
         {#each Object.keys({...item.before.tags,...item.after.tags}) as field}
-          <tr class:changed={different(item.before.tags[field],item.after.tags[field])}><th>{labels[field]||field}</th><td>{text(item.before.tags[field])}</td><td>{text(item.after.tags[field])}{#if drafts[item.id]?.overrides?.[field]!==undefined}<span class="small override-note">Manual override</span>{/if}</td></tr>
+          <tr class:changed={different(item.before.tags[field],item.after.tags[field])}><th>{labels[field]||field}</th><td>{text(item.before.tags[field])}</td><td>{item.before.tags[field] !== undefined && item.after.tags[field] === undefined ? 'Remove tag' : text(item.after.tags[field])}{#if drafts[item.id]?.overrides?.[field]!==undefined}<span class="small override-note">Manual override</span>{/if}</td></tr>
         {/each}
         <tr class:changed={item.coverChange ? item.coverChange !== 'unchanged' : different(item.before.cover,item.after.cover)}>
           <th>Cover</th>

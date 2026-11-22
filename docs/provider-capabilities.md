@@ -9,10 +9,7 @@ The opt-in live check exercised catalog search and release track lists with a pu
 | Deezer | Verified without credentials | Verified without credentials | The release includes an artwork URL |
 | Discogs | Verified with personal token | Verified | The release includes an artwork URL |
 
-Search results expire after 24 hours, with hourly pruning. Spotify results are references with attribution and a source link. MusicBrainz, Deezer and Discogs can propose tags. The cover picker allows an explicit Cover Art Archive selection where the user has permission. Spotify, Deezer and Discogs covers are shown as references. Uploading a local cover is available for every writable track.
-
-
-Pasting a Spotify track or album link displays the Spotify reference and searches the enabled tag sources using the local file’s metadata or the search text entered by the user. The Spotify result helps compare versions in Willem. Choose a proposal from an applicable catalog to populate the draft. Sections II.4 of the Developer Policy and IV.3 of the Developer Terms cover attribution and storage. The current review found no explicit permission for permanently writing API-supplied Spotify metadata to local audio files.
+Search results expire after 24 hours, with hourly pruning. MusicBrainz, Spotify, Deezer and Discogs can propose tags. A direct track or album link searches that catalog. Applying a proposal replaces the managed tags with those from the chosen edition, with manual edits taking precedence.
 
 - [Cover Art Archive usage guidance](https://musicbrainz.org/doc/Cover_Art_Archive)
 - [MusicBrainz API and rate limits](https://musicbrainz.org/doc/MusicBrainz_API)

@@ -209,15 +209,14 @@ func (s *Store) ScopeValues(ctx context.Context, id string) (map[string]library.
 			if err = json.Unmarshal([]byte(content.String), &draft); err != nil {
 				return nil, err
 			}
-			if base.Valid && base.Int64 == revision {
-				for field, value := range draft.CandidateTags {
-					tags[field] = value
-				}
+			if !base.Valid || base.Int64 != revision {
+				draft.CandidateID = ""
 			}
-			for field, value := range draft.Set {
+			set, clear := draft.TagChanges(tags)
+			for field, value := range set {
 				tags[field] = value
 			}
-			for _, field := range draft.Clear {
+			for _, field := range clear {
 				delete(tags, field)
 			}
 		}

@@ -199,9 +199,6 @@ func (s *Store) PickCandidate(ctx context.Context, track, id, key string, revisi
 		if item.Candidate.Key() != key {
 			continue
 		}
-		if item.Candidate.Source == "Spotify" {
-			return draft, library.ErrInvalid
-		}
 		draft.CandidateID = key
 		draft.CandidateJobID = id
 		draft.Provider = item.Candidate.Source

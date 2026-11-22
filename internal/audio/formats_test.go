@@ -289,3 +289,36 @@ func TestLimitDownloadedArtworkPreservesOriginalAndFitsSettings(t *testing.T) {
 		t.Fatalf("limits not enforced: %dx%d %d bytes %v", art.Width, art.Height, len(art.Data), err)
 	}
 }
+
+func TestRewriteReleaseDateAndNumberPairs(t *testing.T) {
+	for _, ext := range []string{"mp3", "flac", "m4a"} {
+		t.Run(ext, func(t *testing.T) {
+			source := openFixture(t, "original."+ext)
+			rewrite := func(source *os.File, edit Edit) *os.File {
+				t.Helper()
+				next, err := os.CreateTemp(t.TempDir(), "edited-*."+ext)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { next.Close() })
+				if err := Rewrite(t.Context(), source, next, edit); err != nil {
+					t.Fatal(err)
+				}
+				return next
+			}
+			first := rewrite(source, Edit{Set: map[string][]string{
+				"date": {"2012-10-23"}, "year": {"2012"}, "track": {"2"}, "tracktotal": {"13"},
+			}})
+			got, err := Probe(t.Context(), first)
+			if err != nil || cell(got.Tags["date"]) != "2012-10-23" || cell(got.Tags["year"]) != "2012" {
+				t.Fatalf("date and year: %+v, %v", got.Tags, err)
+			}
+			second := rewrite(first, Edit{Clear: []string{"date", "tracktotal"}})
+			got, err = Probe(t.Context(), second)
+			if err != nil || len(got.Tags["date"]) != 0 || cell(got.Tags["year"]) != "2012" ||
+				len(got.Tags["tracktotal"]) != 0 || cell(got.Tags["track"]) != "2" {
+				t.Fatalf("paired fields: %+v, %v", got.Tags, err)
+			}
+		})
+	}
+}

@@ -23,12 +23,9 @@
   const advanced=[['albumartist','Album artist'],['date','Release date'],['track','Track number'],['tracktotal','Total tracks'],['disc','Disc number'],['disctotal','Total discs'],['composer','Composer'],['comment','Comment']];
   function duration(seconds) { if (!seconds) return '—'; return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'); }
   function change(field,value,clear=false){onChange({ids:bulk?editor.ids:[track.id],field,value,clear});}
-  const isSpotifyLink = value => /^https:\/\/open\.spotify\.com\//i.test(value);
-  let spotifyReference=$derived(candidates.some(candidate => candidate.provider === 'Spotify') && isSpotifyLink(lookup?.sourceUrl || ''));
   function find(){
     tab='matches';
-    if (spotifyReference) onSearch?.([track.id], query, false, false, 'single', lookup.sourceUrl);
-    else onSearch?.(bulk?editor.ids:[track.id],query);
+    onSearch?.(bulk?editor.ids:[track.id],query);
   }
   function labelValue(field){return values[field]?.mixed?'':(values[field]?.value??'');}
   function selectTrack(id){
@@ -95,7 +92,7 @@
       <form class="candidate-search source-lookup" onsubmit={event=>{
         event.preventDefault();
         const link = sourceUrl.trim();
-        onSearch([track.id], isSpotifyLink(link) ? query : '', false, false, 'single', link);
+        onSearch([track.id], '', false, false, 'single', link);
       }}>
         <label for="source-link">Paste track or release link</label>
         <input id="source-link" type="url" autocomplete="off" maxlength="2048" bind:value={sourceUrl} placeholder="https://…" required/>
@@ -112,12 +109,8 @@
       </div>
     {/if}
     {#if !searching&&!lookup?.error&&search?.candidatesById?.[track.id]&&candidates.length===0}<div class="empty compact"><h3>No matches found</h3><p>You can try another search or edit tags manually.</p><button onclick={()=>tab='edit'}>Edit manually</button></div>{/if}
-    {#if spotifyReference}
-      <p class="small">{candidates.some(candidate => candidate.provider !== 'Spotify') ? 'Compare the Spotify reference with the tag proposals below.' : 'No applicable tags found. Refine the title or artist to search the other catalogs again.'}</p>
-    {/if}
     <div class="candidates">{#each candidates as candidate}
       {@const selectedMatch = draft?.candidate?.id === candidate.id}
-      {@const reference = production && candidate.provider === 'Spotify'}
       <article class="candidate" class:chosen={selectedMatch}>
         <div class="match-details">
           {#if production && candidate.cover}<Artwork {track} cover={candidate.cover} label={candidate.provider + ' cover'}/>{/if}
@@ -127,8 +120,7 @@
         {#if candidate.position}<span class="small">{#if candidate.disc}Disc {candidate.disc} · {/if}Track {candidate.position}</span>{/if}
         {#if matchNeedsReview(track,candidate)}<span class="warning">Different duration · review this version</span>{/if}
         <div class="match-actions">
-          {#if reference}<span class="small">Reference only</span>
-          {:else}<button class="text-button candidate-state" aria-pressed={selectedMatch} onclick={()=>onPick(track.id,candidate)}>{selectedMatch ? 'Selected proposal' : 'Use this match'}</button>{/if}
+          <button class="text-button candidate-state" aria-pressed={selectedMatch} onclick={()=>onPick(track.id,candidate)}>{selectedMatch ? 'Selected proposal' : 'Use this match'}</button>
           {#if production && candidate.sourceUrl}<a class="small" href={candidate.sourceUrl} target="_blank" rel="noreferrer">Open on {candidate.provider}</a>{/if}
           {#if production && candidate.cover}
             {#if candidate.provider === 'MusicBrainz' && onProviderCover}

@@ -1,6 +1,7 @@
 package changes
 
 import (
+	"slices"
 	"testing"
 
 	"willem/internal/library"
@@ -41,5 +42,30 @@ func TestPatternAndCollisions(t *testing.T) {
 	item.AddCollision()
 	if item.NeedsApproval() || item.Ready() {
 		t.Fatal("collision did not block individual approval")
+	}
+}
+
+func TestCandidateReplacesManagedTagsWithManualPrecedence(t *testing.T) {
+	track := exampleTrack()
+	track.Tags["genre"] = []string{"Old genre"}
+	track.Tags["private"] = []string{"Keep"}
+	draft := library.Draft{
+		CandidateID: "spotify/recording/album", Provider: "Spotify",
+		CandidateTags: library.Tags{"title": {"Spotify title"}, "artist": {"Spotify artist"}, "genre": {" "}, "album": {"Release"}},
+		Set:           library.Tags{"artist": {"My artist"}},
+		Clear:         []string{"album"},
+	}
+	item := BuildItem(track, draft, Move, "{artist} - {title}", "")
+	if item.After.RelativePath != "My artist - Spotify title.flac" ||
+		!slices.Equal(item.After.Tags["private"], []string{"Keep"}) ||
+		!slices.Contains(item.Edit.Clear, "comment") || !slices.Contains(item.Edit.Clear, "genre") ||
+		len(item.After.Tags["genre"]) != 0 || len(item.After.Tags["album"]) != 0 {
+		t.Fatalf("unexpected replacement: %+v", item)
+	}
+	draft.CandidateID = "other/recording/album"
+	draft.CandidateTags = library.Tags{"title": {"Other title"}, "albumartist": {"Other artist"}}
+	item = BuildItem(track, draft, Move, "{artist} - {title}", "")
+	if item.After.RelativePath != "My artist - Other title.flac" || len(item.After.Tags["album"]) != 0 {
+		t.Fatalf("old candidate carried over or override lost: %+v", item)
 	}
 }

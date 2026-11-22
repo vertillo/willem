@@ -208,6 +208,7 @@ export function presentPreviewItem(item) {
 export function presentDraft(draft) {
   return {
     ...createDraft({ id: draft.trackId }),
+    replaceManagedTags: true,
     overrides: Object.fromEntries(Object.entries(draft.set || {}).map(([field, value]) => [
       field, field === 'compilation' ? value[0] === 'true' : value.join('; '),
     ])),

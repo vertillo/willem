@@ -3,6 +3,7 @@ package library
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -111,6 +112,32 @@ type Draft struct {
 	ApprovedRevision    int64    `json:"approvedRevision,omitempty"`
 }
 
+// TagChanges returns the complete edit for the selected candidate and manual overrides.
+func (d Draft) TagChanges(original Tags) (Tags, []string) {
+	set := Tags{}
+	clear := slices.Clone(d.Clear)
+	if d.CandidateID != "" {
+		for _, field := range strings.Split(managedTags, "|") {
+			values := d.CandidateTags[field]
+			if len(values) > 0 && strings.TrimSpace(values[0]) != "" {
+				set[field] = values
+			} else if len(original[field]) > 0 && d.Set[field] == nil && !slices.Contains(clear, field) {
+				clear = append(clear, field)
+			}
+		}
+	}
+	for field, values := range d.Set {
+		set[field] = values
+	}
+	for _, field := range clear {
+		delete(set, field)
+	}
+	return set, clear
+}
+
+const editableTags = "title|artist|albumartist|album|genre|date|year|track|tracktotal|disc|disctotal|composer|comment|compilation"
+const managedTags = editableTags + "|musicbrainz_recording_id|musicbrainz_album_id"
+
 type DraftPatch struct {
 	TrackRevision int64    `json:"trackRevision"`
 	Version       int64    `json:"version"`
@@ -121,9 +148,8 @@ type DraftPatch struct {
 }
 
 func (p DraftPatch) Valid() bool {
-	const editable = "|title|artist|albumartist|album|genre|date|year|track|tracktotal|disc|disctotal|composer|comment|compilation|"
 	validField := func(field string) bool {
-		return field != "" && !strings.ContainsRune(field, '|') && strings.Contains(editable, "|"+field+"|")
+		return field != "" && !strings.ContainsRune(field, '|') && strings.Contains("|"+editableTags+"|", "|"+field+"|")
 	}
 	for field, values := range p.Set {
 		if !validField(field) || len(values) == 0 || len(values) > 32 {
