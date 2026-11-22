@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"unicode"
 
 	"willem/internal/audio"
@@ -78,21 +79,59 @@ func (i Item) BulkApprovable() bool {
 	return i.NeedsApproval() && i.Draft.CandidateID != "" && len(i.Warnings) == 0
 }
 
-func BuildPreviewItem(track library.Track, draft library.Draft, operation, pattern, filename string, occupied Occupied) (Item, error) {
+const (
+	readAccess           = 4
+	writeAndSearchAccess = 3
+)
+
+func BuildPreviewItem(track library.Track, draft library.Draft, operation, pattern, filename string, occupied Occupied, inboxRoot string) Item {
 	item := BuildItem(track, draft, operation, pattern, filename)
-	if occupied != nil && (item.Ready() || item.NeedsApproval()) && (item.After.Root != track.Root || item.After.RelativePath != track.RelativePath) {
-		exists, err := occupied(item.After.RelativePath)
-		if err != nil {
-			return item, err
+	if item.Ready() || item.NeedsApproval() {
+		if operation == Move && inboxRoot != "" {
+			if issue := moveSourceIssue(inboxRoot, track); issue != "" {
+				item.issue("SOURCE_UNAVAILABLE", issue)
+				return item
+			}
 		}
-		if exists {
-			item.AddCollision()
+		if occupied != nil && (item.After.Root != track.Root || item.After.RelativePath != track.RelativePath) {
+			exists, err := occupied(item.After.RelativePath)
+			if err != nil {
+				item.issue("DESTINATION_UNAVAILABLE", "Music library is unavailable or not writable.")
+			} else if exists {
+				item.AddCollision()
+			}
 		}
 	}
-	return item, nil
+	return item
+}
+
+func moveSourceIssue(inboxRoot string, track library.Track) string {
+	dir, err := os.OpenRoot(inboxRoot)
+	if err != nil {
+		return "Could not access Inbox."
+	}
+	defer dir.Close()
+	info, err := dir.Lstat(track.RelativePath)
+	if err != nil || !info.Mode().IsRegular() {
+		return "Source file is missing or unreadable. Rescan Inbox."
+	}
+	if track.Stamp != (library.FileStamp{}) && track.Stamp != library.Stamp(info) {
+		return "Source file changed. Rescan Inbox before moving."
+	}
+	path := filepath.Join(inboxRoot, track.RelativePath)
+	if syscall.Access(path, readAccess) != nil {
+		return "Source file is unreadable."
+	}
+	if syscall.Access(filepath.Dir(path), writeAndSearchAccess) != nil {
+		return "Source folder is not writable."
+	}
+	return ""
 }
 
 func DestinationOccupied(root, path string) (bool, error) {
+	if err := syscall.Access(root, writeAndSearchAccess); err != nil {
+		return false, err
+	}
 	dir, err := os.OpenRoot(root)
 	if err != nil {
 		return false, err

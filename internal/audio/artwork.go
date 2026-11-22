@@ -7,8 +7,9 @@ import (
 	"image/color"
 	"image/draw"
 	"image/jpeg"
-	_ "image/png"
+	"image/png"
 	"os"
+	"slices"
 
 	"github.com/tommyo123/mtag"
 	imagedraw "golang.org/x/image/draw"
@@ -26,6 +27,22 @@ type Artwork struct {
 	MIME          string
 	Width, Height int
 	Data          []byte
+}
+
+func (art Artwork) ForFormat(format string) (Artwork, error) {
+	if format != "M4A" || art.MIME != "image/webp" {
+		return art, nil
+	}
+	// MP4 cover atoms support JPEG and PNG, so preserve the WebP pixels as PNG.
+	decoded, _, err := image.Decode(bytes.NewReader(art.Data))
+	if err != nil {
+		return Artwork{}, err
+	}
+	var output bytes.Buffer
+	if err = png.Encode(&output, decoded); err != nil {
+		return Artwork{}, err
+	}
+	return DisplayArtwork(output.Bytes())
 }
 
 func ValidateArtwork(data []byte) (Artwork, error) {
@@ -128,27 +145,58 @@ func EmbeddedArtwork(file *os.File) (Artwork, error) {
 
 // VerifyFrontArtwork checks the staged container against the chosen front image or removal.
 func VerifyFrontArtwork(file *os.File, expected *Artwork) error {
-	parsed, err := openArtworkSource(file)
+	front, err := frontArtworkData(file)
 	if err != nil {
 		return err
 	}
+	if expected == nil && len(front) == 0 || expected != nil && len(front) == 1 && bytes.Equal(front[0], expected.Data) {
+		return nil
+	}
+	return errors.New("the embedded front cover does not match the approved edit")
+}
+
+func VerifyPreservedFrontArtwork(source, staged *os.File) error {
+	before, err := frontArtworkData(source)
+	if err != nil {
+		return err
+	}
+	after, err := frontArtworkData(staged)
+	if err != nil {
+		return err
+	}
+	if !slices.EqualFunc(before, after, bytes.Equal) {
+		return errors.New("the original front artwork changed")
+	}
+	return nil
+}
+
+func frontArtworkData(file *os.File) ([][]byte, error) {
+	parsed, err := openArtworkSource(file)
+	if err != nil {
+		return nil, err
+	}
 	defer parsed.Close()
-	count, total := 0, 0
+	var count, total int
 	for _, pic := range parsed.ImageSummaries() {
 		if pic.Type == mtag.PictureCoverFront {
 			count++
 		}
-		total += int(pic.Size)
+		total += pic.Size
 	}
-	if expected == nil && count == 0 {
-		return nil
+	if count == 0 {
+		return nil, nil
 	}
-	if expected != nil && count == 1 && total <= 64*1024*1024 {
-		for _, pic := range parsed.Images() {
-			if pic.Type == mtag.PictureCoverFront && bytes.Equal(pic.Data, expected.Data) {
-				return nil
-			}
+	if total > 64*1024*1024 {
+		return nil, errors.New("embedded artwork exceeds the total decoding limit")
+	}
+	front := make([][]byte, 0, count)
+	for _, pic := range parsed.Images() {
+		if pic.Type == mtag.PictureCoverFront {
+			front = append(front, pic.Data)
 		}
 	}
-	return errors.New("the embedded front cover does not match the approved edit")
+	if len(front) != count {
+		return nil, errors.New("could not read the embedded front artwork")
+	}
+	return front, nil
 }

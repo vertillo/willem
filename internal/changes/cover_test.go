@@ -2,6 +2,7 @@ package changes_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"image"
 	"image/png"
 	"os"
@@ -16,12 +17,13 @@ import (
 
 func TestReviewCoverIDMatchesAfterMove(t *testing.T) {
 	for _, format := range []string{"mp3", "flac", "m4a"} {
-		t.Run(format, func(t *testing.T) { reviewCoverMove(t, format, false) })
+		t.Run(format, func(t *testing.T) { reviewCoverMove(t, format, false, false) })
 	}
-	t.Run("tampered", func(t *testing.T) { reviewCoverMove(t, "flac", true) })
+	t.Run("tampered", func(t *testing.T) { reviewCoverMove(t, "flac", true, false) })
+	t.Run("m4a with WebP", func(t *testing.T) { reviewCoverMove(t, "m4a", false, true) })
 }
 
-func reviewCoverMove(t *testing.T, format string, tampered bool) {
+func reviewCoverMove(t *testing.T, format string, tampered, webp bool) {
 	t.Helper()
 	ctx := t.Context()
 	base := t.TempDir()
@@ -62,6 +64,12 @@ func reviewCoverMove(t *testing.T, format string, tampered bool) {
 	data, err := audio.LimitDownloadedArtwork(original.Bytes(), 1000, 256*1024)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if webp {
+		data, err = base64.StdEncoding.DecodeString("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA")
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	covers := audio.CoverStore{Dir: filepath.Join(roots.Data, "covers")}
 	coverID, err := covers.Save(data)
@@ -122,6 +130,22 @@ func reviewCoverMove(t *testing.T, format string, tampered bool) {
 	}
 	defer file.Close()
 	art, err := audio.EmbeddedArtwork(file)
+	if webp {
+		if err != nil || art.MIME != "image/png" || art.Width != 1 || art.Height != 1 {
+			t.Fatalf("M4A cover must have native PNG encoding: %+v, %v", art, err)
+		}
+		want, _, err := image.Decode(bytes.NewReader(data))
+		got, _, readErr := image.Decode(bytes.NewReader(art.Data))
+		if err != nil || readErr != nil {
+			t.Fatalf("could not decode the images: %v, %v", err, readErr)
+		}
+		rr, rg, rb, ra := want.At(0, 0).RGBA()
+		gr, gg, gb, ga := got.At(0, 0).RGBA()
+		if rr != gr || rg != gg || rb != gb || ra != ga {
+			t.Fatal("lossless format conversion changed the image")
+		}
+		return
+	}
 	if err != nil || art.Width != 1000 || !bytes.Equal(art.Data, data) {
 		t.Fatalf("embedded cover differs: %v", err)
 	}

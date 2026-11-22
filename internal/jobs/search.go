@@ -68,10 +68,11 @@ func NewSearch(ctx context.Context, db SearchStore, sources map[string]providers
 
 func (s *Search) Start(ctx context.Context, request SearchRequest) (Job, error) {
 	if request.SourceURL != "" {
-		if _, err := providers.ParseCatalogLink(request.SourceURL); err != nil {
+		link, err := providers.ParseCatalogLink(request.SourceURL)
+		if err != nil {
 			return Job{}, err
 		}
-		if request.Query != "" {
+		if link.Source != "Spotify" && request.Query != "" {
 			return Job{}, library.ErrInvalid
 		}
 	}

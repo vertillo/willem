@@ -260,12 +260,14 @@
         {#each visible as {track,index} (track?.id ?? index)}
           {#if track}
           {@const trackTitle = track.tags.title || track.path.split('/').at(-1)}
+          {@const status = remote ? track.status : reviewById[track.id]?.status}
+          {@const reason = remote ? track.statusReason : reviewById[track.id]?.reason}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (The checkbox is the keyboard-accessible selection control.) -->
           <tr data-track-id={track.id} class:selectable={!scale && !selectionLocked} class:selected={selection.ids.includes(track.id)} aria-rowindex={index+2}
             onclick={event=>{if(!scale && !event.target.closest('button, label, input, dialog, [popover]')) toggle(track.id);}}>
             <td class="check-col"><label class="check-target"><input id={'track-select-'+track.id} type="checkbox" aria-label={'Select '+trackTitle} checked={selection.ids.includes(track.id)} onchange={()=>toggle(track.id)} disabled={scale || selectionLocked}/></label></td>
-            <td><div class="track-info"><Artwork {track}/><div class="track-copy"><strong class="track-title" title={trackTitle}>{trackTitle}</strong><span>{track.tags.artist||'Unknown artist'}<span class="phone-meta"> · {track.format}</span></span>{#if inbox}<span class="inline-track-status">{labels[(remote?track.status:reviewById[track.id]?.status)]}</span>{/if}</div></div></td>
-            <td class="album-col"><span title={track.tags.album}>{track.tags.album||'No album'}</span></td><td class="time-col">{duration(track.duration)}</td>{#if inbox}<td class="status-col"><span class={'status '+(remote?track.status:reviewById[track.id]?.status)}>{labels[(remote?track.status:reviewById[track.id]?.status)]}</span>{#if (remote?track.statusReason:reviewById[track.id]?.reason)}<span class="status-reason" title={remote?track.statusReason:reviewById[track.id].reason}>{remote?track.statusReason:reviewById[track.id].reason}</span>{/if}</td>{/if}
+            <td><div class="track-info"><Artwork {track}/><div class="track-copy"><strong class="track-title" title={trackTitle}>{trackTitle}</strong><span>{track.tags.artist||'Unknown artist'}<span class="phone-meta"> · {track.format}</span></span>{#if inbox}<span class="inline-track-status" title={reason}>{labels[status]}{reason ? ` · ${reason}` : ''}</span>{/if}</div></div></td>
+            <td class="album-col"><span title={track.tags.album}>{track.tags.album||'No album'}</span></td><td class="time-col">{duration(track.duration)}</td>{#if inbox}<td class="status-col"><span class={'status '+status}>{labels[status]}</span>{#if reason}<span class="status-reason" title={reason}>{reason}</span>{/if}</td>{/if}
             {#if !scale}
               <td class="actions-col">
                 <div class="row-actions">

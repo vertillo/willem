@@ -443,11 +443,11 @@
           if (entries[0].mode === 'scope') {
             const info = await api.scopeTracks(id, 0, 1);
             await api.patchScope(id, { ...patch, generation: info.generation });
-            if (editor?.scopeId === id) editor.draft = await api.draft(editor.id);
+            if (editor?.scopeId === id) reflectArtworkDraft(editor, await api.draft(editor.id));
           } else {
             const before = editor?.id === id ? editor.draft : await api.draft(id);
             const after = await api.patchDraft(id, { ...patch, trackRevision: before.trackRevision, version: before.version });
-            if (editor?.id === id) editor.draft = after;
+            if (editor?.id === id) reflectArtworkDraft(editor, after);
           }
           byID.delete(id);
         }
@@ -636,6 +636,12 @@
     return update;
   }
 
+  function reflectArtworkDraft(current, draft) {
+    current.draft = draft;
+    const { cover, catalogCover } = presentDraft(draft);
+    drafts[current.id] = { ...drafts[current.id], cover, catalogCover };
+  }
+
   async function prepareCover(current, before) {
     const { trackRevision, version, candidateId } = before;
     if (current.coverPreparing === version) return;
@@ -643,18 +649,18 @@
     try {
       const next = await api.prepareCover(current.id, { trackRevision, version, candidateId });
       if (editor === current && current.draft.version === version) {
-        current.draft = next;
-        const presented = presentDraft(next);
-        drafts[current.id] = { ...drafts[current.id], cover: presented.cover, catalogCover: presented.catalogCover };
+        reflectArtworkDraft(current, next);
       }
       revision++;
     } catch (err) {
       if (err.status === 409 && editor === current && current.draft.version === version) {
         const latest = await api.draft(current.id).catch(() => null);
         if (latest && editor === current && current.draft.version === version) {
-          current.draft = latest;
-          const presented = presentDraft(latest);
-          drafts[current.id] = { ...drafts[current.id], cover: presented.cover, catalogCover: presented.catalogCover };
+          if (latest.candidateId === candidateId) reflectArtworkDraft(current, latest);
+          else {
+            current.draft = latest;
+            drafts[current.id] = presentDraft(latest);
+          }
           revision++;
         }
       }

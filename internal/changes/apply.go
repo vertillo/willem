@@ -258,13 +258,24 @@ func (e *Engine) applyOne(ctx context.Context, job string, record Record) error 
 				_ = to.Remove(tempName)
 				return e.fail(ctx, job, record, "COVER_UNAVAILABLE", "The approved cover is missing or invalid. Choose the cover again.")
 			}
+			cover, coverErr = cover.ForFormat(record.Item.Before.Format)
+			if coverErr != nil {
+				_ = to.Remove(tempName)
+				return e.fail(ctx, job, record, "COVER_UNAVAILABLE", "The approved cover cannot be embedded in this format. Choose a smaller PNG or JPEG.")
+			}
 			edit.Cover = &cover
 		}
 		if err == nil {
 			err = audio.Rewrite(ctx, source, temp, edit)
 		}
-		if err == nil && edit.CoverID != nil {
-			if coverErr := audio.VerifyFrontArtwork(temp, edit.Cover); coverErr != nil {
+		if err == nil {
+			var coverErr error
+			if edit.CoverID != nil {
+				coverErr = audio.VerifyFrontArtwork(temp, edit.Cover)
+			} else if record.Item.Before.CoverID != "" {
+				coverErr = audio.VerifyPreservedFrontArtwork(source, temp)
+			}
+			if coverErr != nil {
 				_ = to.Remove(tempName)
 				return e.fail(ctx, job, record, "COVER_MISMATCH", "The written cover differs from the approved edit. The source file was preserved.")
 			}
@@ -355,7 +366,9 @@ func (e *Engine) applyOne(ctx context.Context, job string, record Record) error 
 	after.Stamp = record.PublishedStamp
 	after.Tags = metadata.Tags
 	after.DurationMS = metadata.DurationMS
-	if metadata.HasCover {
+	if record.Item.Edit.CoverID != nil && *record.Item.Edit.CoverID == "" {
+		after.CoverID = ""
+	} else if metadata.HasCover {
 		if len(after.CoverID) == 2*sha256.Size {
 			if art, err := audio.EmbeddedArtwork(file); err == nil {
 				sum := sha256.Sum256(art.Data)

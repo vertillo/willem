@@ -26,7 +26,7 @@ func init() {
 			return transform(text), nil
 		})
 	}
-	sqlite.MustRegisterScalarFunction("willem_move_issue", 8, moveIssue)
+	sqlite.MustRegisterScalarFunction("willem_move_issue", 13, moveIssue)
 }
 
 func moveIssue(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
@@ -38,8 +38,14 @@ func moveIssue(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, er
 	draftJSON, _ := args[5].(string)
 	pattern, _ := args[6].(string)
 	libraryRoot, _ := args[7].(string)
+	inboxRoot, _ := args[8].(string)
+	size, _ := args[9].(int64)
+	mtime, _ := args[10].(int64)
+	device, _ := args[11].(int64)
+	inode, _ := args[12].(int64)
 
-	track := library.Track{Root: "inbox", RelativePath: path, Revision: revision, Writable: writable != 0, ProbeError: probeError}
+	track := library.Track{Root: "inbox", RelativePath: path, Revision: revision, Writable: writable != 0, ProbeError: probeError,
+		Stamp: library.FileStamp{Size: size, ModifiedNS: mtime, Device: uint64(device), Inode: uint64(inode)}}
 	if err := json.Unmarshal([]byte(tags), &track.Tags); err != nil {
 		return nil, err
 	}
@@ -54,10 +60,7 @@ func moveIssue(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, er
 	if libraryRoot != "" {
 		occupied = func(path string) (bool, error) { return changes.DestinationOccupied(libraryRoot, path) }
 	}
-	item, err := changes.BuildPreviewItem(track, draft, changes.Move, pattern, "", occupied)
-	if err != nil {
-		return "Could not check the destination in Music library.", nil
-	}
+	item := changes.BuildPreviewItem(track, draft, changes.Move, pattern, "", occupied, inboxRoot)
 	for _, issue := range item.Errors {
 		if issue.Code != changes.ApprovalRequired {
 			return issue.Message, nil
@@ -74,7 +77,7 @@ func (s *Store) reviewIssueSQL() string {
 	return "CASE WHEN root='inbox' THEN willem_move_issue(relative_path,tags,revision,writable,probe_error," +
 		"(SELECT content FROM drafts WHERE track_id=tracks.id)," +
 		"COALESCE((SELECT content->>'$.pattern' FROM settings WHERE slot=1)," + sqlText(library.DefaultSettings.Pattern) + ")," +
-		sqlText(s.libraryRoot) + ") ELSE '' END"
+		sqlText(s.roots.Library) + "," + sqlText(s.roots.Inbox) + ",size,modified_ns,device,inode) ELSE '' END"
 }
 
 func (s *Store) reviewStatusSQL() string {

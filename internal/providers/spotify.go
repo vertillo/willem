@@ -53,6 +53,8 @@ type spotifyImage struct{ URL string }
 type spotifyAlbum struct {
 	ID, Name    string
 	ReleaseDate string `json:"release_date"`
+	AlbumType   string `json:"album_type"`
+	TotalTracks int    `json:"total_tracks"`
 	Images      []spotifyImage
 	Artists     []spotifyName
 	Tracks      struct {
@@ -89,6 +91,12 @@ func (t spotifyTrack) candidate() Candidate {
 	if t.Album != nil {
 		c.ReleaseID = t.Album.ID
 		c.Tags["album"] = []string{t.Album.Name}
+		if t.Album.TotalTracks > 0 {
+			c.Tags["tracktotal"] = []string{strconv.Itoa(t.Album.TotalTracks)}
+		}
+		if t.Album.AlbumType == "compilation" {
+			c.Tags["compilation"] = []string{"true"}
+		}
 		if len(t.Album.Artists) > 0 {
 			c.Tags["albumartist"] = []string{t.Album.Artists[0].Name}
 		}

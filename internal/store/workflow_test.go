@@ -414,7 +414,7 @@ func TestInboxStatusTracksMoveIssuesAndFilterMembership(t *testing.T) {
 
 func TestInboxStatusRespondsToAnExternalCollision(t *testing.T) {
 	root := t.TempDir()
-	db, err := OpenForLibrary(filepath.Join(t.TempDir(), "willem.db"), root)
+	db, err := OpenWithRoots(filepath.Join(t.TempDir(), "willem.db"), library.Roots{Library: root})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -462,4 +462,60 @@ func TestInboxStatusRespondsToAnExternalCollision(t *testing.T) {
 	if changed, err := db.Scope(ctx, scope.ID); err != nil || changed.OutsideFilter != 0 {
 		t.Fatalf("removing the collision did not restore scope membership: %+v, %v", changed, err)
 	}
+}
+
+func TestPreviewAndInboxShowCurrentFilesystemBlockers(t *testing.T) {
+	inbox, music := t.TempDir(), t.TempDir()
+	source := filepath.Join(inbox, "track.flac")
+	if err := os.WriteFile(source, []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := OpenWithRoots(filepath.Join(t.TempDir(), "willem.db"), library.Roots{Inbox: inbox, Library: music})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := t.Context()
+	track := library.Track{ID: "track", Root: "inbox", RelativePath: "track.flac", Revision: 1, Writable: true,
+		Stamp: library.Stamp(info), Tags: library.Tags{"title": {"Title"}, "artist": {"Artist"}}}
+	if err = db.UpdateScan(ctx, func(scan library.ScanWriter) error { return scan.Mark(track) }); err != nil {
+		t.Fatal(err)
+	}
+	scope, err := db.CreateScope(ctx, library.Selection{Query: library.Query{View: "inbox"}, All: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	occupied := func(path string) (bool, error) { return changes.DestinationOccupied(music, path) }
+	check := func(issueCode string) {
+		t.Helper()
+		page, err := db.ListTracks(ctx, library.Query{View: "inbox", Status: "blocked"}, 0, 1)
+		if err != nil || page.Total != 1 || page.Items[0].StatusReason == "" {
+			t.Fatalf("no blocker from filesystem: %+v %v", page, err)
+		}
+		preview, err := db.CreatePreview(ctx, changes.PreviewRequest{ScopeID: scope.ID, Operation: changes.Move}, occupied)
+		if err != nil || preview.Blocked != 1 || len(preview.Items) != 1 {
+			t.Fatalf("preview did not show a blocker: %+v %v", preview, err)
+		}
+		for _, issue := range preview.Items[0].Errors {
+			if issue.Code == issueCode && issue.Message == page.Items[0].StatusReason {
+				return
+			}
+		}
+		t.Fatalf("preview and Inbox disagree: %+v %q", preview.Items[0].Errors, page.Items[0].StatusReason)
+	}
+	if err = os.Remove(music); err != nil {
+		t.Fatal(err)
+	}
+	check("DESTINATION_UNAVAILABLE")
+	if err = os.Mkdir(music, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(source, []byte("different"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check("SOURCE_UNAVAILABLE")
 }

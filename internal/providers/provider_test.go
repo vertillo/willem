@@ -45,7 +45,7 @@ func TestProviderThrottle(t *testing.T) {
 
 func TestDistinctEditions(t *testing.T) {
 	response := `{"tracks":{"items":[
-		{"id":"track-1","name":"Same","artists":[{"name":"Artist"}],"album":{"id":"release-1","name":"Album"}},
+		{"id":"track-1","name":"Same","artists":[{"name":"Artist"}],"track_number":2,"disc_number":1,"album":{"id":"release-1","name":"Album","album_type":"compilation","total_tracks":8,"release_date":"2024-04-05","artists":[{"name":"Various Artists"}]}},
 		{"id":"track-2","name":"Same","artists":[{"name":"Artist"}],"album":{"id":"release-2","name":"Album"}}
 	]}}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -64,6 +64,12 @@ func TestDistinctEditions(t *testing.T) {
 	items, err := provider.Search(t.Context(), Query{Text: "Same Artist"})
 	if err != nil || len(items) != 2 || items[0].Key() == items[1].Key() {
 		t.Fatalf("edition identity lost: %+v, %v", items, err)
+	}
+	for key, want := range map[string]string{"albumartist": "Various Artists", "date": "2024-04-05", "year": "2024", "track": "2", "disc": "1", "tracktotal": "8", "compilation": "true"} {
+		got := items[0].Tags[key]
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("Spotify %s = %v, want %q", key, got, want)
+		}
 	}
 }
 

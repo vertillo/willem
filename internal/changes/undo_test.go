@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"willem/internal/audio"
 	"willem/internal/changes"
 	"willem/internal/library"
 )
@@ -151,5 +152,31 @@ func TestRetryIncludesOnlyFailures(t *testing.T) {
 	scope, operation, err := db.RetryScope(t.Context(), id)
 	if err != nil || operation != changes.Move || scope.Selected != 1 {
 		t.Fatalf("incorrect retry scope: %+v, %s, %v", scope, operation, err)
+	}
+}
+
+func TestManualReturnToInboxRequiresReview(t *testing.T) {
+	db, roots, job, source, destination := confirmed(t)
+	ctx := t.Context()
+	original, found, err := db.TrackByPath(ctx, "inbox", filepath.Base(source))
+	if err != nil || !found || original.Status != "ready" {
+		t.Fatalf("approved fixture: %+v %t %v", original, found, err)
+	}
+	engine := changes.Engine{Roots: roots, Store: db}
+	if err = engine.Apply(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.FinishBatch(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(destination, source); err != nil {
+		t.Fatal(err)
+	}
+	if err = library.Scan(ctx, roots, db, audio.Probe); err != nil {
+		t.Fatal(err)
+	}
+	returned, found, err := db.TrackByPath(ctx, "inbox", filepath.Base(source))
+	if err != nil || !found || returned.ID == original.ID || returned.Status != "review" {
+		t.Fatalf("the manually returned file must be a new Inbox entry: %+v %t %v", returned, found, err)
 	}
 }

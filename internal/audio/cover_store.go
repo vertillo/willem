@@ -34,7 +34,10 @@ func (s CoverStore) Save(data []byte) (string, error) {
 	if err == nil {
 		err = os.Rename(tmp.Name(), filepath.Join(s.Dir, id))
 	}
-	return id, err
+	if err != nil {
+		return "", err
+	}
+	return id, nil
 }
 
 func (s CoverStore) Artwork(id string) (Artwork, error) {

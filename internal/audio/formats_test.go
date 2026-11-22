@@ -63,6 +63,20 @@ func TestAudioRoundTrip(t *testing.T) {
 			if err != nil || !bytes.Equal(cover.Data, artwork.Data) {
 				t.Fatalf("cover not embedded: %v", err)
 			}
+			kept, err := os.CreateTemp(t.TempDir(), "cover-kept-*."+ext)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer kept.Close()
+			if err = Rewrite(t.Context(), changed, kept, Edit{Set: map[string][]string{"title": {"Another title"}}}); err != nil {
+				t.Fatal(err)
+			}
+			if err = VerifyPreservedFrontArtwork(changed, kept); err != nil {
+				t.Fatalf("tag edit changed the original cover: %v", err)
+			}
+			if err = VerifyPreservedFrontArtwork(changed, source); err == nil {
+				t.Fatal("verification accepted a different original cover")
+			}
 			restored, err := os.CreateTemp(t.TempDir(), "restored-*."+ext)
 			if err != nil {
 				t.Fatal(err)
@@ -320,5 +334,72 @@ func TestRewriteReleaseDateAndNumberPairs(t *testing.T) {
 				t.Fatalf("paired fields: %+v, %v", got.Tags, err)
 			}
 		})
+	}
+}
+
+func TestFLACReleaseYearPreservesOriginalReleaseTags(t *testing.T) {
+	source, err := os.CreateTemp(t.TempDir(), "source-*.flac")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+	payload, err := os.ReadFile("testdata/original.flac")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = source.Write(payload); err != nil {
+		t.Fatal(err)
+	}
+	file, err := mtag.OpenWritableSource(source, int64(len(payload)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file.SetCustomValues("DATE", "2021-12-31")
+	file.SetCustomValues("ORIGINALDATE", "1999-03-04")
+	file.SetCustomValues("ORIGINALYEAR", "1999")
+	if err := file.SaveContext(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	file.Close()
+	updated, err := os.CreateTemp(t.TempDir(), "updated-*.flac")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer updated.Close()
+	if err = Rewrite(t.Context(), source, updated, Edit{Clear: []string{"date", "year"}}); err != nil {
+		t.Fatal(err)
+	}
+	result, err := openArtworkSource(updated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer result.Close()
+	if got := result.CustomValue("ORIGINALDATE"); got != "1999-03-04" || result.CustomValue("ORIGINALYEAR") != "1999" {
+		t.Fatalf("the original release fields were removed: %q", got)
+	}
+	if got := releaseYear(result); got != 0 {
+		t.Fatalf("original year carried into managed year: %d", got)
+	}
+}
+
+func TestCoverStoreSaveFailureReturnsNoCoverID(t *testing.T) {
+	var buffer bytes.Buffer
+	if err := png.Encode(&buffer, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	store := CoverStore{Dir: t.TempDir()}
+	id, err := store.Save(buffer.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(store.Dir, id)
+	if err = os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := store.Save(buffer.Bytes()); err == nil || id != "" {
+		t.Fatalf("failed save returned a cover ID: %q, %v", id, err)
 	}
 }

@@ -183,17 +183,23 @@ func applyReleaseDate(file *mtag.File, fields map[string][]string) {
 	if changeYear {
 		year, _ = strconv.Atoi(cell(yearValues))
 	}
-	file.SetYear(year)
 	if file.Container() == mtag.ContainerFLAC {
-		if len(date) > 4 {
+		file.RemoveCustom("YEAR")
+		switch {
+		case len(date) > 4:
 			file.SetCustomValues("DATE", date)
 			nativeYear, _ := strconv.Atoi(date[:4])
 			if year != nativeYear {
 				file.SetCustomValues("YEAR", strconv.Itoa(year))
 			}
+		case year > 0:
+			file.SetCustomValues("DATE", strconv.Itoa(year))
+		default:
+			file.RemoveCustom("DATE")
 		}
 		return
 	}
+	file.SetYear(year)
 	if date == "" {
 		file.RemoveCustom("DATE")
 	} else {
@@ -206,6 +212,9 @@ func releaseYear(file *mtag.File) int {
 		if year, err := strconv.Atoi(file.CustomValue("YEAR")); err == nil {
 			return year
 		}
+		date := file.CustomValue("DATE")
+		year, _ := strconv.Atoi(date[:min(4, len(date))])
+		return year
 	}
 	return file.Year()
 }

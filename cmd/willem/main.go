@@ -74,7 +74,7 @@ func run() error {
 			return err
 		}
 	}
-	index, err := store.OpenForLibrary(filepath.Join(roots.Data, "willem.db"), roots.Library)
+	index, err := store.OpenWithRoots(filepath.Join(roots.Data, "willem.db"), roots)
 	if err != nil {
 		return err
 	}

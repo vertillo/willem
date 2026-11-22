@@ -13,21 +13,23 @@ import (
 	"strings"
 
 	_ "modernc.org/sqlite"
+
+	"willem/internal/library"
 )
 
 //go:embed migrations/*.sql
 var migrations embed.FS
 
 type Store struct {
-	db          *sql.DB
-	libraryRoot string
+	db    *sql.DB
+	roots library.Roots
 }
 
 func Open(path string) (*Store, error) {
-	return OpenForLibrary(path, "")
+	return OpenWithRoots(path, library.Roots{})
 }
 
-func OpenForLibrary(path, libraryRoot string) (*Store, error) {
+func OpenWithRoots(path string, roots library.Roots) (*Store, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
@@ -44,7 +46,7 @@ func OpenForLibrary(path, libraryRoot string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	store := &Store{db: db, libraryRoot: libraryRoot}
+	store := &Store{db: db, roots: roots}
 	if err := store.migrate(context.Background()); err != nil {
 		db.Close()
 		return nil, err

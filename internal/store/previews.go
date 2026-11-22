@@ -51,10 +51,7 @@ func (s *Store) CreatePreview(ctx context.Context, input changes.PreviewRequest,
 			if err != nil {
 				return preview, err
 			}
-			item, err := changes.BuildPreviewItem(track, draft, input.Operation, settings.Pattern, "", occupied)
-			if err != nil {
-				return preview, err
-			}
+			item := changes.BuildPreviewItem(track, draft, input.Operation, settings.Pattern, "", occupied, s.roots.Inbox)
 			if err = putPreviewItem(ctx, tx, id, item); err != nil {
 				return preview, err
 			}
@@ -177,10 +174,7 @@ func (s *Store) RenamePreview(ctx context.Context, id, trackID, filename string,
 			return err
 		}
 		previous.Before.Stamp = previous.Stamp
-		item, err := changes.BuildPreviewItem(previous.Before, previous.Draft, operation, settings.Pattern, filename, occupied)
-		if err != nil {
-			return err
-		}
+		item := changes.BuildPreviewItem(previous.Before, previous.Draft, operation, settings.Pattern, filename, occupied, s.roots.Inbox)
 		return putPreviewItem(ctx, tx, id, item)
 	})
 }
@@ -229,20 +223,14 @@ func (s *Store) ApprovePreview(ctx context.Context, id, trackID string, occupied
 			for _, item := range picked {
 				last = item.ID
 				item.Before.Stamp = item.Stamp
-				checked, err := changes.BuildPreviewItem(item.Before, item.Draft, operation, settings.Pattern, item.Filename, occupied)
-				if err != nil {
-					return err
-				}
+				checked := changes.BuildPreviewItem(item.Before, item.Draft, operation, settings.Pattern, item.Filename, occupied, s.roots.Inbox)
 				if checked.NeedsApproval() {
 					checked.Draft.ApprovedRevision = checked.Before.Revision
 					checked.Draft.Version++
 					if err = saveDraft(ctx, tx, checked.Draft); err != nil {
 						return err
 					}
-					checked, err = changes.BuildPreviewItem(checked.Before, checked.Draft, operation, settings.Pattern, checked.Filename, occupied)
-					if err != nil {
-						return err
-					}
+					checked = changes.BuildPreviewItem(checked.Before, checked.Draft, operation, settings.Pattern, checked.Filename, occupied, s.roots.Inbox)
 				}
 				if err = putPreviewItem(ctx, tx, id, checked); err != nil {
 					return err
