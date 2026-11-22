@@ -1,15 +1,66 @@
 package store
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"willem/internal/audio"
 	"willem/internal/changes"
 	"willem/internal/library"
 )
+
+func TestIncrementalIndexAfterFullScan(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	inbox := t.TempDir()
+	db, err := Open(filepath.Join(t.TempDir(), "willem.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	payload, err := os.ReadFile("../audio/testdata/original.flac")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(inbox, "existing.flac"), payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gate := make(chan struct{}, 1)
+	gate <- struct{}{}
+	source, writer := io.Pipe()
+	defer source.Close()
+	defer writer.Close()
+	result := make(chan error, 1)
+	go func() {
+		_, err := library.UploadInbox(ctx, inbox, "uploaded.flac", source, db, gate)
+		result <- err
+	}()
+	if _, err := io.Copy(writer, bytes.NewReader(payload)); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	roots := library.Roots{Inbox: inbox, Library: t.TempDir(), Data: t.TempDir()}
+	if err := library.ScanRoot(ctx, roots, db, audio.Probe, "inbox"); err != nil {
+		t.Fatal(err)
+	}
+	<-gate
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	page, err := db.ListTracks(ctx, library.Query{View: "inbox"}, 0, 10)
+	if err != nil || page.Total != 2 || page.Items[0].RelativePath != "uploaded.flac" || page.Items[1].RelativePath != "existing.flac" {
+		t.Fatalf("scan and upload did not retain both tracks: %+v %v", page, err)
+	}
+}
 
 func workflowStore(t *testing.T) *Store {
 	t.Helper()
