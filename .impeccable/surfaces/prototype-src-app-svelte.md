@@ -26,7 +26,7 @@ OWN-WORLD: On Air Acid Mint. Cool neutral surfaces, lime actions, muted mint sel
 
 STORY: Find a track or review selected tracks, compare match candidates and covers, edit the draft, and review before applying. History shows results and undo.
 
-FIRST VIEWPORT: Navigation rail, library heading, filters and persistent group actions above compact artwork rows. The editor opens beside the list on desktop and occupies the workspace on phones.
+FIRST VIEWPORT: Navigation rail, library heading, filters and persistent group actions above compact artwork rows. The Columns panel reorders data fields per collection and keeps selection and row actions at the edges. The editor opens beside the list on desktop and occupies the workspace on phones.
 
 FORM: A split editor on desktop and a dedicated editor on phones. On Air Acid Mint uses Sections and actions by default in light and dark. The interactive theme comparison has a separate entry point.
 

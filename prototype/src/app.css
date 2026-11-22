@@ -272,3 +272,19 @@ summary { cursor: pointer; }
   .sidebar:has(.notification-nav) { flex-wrap: wrap; }
   .sidebar:has(.notification-nav) nav { flex: 1 0 100%; justify-content: space-between; }
 }
+
+.table-options { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.table-options .table-scroll-hint { margin: 0; }
+.column-options { position: relative; margin-inline-start: auto; }
+.column-panel {
+  position: absolute; inset: calc(100% + 6px) 0 auto auto; z-index: 4;
+  width: min(280px, calc(100vw - 34px)); max-height: 68dvh; overflow: auto;
+  background: var(--surface); border: var(--stroke); border-radius: 12px; padding: 12px;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--text) 14%, transparent);
+}
+.column-panel header, .column-panel li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.column-panel p { margin: 0 0 6px; }
+.column-panel ul { list-style: none; margin: 0; padding: 0; }
+.column-panel li { border-top: 1px solid var(--line); padding-block: 3px; }
+.column-panel li > div { display: flex; gap: 5px; }
+.column-panel li button { min-height: 32px; padding: 4px 8px; }

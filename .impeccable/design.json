@@ -61,7 +61,7 @@
       "name": "Primary action",
       "kind": "button",
       "refersTo": "primary-button",
-      "description": "Lime emphasizes actions such as Review move. Disabled group controls use neutral colors.",
+      "description": "Lime emphasizes actions such as Review move. Disabled group controls use neutral colors. The Columns panel reorders and restores data columns per collection.",
       "html": "<button type=\"button\" class=\"ds-primary\">Review move</button>",
       "css": ".ds-primary{font:inherit;font-weight:700;min-height:44px;padding:9px 14px;border:var(--stroke);border-radius:100px;background:var(--accent);color:var(--accent-text);font-weight:800}.ds-primary:hover{background:var(--accent-hover)}.ds-primary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}"
     },

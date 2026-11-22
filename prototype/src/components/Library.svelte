@@ -5,11 +5,22 @@
   import Artwork from './Artwork.svelte';
   import Icon from './Icon.svelte';
   import { loadColumnWidths, maximumColumnWidth, minimumColumnWidths, saveColumnWidths } from '../lib/column-widths.js';
+  import { defaultColumnOrder, loadColumnOrder, moveColumn, saveColumnOrder } from '../lib/column-order.js';
+  const columns = {
+    title: ['Title', 'title-col'], artist: ['Artist', 'artist-col'], album: ['Album', 'album-col'],
+    year: ['Year', 'year-col'], genre: ['Genre', 'genre-col'], format: ['Format', 'format-col'],
+    duration: ['Length', 'time-col'], status: ['Status', 'status-col'],
+    arrival: ['Added', 'date-col'], finalized: ['Added to library', 'date-col'],
+  };
   let { readRange, page, filters, sort, direction, reviewById, selection, list, onFilters, onSelection, onList, onEditTrack, onFindTrack, onEditSelection, onFindMatches, allIds = [], scale = false, scenario = 'normal', refreshKey = 0, busy, onMove,
     remoteTotal = null, selectedOnly = false, onSelectedOnly, onToggle, onSelectAll, onScan, scanning = false, selectionLocked = false } = $props();
   let box = $state(), height = $state(470), rowHeight = $state(matchMedia('(max-width:760px)').matches ? 80 : 64);
   let table = $state();
   let widths = $state(untrack(() => scale ? {} : loadColumnWidths(page)));
+  let order = $state(untrack(() => scale ? defaultColumnOrder.library : loadColumnOrder(page)));
+  let columnsOpen = $state(false), columnsButton = $state(), columnsPanel = $state();
+  let orderMessage = $state('');
+  const columnPanelID = $props.id();
   let measuredWidths = $state({});
   let horizontalOverflow = $state(false);
   let resize;
@@ -40,6 +51,30 @@
   const dateTimeFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   function formattedDate(value) {
     return value ? (inbox ? dateFormatter : dateTimeFormatter).format(new Date(value)) : '—';
+  }
+
+  async function toggleColumns() {
+    columnsOpen = !columnsOpen;
+    await tick();
+    if (columnsOpen) columnsPanel?.querySelector('button')?.focus();
+    else columnsButton?.focus();
+  }
+
+  async function reorder(column, delta) {
+    const next = moveColumn(order, column, delta);
+    if (next === order) return;
+    order = next;
+    saveColumnOrder(page, order);
+    orderMessage = columns[column][0] + ' moved to position ' + (order.indexOf(column) + 1) + ' of ' + order.length + '.';
+    await tick();
+    const buttons = [...columnsPanel.querySelectorAll('[data-move-column="' + column + '"]:not(:disabled)')];
+    (buttons.find(button => Number(button.dataset.direction) === delta) || buttons[0])?.focus();
+  }
+
+  function restoreOrder() {
+    order = [...defaultColumnOrder[page]];
+    saveColumnOrder(page, order);
+    orderMessage = 'Default column order restored.';
   }
 
   function measureColumns() {
@@ -250,6 +285,12 @@
     {/if}
   </th>
 {/snippet}
+<svelte:window onkeydown={event => {
+  if (event.key === 'Escape' && columnsOpen) {
+    event.preventDefault();
+    void toggleColumns();
+  }
+}}/>
 <section class="library" aria-label={title}>
   <div class="library-heading"><div class="library-symbol"><Icon name={inbox ? 'inbox' : 'folder'} size={32}/></div><div><h1 tabindex="-1">{title}</h1><p>{total.toLocaleString()} {total === 1 ? 'track' : 'tracks'}</p></div>{#if onScan}<button class="collection-scan" disabled={scanning} onclick={onScan}>Scan folders</button>{/if}</div>
   {#if scale}
@@ -279,8 +320,30 @@
         {#if selectedCount}{selectedCount.toLocaleString()} selected{#if hidden}{' · '}{hidden.toLocaleString()} outside current filter{/if}{/if}
       </span>
     </div>
+    <div class="table-options">
+      {#if total && horizontalOverflow}<p class="table-scroll-hint small">Scroll sideways for more columns.</p>{/if}
+      <div class="column-options">
+        <button type="button" bind:this={columnsButton} aria-expanded={columnsOpen} aria-controls={columnPanelID}
+          onclick={toggleColumns}>Columns</button>
+        <section class="column-panel" id={columnPanelID} aria-label={'Column order for ' + title} bind:this={columnsPanel} hidden={!columnsOpen}>
+          <header><strong>Column order</strong><button class="icon-button" aria-label="Close columns" onclick={toggleColumns}><Icon name="close" size={16}/></button></header>
+          <p class="small">Applies to {title}.</p>
+          <ul>
+            {#each order as column, index (column)}
+              <li><span>{columns[column][0]}</span><div>
+                <button type="button" aria-label={'Move ' + columns[column][0] + ' up'} disabled={index === 0}
+                  data-move-column={column} data-direction="-1" onclick={() => reorder(column, -1)}><Icon name="up" size={16}/></button>
+                <button type="button" aria-label={'Move ' + columns[column][0] + ' down'} disabled={index === order.length - 1}
+                  data-move-column={column} data-direction="1" onclick={() => reorder(column, 1)}><Icon name="down" size={16}/></button>
+              </div></li>
+            {/each}
+          </ul>
+          <button class="text-button" onclick={restoreOrder}>Restore default order</button>
+        </section>
+      </div>
+    </div>
+    <span class="sr-only" role="status" aria-atomic="true">{orderMessage}</span>
   {/if}
-  {#if total && horizontalOverflow}<p class="table-scroll-hint small">Scroll sideways for more columns.</p>{/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (Scrollable region supports native keyboard scrolling.) -->
   <div class="track-scroll" class:music-library={!inbox} class:scale class:horizontal-overflow={horizontalOverflow} role="region" bind:this={box} tabindex="0" onscroll={scrolled} onwheel={stopRestore} ontouchmove={stopRestore}
     onpointerdown={e=>{if(e.target===box)stopRestore();}}
@@ -295,21 +358,9 @@
               onchange={event => selectResults(event.currentTarget.checked)}/></label>
           {:else}<span class="sr-only">Selection</span>{/if}
         </th>
-        {@render sortable('title', 'Title', 'title-col')}
-        {@render sortable('artist', 'Artist', 'artist-col')}
-        {@render sortable('album', 'Album', 'album-col')}
-        {#if !inbox}
-          {@render sortable('year', 'Year', 'year-col')}
-          {@render sortable('genre', 'Genre', 'genre-col')}
-        {/if}
-        {@render sortable('format', 'Format', 'format-col')}
-        {@render sortable('duration', 'Length', 'time-col')}
-        {#if inbox}
-          {@render sortable('status', 'Status', 'status-col')}
-          {@render sortable('arrival', 'Added', 'date-col')}
-        {:else}
-          {@render sortable('finalized', 'Added to library', 'date-col')}
-        {/if}
+        {#each order as column (column)}
+          {@render sortable(column, columns[column][0], columns[column][1])}
+        {/each}
         {#if !scale}
           <th scope="col" class="actions-col"><span class="sr-only">Track actions</span></th>
         {/if}
@@ -326,14 +377,21 @@
           <tr data-track-id={track.id} class:selectable={!scale && !selectionLocked} class:selected={selection.ids.includes(track.id)} aria-rowindex={index+2}
             onclick={event=>{if(!scale && !event.target.closest('button, label, input, dialog, [popover]')) toggle(track.id);}}>
             <td class="check-col"><label class="check-target"><input id={'track-select-'+track.id} type="checkbox" aria-label={'Select '+trackTitle} checked={selection.ids.includes(track.id)} onchange={()=>toggle(track.id)} disabled={scale || selectionLocked}/></label></td>
-            <td><div class="track-info"><Artwork {track}/><div class="track-copy"><strong class="track-title" title={trackTitle}>{trackTitle}</strong></div></div></td>
-            <td class="artist-col" title={track.tags.artist}>{track.tags.artist || '—'}</td>
-            <td class="album-col" title={track.tags.album}>{track.tags.album || '—'}</td>
-            {#if !inbox}<td class="year-col">{track.tags.year || '—'}</td><td class="genre-col" title={track.tags.genre}>{track.tags.genre || '—'}</td>{/if}
-            <td class="format-col">{track.format || '—'}</td>
-            <td class="time-col">{duration(track.duration)}</td>
-            {#if inbox}<td class="status-col"><span class={'status '+status}>{labels[status]}</span>{#if reason}<span class="status-reason" title={reason}>{reason}</span>{/if}</td>{/if}
-            <td class="date-col" title={added}>{added}</td>
+            {#each order as column (column)}
+              {#if column === 'title'}
+                <td><div class="track-info"><Artwork {track}/><div class="track-copy"><strong class="track-title" title={trackTitle}>{trackTitle}</strong></div></div></td>
+              {:else if column === 'format'}
+                <td class="format-col">{track.format || '—'}</td>
+              {:else if column === 'duration'}
+                <td class="time-col">{duration(track.duration)}</td>
+              {:else if column === 'status'}
+                <td class="status-col"><span class={'status '+status}>{labels[status]}</span>{#if reason}<span class="status-reason" title={reason}>{reason}</span>{/if}</td>
+              {:else if column === 'arrival' || column === 'finalized'}
+                <td class="date-col" title={added}>{added}</td>
+              {:else}
+                <td class={columns[column][1]} title={track.tags[column]}>{track.tags[column] || '—'}</td>
+              {/if}
+            {/each}
             {#if !scale}
               <td class="actions-col">
                 <div class="row-actions">
