@@ -24,7 +24,12 @@ curl -fsS http://127.0.0.1:1846/healthz
 
 Il controllo deve restituire `{"status":"ok"}`. Apri [Willem in locale](http://localhost:1846) oppure usa `http://127.0.0.1:1846`. Per l’accesso remoto, apri l’indirizzo HTTPS impostato in `WILLEM_ORIGIN`. Accedi con la password scelta. Per fermare Willem usa `docker compose stop`. Per backup e ripristino consulta la [guida operativa](docs/operations.md).
 
-Per aggiungere file dal browser, apri **Upload**, seleziona o trascina i file audio e premi **Upload**. I file arrivano nella Inbox configurata. Willem segnala i nomi già presenti e lascia il file esistente al suo posto.
+## Uso di Willem
+
+- **Upload.** Seleziona o trascina i file audio e premi **Upload**. I file vengono salvati e indicizzati nella Inbox configurata. Il limite è 512 MiB per file. Un nome già presente viene segnalato come duplicato. Se interrompi un trasferimento, puoi selezionare di nuovo i file incompleti.
+- **Inbox e Music library.** Clicca le intestazioni per ordinare. **Added** indica quando Willem ha indicizzato il file in Inbox per la prima volta. **Added to library** indica la data dello spostamento registrato da Willem e rimane vuota per i file indicizzati direttamente in libreria. Le azioni di gruppo sono nel menu **Actions** della tabella. Il conteggio indica anche le tracce selezionate fuori dal filtro.
+- **Review move e Apply.** Approva le tracce in **Review move**, poi conferma con **Move to Music library**. Dopo l’ultima approvazione, il riepilogo resta aperto. Dopo Move o Apply torni alla raccolta di origine, dove **View details** apre lo storico. **Undo last operation** è in **History**.
+- **Cover e impostazioni.** L’editor distingue **In file** da **Proposed**. Puoi sostituire la proposta con **Paste image** o **Upload image**. In **Settings**, **Maximum side (pixels)** controlla il ridimensionamento delle cover scaricate. **Reset settings** ripristina le preferenze applicative e conserva file, bozze e storico.
 
 ## Avvio del prototipo
 

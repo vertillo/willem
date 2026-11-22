@@ -21,14 +21,20 @@ Compose pubblica il servizio HTTP su `127.0.0.1:1846` per impostazione predefini
 
 ## Backup e ripristino
 
-1. Ferma le nuove lavorazioni. Lascia finire applicazioni e undo oppure usa **Stop before next file** e attendi uno stato terminale. Se un batch resta sospeso per conflitto, risolvilo o conserva l'intero stato insieme ai due mount audio.
+1. Ferma le nuove lavorazioni. Lascia finire gli upload e gli undo. Per i batch di scrittura, attendi la fine oppure usa **Stop before next file** e attendi uno stato terminale. Se un batch resta sospeso per conflitto, risolvilo o conserva l'intero stato insieme ai due mount audio.
 2. Verifica spazio disponibile per stato, audio ed eventuali file temporanei. Usa `docker compose stop` e controlla in `docker compose ps -a` che il servizio sia fermo.
 3. Copia l'intera directory di stato preservando proprietario e permessi. Include `willem.db`, eventuali file SQLite WAL/SHM, `undo/` e `covers/`. Conserva configurazione e versione dell'immagine con accesso ristretto. Esegui il backup separato di Inbox e Music library nello stesso intervallo di arresto. Gli snapshot di undo contengono metadati e copertine.
 4. Su una copia del backup di stato, verifica `sqlite3 willem.db 'PRAGMA integrity_check; PRAGMA foreign_key_check; PRAGMA user_version;'`. Attendi `ok`, nessuna riga di violazione e la revisione dello schema. Confronta conteggi e inventario con il backup audio.
-5. Per aggiornare, testa nuova immagine e migrazione con copie del backup, poi cambia `WILLEM_IMAGE` e avvia. Per tornare alla versione precedente, ferma il servizio, conserva una copia dello stato aggiornato e ripristina su directory separate lo stato **e l'audio dello stesso backup**. Imposta nel file di configurazione i tre percorsi ripristinati e il tag precedente. Avvia, verifica login, viste, bozze, storico ed eventualmente prova undo su una copia.
+5. Per aggiornare, testa la nuova immagine e la migrazione con copie del backup. Se costruisci dalla repo, esegui `docker compose build`. Se usi un'immagine già costruita, aggiorna `WILLEM_IMAGE` al suo tag. Avvia con `docker compose up -d --no-build --wait`. Per tornare alla versione precedente, ferma il servizio, conserva una copia dello stato aggiornato e ripristina su directory separate lo stato **e l'audio dello stesso backup**. Imposta nel file di configurazione i tre percorsi ripristinati e il tag precedente. Dopo l'avvio verifica login, indice, bozze e storico. Prova undo su una copia.
 6. Per ruotare password o chiavi aggiorna `.env` e ricrea il servizio con `docker compose up -d --force-recreate --wait`. I riavvii invalidano le sessioni esistenti.
 
 `bash tests/release/restore.sh` esercita questa procedura su volumi usa e getta e confronta l'audio ripristinato byte per byte.
+
+## Dati e ripristino delle impostazioni
+
+`willem.db` conserva l'indice dei file e dei tag, le date e le revisioni delle tracce, le bozze e le approvazioni, le selezioni, le impostazioni, le ricerche e lo storico dei job e delle scritture. **Reset settings** ripristina il pattern dei nomi, le fonti attive e il lato massimo delle cover scaricate. Audio, bozze, storico e undo restano disponibili.
+
+Se un upload è salvato ma l'indice non è stato aggiornato, **Upload** mostra l'esito per quel file. In **Inbox**, usa **Scan folders** per rilevarlo. All'avvio Willem rimuove i propri file temporanei rimasti da trasferimenti interrotti.
 
 ## Log e misure
 

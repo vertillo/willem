@@ -22,10 +22,10 @@ npm run preview
 
 ## Try the workflow
 
-1. Open a title in **Inbox** to edit one track. Use the checkboxes with **Find matches** or **Edit tags** to work on a group. The checkbox in the table header includes unloaded matches for the current filters. Open **Actions** in the header to work on the selection.
-2. Approve manually from the editor, or review the scope under **Accept all proposals**. The bulk action uses the assigned match and skips candidates with version warnings. Approval saves the draft.
-3. Choose **Move to Music library**, review the tags, cover, filename and exclusions, then confirm the move. Click any actual cover to view it at a larger size.
-4. Open **Music library** to find finalized files and edit their tags or covers. Enter an optional filename in the preview to rename a file.
+1. Use **Edit track** in **Inbox** to open a track. The checkbox in the table header includes unloaded matches for the current filters. Open **Actions** in the header for **Find matches**, **Edit selected**, or **Review move**.
+2. Open **Review move** to compare tags, covers, filenames and exclusions. Select **Approve this track** for individual approval or **Approve proposals** for eligible matches. The bulk approval skips candidates with version warnings. Approval saves the draft.
+3. Confirm with **Move to Music library**. In the demo, the simulated operation opens in **History**. Click an artwork thumbnail to see the full cover.
+4. Open **Music library** to edit finalized tracks. The editor shows the cover **In file** and the **Proposed** cover. Use **Upload image** or **Paste image** for a proposal. To rename a track, enter a filename in the changes preview.
 5. Use **Save & next** to keep a draft and advance in the current Inbox view. Click a column heading to sort. Open an editor to review an album or source folder and compare possible duplicates. Search for **Sunday Morning** in a fresh demo for a pair across Inbox and Music library.
 6. Use **History** to view results, resume operations paused by a refresh or undo the latest retained operation. **Settings → Demo scenarios** includes partial failure, name conflict, expired undo and simulated external changes. Expand **Results per track** to open a failed file and correct it. **Review failed files** previews only the failed files using their current drafts.
 
