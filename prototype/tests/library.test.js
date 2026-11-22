@@ -50,3 +50,16 @@ test('incomplete_album_keeps_release_track_total_without_inventing_files', () =>
   assert.equal(complete.length, 8);
   assert.ok(complete.every(track => track.tags.tracktotal === '8'));
 });
+
+test('keeps sensible column widths separate for each collection', async () => {
+  const { loadColumnWidths, saveColumnWidths } = await import('../src/lib/column-widths.js');
+  const values = new Map();
+  const storage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) };
+  saveColumnWidths('inbox', { title: 240, artist: 128, status: 112, finalized: 180, album: 24 }, storage);
+  saveColumnWidths('library', { title: 200, artist: 151, finalized: 180 }, storage);
+  assert.deepEqual(loadColumnWidths('inbox', storage), { title: 240, artist: 128, status: 112 });
+  assert.deepEqual(loadColumnWidths('library', storage), { title: 200, artist: 151, finalized: 180 });
+
+  values.set('willem.table-widths', '{broken');
+  assert.deepEqual(loadColumnWidths('inbox', storage), {});
+});

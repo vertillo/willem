@@ -4,9 +4,18 @@
   import { getWindow, planRowRange } from '../lib/window.js';
   import Artwork from './Artwork.svelte';
   import Icon from './Icon.svelte';
+  import { loadColumnWidths, maximumColumnWidth, minimumColumnWidths, saveColumnWidths } from '../lib/column-widths.js';
   let { readRange, page, filters, sort, direction, reviewById, selection, list, onFilters, onSelection, onList, onEditTrack, onFindTrack, onEditSelection, onFindMatches, allIds = [], scale = false, scenario = 'normal', refreshKey = 0, busy, onMove,
     remoteTotal = null, onToggle, onSelectAll, onScan, scanning = false, selectionLocked = false } = $props();
   let box = $state(), height = $state(470), rowHeight = $state(matchMedia('(max-width:760px)').matches ? 80 : 64);
+  let table = $state();
+  let widths = $state(untrack(() => scale ? {} : loadColumnWidths(page)));
+  let measuredWidths = $state({});
+  let horizontalOverflow = $state(false);
+  let resize;
+  const minimum = $derived(minimumColumnWidths[page] || minimumColumnWidths.library);
+  const resizedWidth = $derived(Object.keys(widths).length === Object.keys(minimum).length
+    ? Object.values(widths).reduce((sum, width) => sum + width, 0) : 0);
   let remote = $derived(remoteTotal !== null);
   let total = $derived(remote ? remoteTotal : scale ? 100000 : allIds.length);
   let selectedCount = $derived(remote ? selection.selected : selection.ids.length);
@@ -28,7 +37,54 @@
   let selectedHere = $derived(selectedCount - hidden);
   let allSelected = $derived(total > 0 && selectedHere === total);
   const dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
-  function formattedDate(value) { return value ? dateFormatter.format(new Date(value)) : '—'; }
+  const dateTimeFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  function formattedDate(value) {
+    return value ? (inbox ? dateFormatter : dateTimeFormatter).format(new Date(value)) : '—';
+  }
+
+  function measureColumns() {
+    return Object.fromEntries([...table.querySelectorAll('th[data-column]')].map(header => [
+      header.dataset.column,
+      Math.min(maximumColumnWidth, Math.max(minimum[header.dataset.column], Math.round(header.getBoundingClientRect().width))),
+    ]));
+  }
+
+  function resizeColumn(column, width, layout) {
+    widths = { ...layout, [column]: Math.round(Math.max(minimum[column], Math.min(maximumColumnWidth, width))) };
+  }
+
+  function startResize(event, column) {
+    if (event.button !== 0 || resize) return;
+    const handle = event.currentTarget;
+    const layout = { ...measureColumns(), ...widths };
+    event.preventDefault();
+    handle.focus({ preventScroll: true });
+    handle.setPointerCapture(event.pointerId);
+    resize = { column, pointer: event.pointerId, x: event.clientX, layout, original: widths };
+  }
+
+  function moveResize(event) {
+    if (resize?.pointer !== event.pointerId) return;
+    const { column, x, layout } = resize;
+    const delta = event.clientX - x;
+    if (delta || widths !== resize.original) resizeColumn(column, layout[column] + delta, layout);
+  }
+
+  function finishResize(event, commit) {
+    if (resize?.pointer !== event.pointerId) return;
+    if (commit && widths !== resize.original) saveColumnWidths(page, widths);
+    else if (!commit) widths = resize.original;
+    resize = null;
+  }
+
+  function resizeWithKeyboard(event, column) {
+    const direction = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+    if (!direction || resize) return;
+    event.preventDefault();
+    const layout = { ...measureColumns(), ...widths };
+    resizeColumn(column, layout[column] + direction * (event.shiftKey ? 32 : 8), layout);
+    saveColumnWidths(page, widths);
+  }
   function selectResults(checked) {
     if (remote) onSelectAll(checked);
     else if (checked) onSelection([...new Set([...selection.ids, ...allIds])]);
@@ -147,6 +203,8 @@
 
   onMount(() => {
     const observer = new ResizeObserver(() => {
+      horizontalOverflow = box.scrollWidth > box.clientWidth;
+      if (!scale && box.clientWidth) measuredWidths = measureColumns();
       const size = box.clientHeight;
       if (!size) { visibleBox = false; return; }
       const next = matchMedia('(max-width:760px)').matches ? 80 : 64;
@@ -170,16 +228,25 @@
       } else rowHeight = next;
     });
     observer.observe(box);
+    observer.observe(table);
     return () => { observer.disconnect(); request++; };
   });
 </script>
 {#snippet sortable(key, label, column)}
-  <th scope="col" class={column} aria-sort={sort === key ? (direction === 'desc' ? 'descending' : 'ascending') : undefined}>
+  <th scope="col" class={column} class:resizable={!scale} data-column={key} style:width={widths[key] ? widths[key] + 'px' : undefined} aria-sort={sort === key ? (direction === 'desc' ? 'descending' : 'ascending') : undefined}>
     {#if scale}{label}
     {:else}
-      <button class="column-sort" onclick={() => onFilters('sort', key)}>
-        {label}{#if sort === key}<span class:descending={direction === 'desc'}><Icon name="arrow" size={14}/></span>{/if}
+      <button class="column-sort" aria-label={label} onclick={() => onFilters('sort', key)}>
+        <span class="column-label">{label}</span>
+        {#if sort === key}<span class="sort-direction" class:descending={direction === 'desc'}><Icon name="arrow" size={14}/></span>{/if}
       </button>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (This separator is the keyboard-operable column boundary.) -->
+      <div class="column-resize" role="separator" tabindex="0" aria-label={'Resize ' + label}
+        aria-orientation="vertical" aria-valuemin={minimum[key]} aria-valuemax={maximumColumnWidth}
+        aria-valuenow={widths[key] ?? Math.max(minimum[key], measuredWidths[key] ?? 0)}
+        onpointerdown={event => startResize(event, key)} onpointermove={moveResize}
+        onpointerup={event => finishResize(event, true)} onpointercancel={event => finishResize(event, false)}
+        onlostpointercapture={event => finishResize(event, false)} onkeydown={event => resizeWithKeyboard(event, key)}></div>
     {/if}
   </th>
 {/snippet}
@@ -200,23 +267,32 @@
       <select aria-label="Format" value={filters.format} onchange={e=>onFilters('format',e.currentTarget.value)}><option value="all">All formats</option>{#each audioFormats as f}<option>{f}</option>{/each}</select>
     </div>
   {/if}
-  {#if total}<p class="table-scroll-hint small">Scroll sideways for more columns.</p>{/if}
+  {#if !scale}
+    <div class="selection-toolbar" class:has-selection={selectedCount > 0}>
+      {#if selectedCount}
+        <button disabled={busy || selectionLocked || !onFindMatches} onclick={onFindMatches}><Icon name="search" size={16}/>Find matches</button>
+        <button disabled={busy || selectionLocked} onclick={onEditSelection}>Edit selected</button>
+        {#if inbox && onMove}<button class="primary" disabled={busy || selectionLocked} onclick={onMove}>Review move</button>{/if}
+        <button class="text-button" disabled={busy || selectionLocked} onclick={() => onSelection([])}>Clear selection</button>
+      {/if}
+      <span class="selection-summary" class:sr-only={!selectedCount} aria-live="polite">
+        {#if selectedCount}{selectedCount.toLocaleString()} selected{#if hidden}{' · '}{hidden.toLocaleString()} outside current filter{/if}{/if}
+      </span>
+    </div>
+  {/if}
+  {#if total && horizontalOverflow}<p class="table-scroll-hint small">Scroll sideways for more columns.</p>{/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (Scrollable region supports native keyboard scrolling.) -->
-  <div class="track-scroll" role="region" bind:this={box} tabindex="0" onscroll={scrolled} onwheel={stopRestore} ontouchmove={stopRestore}
+  <div class="track-scroll" class:music-library={!inbox} class:scale class:horizontal-overflow={horizontalOverflow} role="region" bind:this={box} tabindex="0" onscroll={scrolled} onwheel={stopRestore} ontouchmove={stopRestore}
     onpointerdown={e=>{if(e.target===box)stopRestore();}}
     onkeydown={e=>{if(e.target===box && ['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(e.key))stopRestore();}}
     data-cache-size={cache.length} aria-label="Track list">
-    <table aria-rowcount={total+1}><caption class="sr-only">Music tracks.{#if !scale} Select rows or checkboxes for bulk actions.{/if}</caption>
+    <table bind:this={table} class:resized={resizedWidth > 0} style:--resized-data-width={resizedWidth + 'px'} aria-rowcount={total+1}><caption class="sr-only">Music tracks.{#if !scale} Select rows or checkboxes for bulk actions.{/if}</caption>
       <thead><tr>
         <th scope="col" class="check-col">
           {#if !scale}
             <label class="check-target"><input type="checkbox" aria-label="Select all filtered results" checked={allSelected}
               indeterminate={selectedHere > 0 && !allSelected} disabled={!total || selectionLocked}
               onchange={event => selectResults(event.currentTarget.checked)}/></label>
-            <span class="table-selection-count" aria-live="polite">
-              {#if selectedCount}{selectedCount} selected{/if}
-              {#if hidden}<span>{hidden} outside filter</span>{/if}
-            </span>
           {:else}<span class="sr-only">Selection</span>{/if}
         </th>
         {@render sortable('title', 'Title', 'title-col')}
@@ -234,15 +310,7 @@
           {@render sortable('finalized', 'Added to library', 'date-col')}
         {/if}
         {#if !scale}
-          <th scope="col" class="actions-col">
-            <button class="table-actions-trigger" popovertarget={'selected-actions-'+page} disabled={!selectedCount || busy || selectionLocked}>Actions</button>
-            <div id={'selected-actions-'+page} class="table-actions-menu" popover>
-              {#if inbox && onMove}<button popovertarget={'selected-actions-'+page} popovertargetaction="hide" onclick={onMove}>Review move</button>{/if}
-              <button disabled={!onFindMatches} popovertarget={'selected-actions-'+page} popovertargetaction="hide" onclick={onFindMatches}>Find matches</button>
-              <button popovertarget={'selected-actions-'+page} popovertargetaction="hide" onclick={onEditSelection}>Edit selected</button>
-              <button popovertarget={'selected-actions-'+page} popovertargetaction="hide" onclick={() => onSelection([])}>Clear selection</button>
-            </div>
-          </th>
+          <th scope="col" class="actions-col"><span class="sr-only">Track actions</span></th>
         {/if}
       </tr></thead>
       <tbody>
@@ -250,6 +318,7 @@
         {#each visible as {track,index} (track?.id ?? index)}
           {#if track}
           {@const trackTitle = track.tags.title || track.path.split('/').at(-1)}
+          {@const added = formattedDate(inbox ? track.arrivedAt : track.finalizedAt)}
           {@const status = remote ? track.status : reviewById[track.id]?.status}
           {@const reason = remote ? track.statusReason : reviewById[track.id]?.reason}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (The checkbox is the keyboard-accessible selection control.) -->
@@ -262,7 +331,7 @@
             {#if !inbox}<td class="year-col">{track.tags.year || '—'}</td><td class="genre-col" title={track.tags.genre}>{track.tags.genre || '—'}</td>{/if}
             <td class="time-col">{duration(track.duration)}</td>
             {#if inbox}<td class="status-col"><span class={'status '+status}>{labels[status]}</span>{#if reason}<span class="status-reason" title={reason}>{reason}</span>{/if}</td>{/if}
-            <td class="date-col">{formattedDate(inbox ? track.arrivedAt : track.finalizedAt)}</td>
+            <td class="date-col" title={added}>{added}</td>
             {#if !scale}
               <td class="actions-col">
                 <div class="row-actions">
