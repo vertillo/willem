@@ -143,7 +143,7 @@ export function createWorkspace(api, pages = createPages()) {
     async nextApproval(id, offset, approvedId) {
       const { trackId, position } = await api.nextApproval(id, approvedId);
       const target = trackId ? Math.floor(position / 30) * 30 : offset;
-      return { preview: await api.preview(id, target), offset: target, trackId };
+      return { preview: await api.preview(id, target), offset: target, trackId: trackId || null };
     },
     async updateScopeFilter(view) {
       const current = pages[view].selection;

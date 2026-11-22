@@ -197,3 +197,16 @@ test('resolves visible row membership again after a concurrent toggle', async ()
   assert.equal(calls, 2);
   assert.deepEqual(workspace.pages.inbox.selection.ids, ['new-row']);
 });
+
+test('ends the review queue without reopening the first row', async () => {
+  const preview = { id: 'preview', needsApproval: 0, ready: 1 };
+  const workspace = createWorkspace({
+    nextApproval: async () => ({ trackId: '', position: 0 }),
+    preview: async (id, offset) => {
+      assert.equal(id, 'preview');
+      assert.equal(offset, 30);
+      return preview;
+    },
+  });
+  assert.deepEqual(await workspace.nextApproval('preview', 30, 'approved'), { preview, offset: 30, trackId: null });
+});

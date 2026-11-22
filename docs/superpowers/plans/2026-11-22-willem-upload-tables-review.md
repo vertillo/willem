@@ -26,7 +26,7 @@
 4. **A late catalog-cover response follows an image paste** → the accepted manual choice wins. Task 2.
 5. **An upload overlaps an Inbox scan** → the upload appears once and existing rows survive. Tasks 4 and 6.
 
-## 1. Review and write completion
+### Task 1: Review and write completion
 
 **Files:** `prototype/src/production/{Workspace.svelte,workspace.js}`, `prototype/src/components/Preview.svelte`, `prototype/src/App.svelte` if the shared control requires a demo caller change. Tests in `prototype/tests/production-workspace.test.js`.
 
@@ -38,7 +38,7 @@
 - [ ] In `applyPreview()`, return to the collection list after confirmation, keep its filters and scroll anchor, close the applied editor and show job state with **View details**. Reuse job polling and guarded list and editor requests to refresh from the index on completion and on navigation. Leave the preview recoverable on request failure. Display terminal and partial results on the source page and keep the existing History retry and undo paths.
 - [ ] Verify with `npm test --prefix prototype` and the browser scenarios in Task 6. Commit the review and completion change.
 
-## 2. Cover editor and Settings
+### Task 2: Cover editor and Settings
 
 **Files:** `prototype/src/components/{Editor,Preview,Settings,Artwork}.svelte`, adjacent styles in `prototype/src/app.css`, `prototype/src/production/{api.js,Workspace.svelte}`, `internal/{audio/artwork,library/workflow,store/views,web/search,web/workflow}.go`. Extend `internal/audio/formats_test.go`, `internal/store/workflow_test.go`, and the cover/workspace tests.
 
@@ -50,7 +50,7 @@
 - [ ] Route an image received through **Paste image** or a paste event in the cover area to `onCover`; leave text paste in tag fields intact. Keep picker access when clipboard reads fail. Add a regression with a delayed preparation response and verify a pasted cover remains the manual override. Refresh the rendered Settings fields from the reset response.
 - [ ] Run the Go and JS suites and verify the cover and settings cases in Task 6. Commit the change.
 
-## 3. Sortable tables and in-table actions
+### Task 3: Sortable tables and in-table actions
 
 **Files:** `internal/{library/workflow,store/query,store/scopes}.go`, `prototype/src/production/{workspace.js,Workspace.svelte}`, `prototype/src/{App.svelte,lib/library.js,components/Library.svelte,app.css}`, related prototype readme if it documents hidden controls. Tests in `internal/store/workflow_test.go` and `prototype/tests/{library,production-workspace}.test.js`.
 
@@ -62,7 +62,7 @@
 - [ ] Remove advanced filters, saved-view controls and legacy dropdowns from both collection pages. Keep search, format, and Inbox status. Ensure browser restoration and existing server scope IDs load with visible criteria only. Remove unused component wiring while keeping legacy saved records readable.
 - [ ] Run the Go and JS suites. In Task 6 verify multiple pages, filter changes, sort during selection, action scope, and keyboard access. Commit the table change.
 
-## 4. Authenticated Upload and incremental Inbox index
+### Task 4: Authenticated Upload and incremental Inbox index
 
 **Files:** Add `internal/library/upload.go`, `internal/web/upload.go`, `prototype/src/components/Upload.svelte`. Modify `internal/{library/scan,store/tracks,web/server}.go`, `cmd/willem/main.go`, and `prototype/src/production/{api.js,workspace.js,Workspace.svelte}`. Tests in `internal/{library/upload_test,web/upload_test,store/workflow_test}.go`, `prototype/tests/production-workspace.test.js`, and `tests/release/smoke.py`.
 
@@ -74,7 +74,7 @@
 - [ ] Add **Upload** to the production nav and support deep links and browser navigation. Provide picker, drop target, list, upload button, current progress and per-file result. Process requests in selection order; keep earlier successes available, distinguish duplicate/failed/index-pending, and link **Open Inbox** after any published file. Refresh Inbox count when returning.
 - [ ] Run the Go and JS suites. Extend Compose smoke to start the existing move flow from a browser-equivalent authenticated multipart upload and verify the track and original bytes after Undo. Commit Upload.
 
-## 5. Default installation
+### Task 5: Default installation
 
 **Files:** `.env.example`, `README.md`, `docs/operations.md`, `tools/hash-password.sh` only if the default build and hash path needs it.
 
@@ -83,7 +83,7 @@
 - [ ] Remove the initial requirement to set a tag. Document build, hash and start in working order, including existing Compose variables required to build. Preserve the explicit image override for operator workflows.
 - [ ] Verify the resolved image and default hash path in a temporary Compose project without the override. Also check the override via the release smoke. Commit the documentation and any required script adjustment.
 
-## 6. Integrated verification and Impeccable review
+### Task 6: Integrated verification and Impeccable review
 
 **Files:** `tests/release/smoke.py` and the test files owned by Tasks 1–4 for any regressions uncovered. Read the relevant Impeccable and Chrome DevTools skills before browser work.
 

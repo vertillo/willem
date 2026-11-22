@@ -43,7 +43,7 @@
   let preview = $state(null);
   let previewOffset = $state(0);
   let previewBusy = $state(false);
-  let previewTrack = $state(null);
+  let previewTrack = $state();
   let previewOutside = $state(0);
   let historyPage = $state(0);
   let operationHistory = $state(null);
@@ -81,7 +81,7 @@
     editor = null;
     preview = null;
     previewOffset = 0;
-    previewTrack = null;
+    previewTrack = undefined;
     previewOutside = 0;
     if (entry.previewId) {
       try {
@@ -136,11 +136,26 @@
         if (!['queued', 'running', 'paused'].includes(job.status)) {
           if (job.kind === 'scan') notice = job.message || 'Scan finished.';
           revision++;
+          if (job.kind === 'changes') void refreshWrittenTrack();
         }
       } catch (err) { report(err); }
     }, 1200);
     return () => clearTimeout(timer);
   });
+
+  async function refreshWrittenTrack() {
+    const current = editor;
+    if (!current || !await flush() || editor !== current) return;
+    const previous = current.draft;
+    try {
+      const [track, draft] = await Promise.all([api.track(current.id), api.draft(current.id)]);
+      if (editor !== current || current.draft !== previous || track.revision !== draft.trackRevision ||
+          track.revision <= current.tracks[0].revision || track.root !== page) return;
+      current.tracks = [presentTrack(track)];
+      current.draft = draft;
+      drafts[current.id] = presentDraft(draft);
+    } catch (err) { if (editor === current) report(err); }
+  }
 
   $effect(() => {
     const current = searchJob;
@@ -479,7 +494,7 @@
       preview = next;
       previewOutside = scope.outsideFilter;
       previewOffset = 0;
-      previewTrack = null;
+      previewTrack = undefined;
       view = 'preview';
       recordRoute({ previewId: preview.id });
     } catch (err) { report(err); }
@@ -512,14 +527,14 @@
   async function approvePreview(track) {
     await changePreview(async (id, offset, stillCurrent) => {
       await api.approvePreview(id, track);
-      if (track && stillCurrent()) {
-        const next = await workspace.nextApproval(id, offset, track);
+      if (stillCurrent()) {
+        const next = track ? await workspace.nextApproval(id, offset, track) : { preview: await api.preview(id, offset), offset };
         if (!stillCurrent()) return true;
         previewOffset = next.offset;
-        previewTrack = next.trackId;
+        if (track || !next.preview.needsApproval) previewTrack = next.trackId ?? null;
         preview = next.preview;
         await tick();
-        document.getElementById('preview-summary-' + previewTrack)?.focus();
+        if (stillCurrent()) document.getElementById(previewTrack ? 'preview-summary-' + previewTrack : 'preview-summary')?.focus();
         return true;
       }
     });
@@ -532,7 +547,7 @@
       if (stillCurrent()) {
         preview = next;
         previewOffset = target;
-        previewTrack = null;
+        previewTrack = undefined;
       }
       return true;
     });
@@ -562,10 +577,13 @@
       job = await api.confirmPreview(preview.id, preview.version);
       if (request !== editorRequest) return;
       ++editorRequest;
-      view = 'history';
-      recordRoute();
+      page = preview.operation === 'move' ? 'inbox' : 'library';
+      view = 'list';
+      recordRoute({}, 'replaceState');
       revision++;
       editor = null;
+      await tick();
+      document.querySelector('.library-heading h1')?.focus({ preventScroll: true });
     } catch (err) { report(err); }
     finally { previewBusy = false; }
   }
@@ -602,7 +620,7 @@
       if (request !== editorRequest) return;
       ++editorRequest;
       preview = next;
-      previewTrack = null;
+      previewTrack = undefined;
       previewOutside = 0;
       previewOffset = 0;
       page = preview.operation === 'move' ? 'inbox' : 'library';
@@ -734,8 +752,11 @@
     <main id="main" class="workspace">
       {#if error || sessionError}<p class="message error" role="alert">{error || sessionError}<button onclick={() => { error = ''; void flush(); }}>Dismiss</button></p>{/if}
       {#if notice}<p class="message" role="status">{notice}<button onclick={() => notice = ''}>Dismiss</button></p>{/if}
-      {#if job && ['running', 'queued', 'paused'].includes(job.status)}
-        <p class="message" role="status">{job.kind==='scan'?'Library scan':'File operation'} {job.status}<button onclick={cancel}>{job.kind==='scan'?'Cancel scan':'Stop before next file'}</button></p>
+      {#if job && (['running', 'queued', 'paused'].includes(job.status) || (job.kind === 'changes' && view === 'list'))}
+        <p class="message" role="status">{job.kind==='scan'?'Library scan':'File operation'} {job.status}{#if job.message} · {job.message}{/if}
+          {#if ['running', 'queued', 'paused'].includes(job.status)}<button onclick={cancel}>{job.kind==='scan'?'Cancel scan':'Stop before next file'}</button>{/if}
+          {#if job.kind === 'changes' && view === 'list'}<button onclick={() => navigate(page, 'history')}>View details</button>{/if}
+        </p>
       {/if}
       {#if searchJob && ['running', 'queued', 'paused'].includes(searchJob.status) && !editor}
         <p class="message" role="status">Finding matches · {searchJob.completed} of {searchJob.total}<button onclick={cancelSearch}>Cancel search</button></p>
