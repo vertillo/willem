@@ -39,7 +39,8 @@
   let notificationsLoading = $state(false);
   let notificationError = $state('');
   let unreadNotifications = $state(0);
-  let badgeRequest = 0;
+  let badgeGeneration = 0;
+  let badgeInFlight;
   let notificationRequest = 0;
   let acknowledgements = 0;
   let mounted = false;
@@ -75,12 +76,16 @@
 
   async function refreshNotificationBadge() {
     if (!mounted || document.hidden || acknowledgements) return;
-    const request = ++badgeRequest;
+    const generation = badgeGeneration;
+    if (badgeInFlight === generation) return;
+    badgeInFlight = generation;
     try {
       const { unread } = await api.notifications(0, 0);
-      if (mounted && request === badgeRequest) unreadNotifications = unread;
+      if (mounted && generation === badgeGeneration) unreadNotifications = unread;
     } catch (err) {
-      if (mounted && request === badgeRequest && err.status === 401) onExpired();
+      if (mounted && generation === badgeGeneration && err.status === 401) onExpired();
+    } finally {
+      if (badgeInFlight === generation) badgeInFlight = undefined;
     }
   }
 
@@ -93,11 +98,11 @@
       if (request !== notificationRequest) return;
       notificationPage = data;
       if (acknowledge && data.unread) {
-        const badge = ++badgeRequest;
+        const generation = ++badgeGeneration;
         acknowledgements++;
         try {
           const { unread } = await api.readNotifications(data.latest);
-          if (mounted && badge === badgeRequest) unreadNotifications = unread;
+          if (mounted && generation === badgeGeneration) unreadNotifications = unread;
         } finally {
           acknowledgements--;
         }

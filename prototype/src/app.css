@@ -154,9 +154,9 @@ summary { cursor: pointer; }
 .cover-pair .text-button { padding-inline: 0; text-align: start; }
 
 .track-scroll {
-  --table-heading-height: 54px; --check-width: 48px; --action-width: 228px; --default-data-width: 669px;
+  --table-heading-height: 54px; --check-width: 48px; --action-width: 228px; --default-data-width: 688px;
 }
-.track-scroll.music-library { --default-data-width: 771px; }
+.track-scroll.music-library { --default-data-width: 814px; }
 .track-scroll.scale { --action-width: 0px; }
 .track-scroll table { min-width: max(920px, calc(var(--default-data-width) + var(--check-width) + var(--action-width))); }
 .track-scroll table.resized {
@@ -167,8 +167,8 @@ summary { cursor: pointer; }
 .track-scroll :is(.album-col, .time-col, .status-col) { display: table-cell; }
 .track-scroll .title-col { width: auto; }
 .track-scroll .artist-col, .track-scroll .album-col, .track-scroll .genre-col { width: 106px; }
-.track-scroll .year-col { width: 56px; }
-.track-scroll .time-col { width: 77px; }
+.track-scroll .year-col { width: 80px; }
+.track-scroll .time-col { width: 96px; }
 .track-scroll .status-col { width: 112px; }
 .track-scroll .date-col { width: 124px; font-variant-numeric: tabular-nums; }
 .track-scroll th[data-column="finalized"] { width: 176px; }

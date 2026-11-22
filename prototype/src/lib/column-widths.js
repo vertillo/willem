@@ -1,9 +1,9 @@
 const key = 'willem.table-widths';
 
-const common = { title: 144, artist: 82, album: 82, duration: 70 };
+const common = { title: 144, artist: 82, album: 82, duration: 96 };
 export const minimumColumnWidths = {
   inbox: { ...common, status: 106, arrival: 112 },
-  library: { ...common, year: 52, genre: 78, finalized: 166 },
+  library: { ...common, year: 80, genre: 78, finalized: 166 },
 };
 export const maximumColumnWidth = 4096;
 
