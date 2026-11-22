@@ -121,7 +121,7 @@ func run() error {
 	handler, err := web.New(web.Config{
 		Origin:                os.Getenv("WILLEM_ORIGIN"),
 		PasswordHash:          os.Getenv("WILLEM_PASSWORD_HASH"),
-		AllowInsecureLoopback: local,
+		AllowInsecureLoopback: local || os.Getenv("WILLEM_PUBLISHED_LOOPBACK") == "1",
 		Library:               index,
 		Jobs:                  index,
 		Scanner:               jobManager,

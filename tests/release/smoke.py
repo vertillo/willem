@@ -1,4 +1,4 @@
-"""Exercise the application side of a reverse proxy with isolated audio and SQLite."""
+"""Exercise local and reverse-proxy modes with isolated audio and SQLite."""
 import base64
 import json
 import shutil
@@ -13,14 +13,14 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 base = "http://127.0.0.1:" + os.environ["WILLEM_HOST_PORT"]
-origin = os.environ["WILLEM_ORIGIN"]
+origin = os.environ["WILLEM_ORIGIN"] or base
 cookie = ""
 csrf = ""
 
 
-def request(path, method="GET", data=None, expected=200):
+def request(path, method="GET", data=None, expected=200, request_origin=origin):
     body = data if isinstance(data, bytes) else json.dumps(data).encode() if data is not None else None
-    headers = {"Origin": origin, "Cookie": cookie, "X-CSRF-Token": csrf}
+    headers = {"Origin": request_origin, "Cookie": cookie, "X-CSRF-Token": csrf}
     if body is not None:
         headers["Content-Type"] = "image/png" if isinstance(data, bytes) else "application/json"
     try:
@@ -39,8 +39,11 @@ def call(path, method="GET", data=None):
 
 def login():
     global cookie, csrf
-    headers, body = request("/api/session", "POST", {"password": "willem smoke test password"})
-    assert "HttpOnly" in headers["Set-Cookie"] and "Secure" in headers["Set-Cookie"]
+    password = {"password": "willem smoke test password"}
+    request("/api/session", "POST", password, expected=403, request_origin="https://wrong.example")
+    headers, body = request("/api/session", "POST", password)
+    assert "HttpOnly" in headers["Set-Cookie"]
+    assert ("Secure" in headers["Set-Cookie"]) == origin.startswith("https://")
     cookie = headers["Set-Cookie"].split(";", 1)[0]
     csrf = json.loads(body)["csrfToken"]
 

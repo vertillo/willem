@@ -14,7 +14,7 @@ Esegui i comandi dalla radice del progetto con Docker e il plugin Compose. Se il
    Per una prova su macOS, esegui `mkdir -p .local/willem/{inbox,music,state}` e usa i percorsi assoluti di queste cartelle al posto dei percorsi di esempio sotto `/srv`. Imposta `WILLEM_UID` e `WILLEM_GID` ai valori restituiti da `id -u` e `id -g`.
 
 3. Costruisci l’immagine con `docker build -t willem:local .` e imposta `WILLEM_IMAGE=willem:local`. Genera l’hash della password con `bash tools/hash-password.sh` e inseriscilo in `WILLEM_PASSWORD_HASH` tra apici singoli.
-4. Imposta `WILLEM_ORIGIN` all’indirizzo HTTPS che userai nel browser e configura il reverse proxy sullo stesso host per inoltrare a `http://127.0.0.1:1846`.
+4. Per l’accesso locale lascia vuoto `WILLEM_ORIGIN`. Per l’accesso remoto imposta l’indirizzo HTTPS pubblico e configura il proxy perché inoltri a `http://127.0.0.1:1846`.
 
 ```sh
 docker compose config --quiet
@@ -22,7 +22,7 @@ docker compose up -d --no-build --wait
 curl -fsS http://127.0.0.1:1846/healthz
 ```
 
-Il controllo deve restituire `{"status":"ok"}`. Apri l’indirizzo HTTPS impostato in `WILLEM_ORIGIN` e accedi con la password scelta. Per fermare Willem usa `docker compose stop`. Per backup e ripristino consulta la [guida operativa](docs/operations.md).
+Il controllo deve restituire `{"status":"ok"}`. Apri [Willem in locale](http://127.0.0.1:1846) o l’indirizzo HTTPS impostato in `WILLEM_ORIGIN` e accedi con la password scelta. Per fermare Willem usa `docker compose stop`. Per backup e ripristino consulta la [guida operativa](docs/operations.md).
 
 ## Avvio del prototipo
 

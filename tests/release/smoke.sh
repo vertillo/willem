@@ -11,7 +11,12 @@ trap cleanup EXIT HUP INT TERM
 export WILLEM_IMAGE=${WILLEM_IMAGE:-willem:local}
 export WILLEM_PASSWORD_HASH
 WILLEM_PASSWORD_HASH=$(printf '%s\n' 'willem smoke test password' | docker run --rm -i "$WILLEM_IMAGE" hash-password)
-export WILLEM_ORIGIN=https://willem.test WILLEM_UID=$(id -u) WILLEM_GID=$(id -g)
+if [ "${WILLEM_TEST_LOCAL:-0}" = 1 ]; then
+    export WILLEM_ORIGIN=
+else
+    export WILLEM_ORIGIN=https://willem.test
+fi
+export WILLEM_UID=$(id -u) WILLEM_GID=$(id -g)
 export WILLEM_HOST_PORT
 WILLEM_HOST_PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
 export INBOX_DIR="$tmp/inbox" MUSIC_LIBRARY_DIR="$tmp/library" WILLEM_DATA_DIR="$tmp/state"

@@ -15,9 +15,9 @@ printf '%s\n' "$willem_password" | docker run --rm -i willem:local hash-password
 unset willem_password
 ```
 
-Copia l'hash Argon2id in `WILLEM_PASSWORD_HASH='…'`, con gli apici singoli per conservare i caratteri `$`. Configura `WILLEM_ORIGIN` con l'origine HTTPS esatta, porta inclusa quando diversa da 443. Avvia con `docker compose config --quiet` e `docker compose up -d --no-build --wait`.
+Copia l'hash Argon2id in `WILLEM_PASSWORD_HASH='…'`, con gli apici singoli per conservare i caratteri `$`. Per accedere dal computer di Willem, lascia vuoto `WILLEM_ORIGIN` e apri `http://127.0.0.1:1846`. Se cambi `WILLEM_HOST_PORT`, usa quella porta nel browser. Per accedere via proxy, imposta `WILLEM_ORIGIN` sull'origine HTTPS esatta, porta inclusa quando diversa da 443. Avvia con `docker compose config --quiet` e `docker compose up -d --no-build --wait`.
 
-Compose pubblica il servizio HTTP su `127.0.0.1:1846` per impostazione predefinita. Inoltra dal reverse proxy sullo stesso host, con TLS, verso questa porta. La sessione usa un cookie Secure e le richieste di scrittura verificano origine e token anti-CSRF. Prova `/healthz`, login, una modifica su una copia e Lock dall'origine configurata. Senza endpoint HTTPS puoi usare lo smoke test da riga di comando sui suoi mount temporanei.
+Compose pubblica il servizio HTTP su `127.0.0.1:1846` per impostazione predefinita. Se usi un ingresso HTTPS, configura il proxy perché inoltri a questa porta e apri l'indirizzo HTTPS anche dal computer di Willem. La sessione HTTPS usa un cookie Secure. In entrambe le modalità le richieste di scrittura verificano origine e token anti-CSRF. Prova `/healthz`, login, una modifica su una copia e Lock dall'origine attiva.
 
 ## Backup e ripristino
 
