@@ -51,7 +51,7 @@ func (s *Store) CreateScope(ctx context.Context, selection library.Selection) (l
 		}
 	}
 	if selection.All {
-		condition, args := sqlFilter(selection.Query)
+		condition, args := s.sqlFilter(selection.Query)
 		if _, err = tx.ExecContext(ctx, "INSERT INTO selection_tracks(selection_id,track_id) SELECT ?,id FROM tracks WHERE "+condition, append([]any{id}, args...)...); err != nil {
 			return library.Scope{}, err
 		}
@@ -61,7 +61,7 @@ func (s *Store) CreateScope(ctx context.Context, selection library.Selection) (l
 			return library.Scope{}, err
 		}
 	}
-	scope, err := scopeStats(ctx, tx, id, selection.Query)
+	scope, err := s.scopeStats(ctx, tx, id, selection.Query)
 	if err != nil {
 		return scope, err
 	}
@@ -77,7 +77,7 @@ func (s *Store) CreateGroupScope(ctx context.Context, trackID, kind string) (lib
 		return library.Scope{}, err
 	}
 	defer tx.Rollback()
-	track, found, err := readTrack(tx.QueryRowContext(ctx, "SELECT "+trackSelection+" FROM tracks WHERE id=?", trackID))
+	track, found, err := readTrack(tx.QueryRowContext(ctx, "SELECT "+s.trackSelection()+" FROM tracks WHERE id=?", trackID))
 	if err != nil {
 		return library.Scope{}, err
 	}
@@ -100,7 +100,7 @@ func (s *Store) CreateGroupScope(ctx context.Context, trackID, kind string) (lib
 	if _, err = tx.ExecContext(ctx, "INSERT INTO selection_tracks(selection_id,track_id) SELECT ?,id FROM tracks WHERE "+condition, append([]any{id}, args...)...); err != nil {
 		return library.Scope{}, err
 	}
-	scope, err := scopeStats(ctx, tx, id, query)
+	scope, err := s.scopeStats(ctx, tx, id, query)
 	if err != nil {
 		return scope, err
 	}
@@ -125,10 +125,10 @@ func scopeQuery(ctx context.Context, tx *sql.Tx, id string) (library.Query, erro
 	return q, json.Unmarshal([]byte(filter), &q)
 }
 
-func scopeStats(ctx context.Context, tx *sql.Tx, id string, q library.Query) (library.Scope, error) {
+func (s *Store) scopeStats(ctx context.Context, tx *sql.Tx, id string, q library.Query) (library.Scope, error) {
 	scope := library.Scope{ID: id}
 	var inFilter int
-	condition, args := sqlFilter(q)
+	condition, args := s.sqlFilter(q)
 	err := tx.QueryRowContext(ctx, "SELECT count(*),COALESCE(sum(CASE WHEN "+condition+" THEN 1 ELSE 0 END),0) FROM tracks WHERE id IN (SELECT track_id FROM selection_tracks WHERE selection_id=?)", append(args, id)...).Scan(&scope.Selected, &inFilter)
 	if err != nil {
 		return scope, err
@@ -148,7 +148,7 @@ func (s *Store) Scope(ctx context.Context, id string) (library.Scope, error) {
 	if err != nil {
 		return library.Scope{}, err
 	}
-	return scopeStats(ctx, tx, id, query)
+	return s.scopeStats(ctx, tx, id, query)
 }
 
 func (s *Store) EditScope(ctx context.Context, id string, edit library.ScopeEdit) (library.Scope, error) {
@@ -192,7 +192,7 @@ func (s *Store) EditScope(ctx context.Context, id string, edit library.ScopeEdit
 			return library.Scope{}, err
 		}
 	}
-	scope, err := scopeStats(ctx, tx, id, query)
+	scope, err := s.scopeStats(ctx, tx, id, query)
 	if err != nil {
 		return scope, err
 	}
@@ -213,12 +213,12 @@ func (s *Store) ScopeTracks(ctx context.Context, id string, offset, limit int) (
 	if err != nil {
 		return page, err
 	}
-	stats, err := scopeStats(ctx, tx, id, query)
+	stats, err := s.scopeStats(ctx, tx, id, query)
 	if err != nil {
 		return page, err
 	}
 	page.Total, page.Generation = stats.Selected, stats.Generation
-	page.Items, err = tracksFromRows(tx.QueryContext(ctx, "SELECT "+trackSelection+" FROM tracks WHERE id IN (SELECT track_id FROM selection_tracks WHERE selection_id=?) ORDER BY "+sortTracks(query)+" LIMIT ? OFFSET ?", id, pageLimit(limit), offset))
+	page.Items, err = tracksFromRows(tx.QueryContext(ctx, "SELECT "+s.trackSelection()+" FROM tracks WHERE id IN (SELECT track_id FROM selection_tracks WHERE selection_id=?) ORDER BY "+s.sortTracks(query)+" LIMIT ? OFFSET ?", id, pageLimit(limit), offset))
 	return page, err
 }
 
@@ -239,7 +239,7 @@ func (s *Store) FreezeScope(ctx context.Context, id string, expected int64, visi
 	if current != expected {
 		return library.ErrStale
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT id,revision FROM tracks WHERE id IN (SELECT track_id FROM selection_tracks WHERE selection_id=?) ORDER BY "+sortTracks(query), id)
+	rows, err := tx.QueryContext(ctx, "SELECT id,revision FROM tracks WHERE id IN (SELECT track_id FROM selection_tracks WHERE selection_id=?) ORDER BY "+s.sortTracks(query), id)
 	if err != nil {
 		return err
 	}
@@ -291,7 +291,7 @@ func (s *Store) ScopePosition(ctx context.Context, id, trackID string) (int, int
 		return 0, 0, err
 	}
 	var position, total int
-	err = tx.QueryRowContext(ctx, "SELECT position,total FROM (SELECT id,row_number() OVER (ORDER BY "+sortTracks(query)+")-1 AS position,count(*) OVER () AS total FROM tracks WHERE id IN (SELECT track_id FROM selection_tracks WHERE selection_id=?)) WHERE id=?", id, trackID).Scan(&position, &total)
+	err = tx.QueryRowContext(ctx, "SELECT position,total FROM (SELECT id,row_number() OVER (ORDER BY "+s.sortTracks(query)+")-1 AS position,count(*) OVER () AS total FROM tracks WHERE id IN (SELECT track_id FROM selection_tracks WHERE selection_id=?)) WHERE id=?", id, trackID).Scan(&position, &total)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = library.ErrNotFound
 	}

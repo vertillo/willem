@@ -42,7 +42,7 @@ func (s *Store) CreatePreview(ctx context.Context, input changes.PreviewRequest,
 	}
 	var last string
 	for {
-		rows, err := tracksFromRows(tx.QueryContext(ctx, "SELECT "+trackSelection+" FROM tracks WHERE id>? AND id IN (SELECT track_id FROM selection_tracks WHERE selection_id=?) ORDER BY id LIMIT 100", last, input.ScopeID))
+		rows, err := tracksFromRows(tx.QueryContext(ctx, "SELECT "+rawTrackSelection+" FROM tracks WHERE id>? AND id IN (SELECT track_id FROM selection_tracks WHERE selection_id=?) ORDER BY id LIMIT 100", last, input.ScopeID))
 		if err != nil {
 			return preview, err
 		}
@@ -51,7 +51,7 @@ func (s *Store) CreatePreview(ctx context.Context, input changes.PreviewRequest,
 			if err != nil {
 				return preview, err
 			}
-			item, err := previewItem(track, draft, input.Operation, settings.Pattern, "", occupied)
+			item, err := changes.BuildPreviewItem(track, draft, input.Operation, settings.Pattern, "", occupied)
 			if err != nil {
 				return preview, err
 			}
@@ -68,20 +68,6 @@ func (s *Store) CreatePreview(ctx context.Context, input changes.PreviewRequest,
 		return preview, err
 	}
 	return s.Preview(ctx, id, 0, 30)
-}
-
-func previewItem(track library.Track, draft library.Draft, operation, pattern, filename string, occupied changes.Occupied) (changes.Item, error) {
-	item := changes.BuildItem(track, draft, operation, pattern, filename)
-	if (item.Ready() || item.NeedsApproval()) && (item.After.Root != track.Root || item.After.RelativePath != track.RelativePath) {
-		exists, err := occupied(item.After.RelativePath)
-		if err != nil {
-			return item, err
-		}
-		if exists {
-			item.AddCollision()
-		}
-	}
-	return item, nil
 }
 
 func putPreviewItem(ctx context.Context, tx *sql.Tx, id string, item changes.Item) error {
@@ -191,7 +177,7 @@ func (s *Store) RenamePreview(ctx context.Context, id, trackID, filename string,
 			return err
 		}
 		previous.Before.Stamp = previous.Stamp
-		item, err := previewItem(previous.Before, previous.Draft, operation, settings.Pattern, filename, occupied)
+		item, err := changes.BuildPreviewItem(previous.Before, previous.Draft, operation, settings.Pattern, filename, occupied)
 		if err != nil {
 			return err
 		}
@@ -243,7 +229,7 @@ func (s *Store) ApprovePreview(ctx context.Context, id, trackID string, occupied
 			for _, item := range picked {
 				last = item.ID
 				item.Before.Stamp = item.Stamp
-				checked, err := previewItem(item.Before, item.Draft, operation, settings.Pattern, item.Filename, occupied)
+				checked, err := changes.BuildPreviewItem(item.Before, item.Draft, operation, settings.Pattern, item.Filename, occupied)
 				if err != nil {
 					return err
 				}
@@ -253,7 +239,7 @@ func (s *Store) ApprovePreview(ctx context.Context, id, trackID string, occupied
 					if err = saveDraft(ctx, tx, checked.Draft); err != nil {
 						return err
 					}
-					checked, err = previewItem(checked.Before, checked.Draft, operation, settings.Pattern, checked.Filename, occupied)
+					checked, err = changes.BuildPreviewItem(checked.Before, checked.Draft, operation, settings.Pattern, checked.Filename, occupied)
 					if err != nil {
 						return err
 					}

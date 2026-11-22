@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os"
 
 	"willem/internal/audio"
 	"willem/internal/changes"
@@ -99,16 +98,7 @@ func (s *server) changeRoutes(mux *http.ServeMux) {
 }
 
 func (s *server) occupied(path string) (bool, error) {
-	root, err := os.OpenRoot(s.config.Roots.Library)
-	if err != nil {
-		return false, err
-	}
-	defer root.Close()
-	_, err = root.Lstat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	return err == nil, err
+	return changes.DestinationOccupied(s.config.Roots.Library, path)
 }
 
 func (s *server) uploadCover(w http.ResponseWriter, r *http.Request, _ session) {

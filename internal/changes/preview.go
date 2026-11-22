@@ -1,8 +1,10 @@
 package changes
 
 import (
+	"errors"
 	"maps"
 	"math"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -76,6 +78,33 @@ func (i Item) BulkApprovable() bool {
 	return i.NeedsApproval() && i.Draft.CandidateID != "" && len(i.Warnings) == 0
 }
 
+func BuildPreviewItem(track library.Track, draft library.Draft, operation, pattern, filename string, occupied Occupied) (Item, error) {
+	item := BuildItem(track, draft, operation, pattern, filename)
+	if occupied != nil && (item.Ready() || item.NeedsApproval()) && (item.After.Root != track.Root || item.After.RelativePath != track.RelativePath) {
+		exists, err := occupied(item.After.RelativePath)
+		if err != nil {
+			return item, err
+		}
+		if exists {
+			item.AddCollision()
+		}
+	}
+	return item, nil
+}
+
+func DestinationOccupied(root, path string) (bool, error) {
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return false, err
+	}
+	defer dir.Close()
+	_, err = dir.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func BuildItem(before library.Track, draft library.Draft, operation, pattern, filename string) Item {
 	after := before
 	after.Tags = maps.Clone(before.Tags)
@@ -83,7 +112,7 @@ func BuildItem(before library.Track, draft library.Draft, operation, pattern, fi
 		after.Tags = library.Tags{}
 	}
 	set, clear := draft.TagChanges(before.Tags)
-	edit := audio.Edit{Set: set, Clear: clear, CoverID: draft.CoverID}
+	edit := audio.Edit{Set: set, Clear: clear, CoverID: draft.EffectiveCoverID()}
 	item := Item{ID: before.ID, Before: before, Stamp: before.Stamp, Draft: draft, Filename: filename, Errors: []Issue{}, Warnings: []Issue{}}
 	for field, values := range edit.Set {
 		after.Tags[field] = values
@@ -110,8 +139,17 @@ func BuildItem(before library.Track, draft library.Draft, operation, pattern, fi
 	} else {
 		item.issue("INVALID_OPERATION", "Choose a supported operation.")
 	}
-	if !before.Writable {
+	if before.ProbeError != "" {
+		item.issue("UNREADABLE_FILE", before.ProbeError)
+	} else if !before.Writable {
 		item.issue("UNSUPPORTED_FORMAT", "This file is read-only.")
+	}
+	if cover := draft.CatalogCover; cover != nil && cover.ID == "" {
+		if cover.Error != "" {
+			item.issue("COVER_DOWNLOAD_FAILED", cover.Error)
+		} else {
+			item.issue("COVER_PENDING", "Prepare the cover or choose to keep the original.")
+		}
 	}
 	if operation == Move || filename != "" {
 		if filename == "" {

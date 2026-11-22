@@ -15,6 +15,14 @@ import (
 )
 
 func TestReviewCoverIDMatchesAfterMove(t *testing.T) {
+	for _, format := range []string{"mp3", "flac", "m4a"} {
+		t.Run(format, func(t *testing.T) { reviewCoverMove(t, format, false) })
+	}
+	t.Run("tampered", func(t *testing.T) { reviewCoverMove(t, "flac", true) })
+}
+
+func reviewCoverMove(t *testing.T, format string, tampered bool) {
+	t.Helper()
 	ctx := t.Context()
 	base := t.TempDir()
 	roots := library.Roots{Inbox: filepath.Join(base, "inbox"), Library: filepath.Join(base, "library"), Data: filepath.Join(base, "data")}
@@ -23,11 +31,11 @@ func TestReviewCoverIDMatchesAfterMove(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	payload, err := os.ReadFile("../audio/testdata/original.flac")
+	payload, err := os.ReadFile("../audio/testdata/original." + format)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(roots.Inbox, "sample.flac"), payload, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(roots.Inbox, "sample."+format), payload, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	db, err := store.Open(filepath.Join(roots.Data, "willem.db"))
@@ -83,9 +91,26 @@ func TestReviewCoverIDMatchesAfterMove(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if tampered {
+		if err := os.WriteFile(filepath.Join(covers.Dir, coverID), original.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	worker := changes.Engine{Roots: roots, Store: db, Covers: covers}
 	if err := worker.Apply(ctx, job.ID); err != nil {
 		t.Fatal(err)
+	}
+	if tampered {
+		records, err := db.Records(ctx, job.ID, "", 1)
+		if err != nil || len(records) != 1 || records[0].ErrorCode != "COVER_UNAVAILABLE" {
+			t.Fatalf("invalid cover did not block the move: %+v %v", records, err)
+		}
+		source, err := os.ReadFile(filepath.Join(roots.Inbox, "sample."+format))
+		entries, readErr := os.ReadDir(roots.Library)
+		if err != nil || readErr != nil || !bytes.Equal(source, payload) || len(entries) != 0 {
+			t.Fatalf("failed artwork changed audio or left a destination: %v %v", err, readErr)
+		}
+		return
 	}
 	updated, found, err := db.TrackByID(ctx, track.ID)
 	if err != nil || !found || updated.Root != "library" {

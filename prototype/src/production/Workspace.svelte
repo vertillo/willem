@@ -224,6 +224,7 @@
       if (editor === current) {
         current.draft = next;
         drafts[id] = presentDraft(next);
+        if (next.catalogCover && !next.catalogCover.id) void prepareCover(current, next);
       }
       revision++;
       return true;
@@ -320,6 +321,7 @@
       drafts = { [id]: presentDraft(draft) };
       editor = { id, tracks: [presentTrack(track)], draft, scopeId, index, total, mode: 'single',
         album: album.map(presentTrack), duplicates: duplicates.map(presentTrack) };
+      if (draft.catalogCover && !draft.catalogCover.id && !draft.catalogCover.error) void prepareCover(editor, draft);
       bulk = editAll;
       tab = startTab;
       matchResult = null;
@@ -609,7 +611,7 @@
     } catch (err) { report(err); }
   }
 
-  function saveCover(load, scopeId = null) {
+  function saveCover(load, scopeId = null, keepOriginalCover = false) {
     const current = editor;
     if (!current) return Promise.resolve();
     const pending = flush();
@@ -623,18 +625,56 @@
         draft = await api.draft(current.id);
       } else {
         const { trackRevision, version } = current.draft;
-        draft = await api.patchDraft(current.id, { trackRevision, version, coverId });
+        draft = await api.patchDraft(current.id, { trackRevision, version, coverId, keepOriginalCover });
       }
       current.draft = draft;
       if (editor === current) drafts[current.id] = presentDraft(draft);
+      revision++;
       return true;
     });
     saving = update.catch(err => { report(err); return true; });
     return update;
   }
 
-  function chooseProviderCover(id, image) {
-    if (editor?.id === id) void saveCover(async () => (await api.prepareCover(image.dataUrl)).coverId).catch(() => {});
+  async function prepareCover(current, before) {
+    const { trackRevision, version, candidateId } = before;
+    if (current.coverPreparing === version) return;
+    current.coverPreparing = version;
+    try {
+      const next = await api.prepareCover(current.id, { trackRevision, version, candidateId });
+      if (editor === current && current.draft.version === version) {
+        current.draft = next;
+        const presented = presentDraft(next);
+        drafts[current.id] = { ...drafts[current.id], cover: presented.cover, catalogCover: presented.catalogCover };
+      }
+      revision++;
+    } catch (err) {
+      if (err.status === 409 && editor === current && current.draft.version === version) {
+        const latest = await api.draft(current.id).catch(() => null);
+        if (latest && editor === current && current.draft.version === version) {
+          current.draft = latest;
+          const presented = presentDraft(latest);
+          drafts[current.id] = { ...drafts[current.id], cover: presented.cover, catalogCover: presented.catalogCover };
+          revision++;
+        }
+      }
+      if (err.status === 409 && editor === current && current.draft.version > version &&
+          current.draft.candidateId === candidateId && current.draft.catalogCover &&
+          !current.draft.catalogCover.id && !current.draft.catalogCover.error) {
+        void prepareCover(current, current.draft);
+      } else if (err.status !== 409) report(err);
+    } finally {
+      if (current.coverPreparing === version) current.coverPreparing = undefined;
+    }
+  }
+
+  async function retryCover() {
+    const current = editor;
+    if (await flush() && current && editor === current) await prepareCover(current, current.draft);
+  }
+
+  function keepOriginalCover() {
+    void saveCover(() => undefined, null, true).catch(() => {});
   }
 
   function coverDraft(file) {
@@ -655,7 +695,7 @@
   }
 
   async function saveSettings(data) {
-    try { settings = await api.saveSettings(data); notice = 'Settings saved.'; } catch (err) { report(err); }
+    try { settings = await api.saveSettings(data); revision++; notice = 'Settings saved.'; } catch (err) { report(err); }
   }
 
   async function scan() {
@@ -732,7 +772,7 @@
               inbox={page === 'inbox'} production bind:tab bind:bulk
               search={matchResult || searchJob || searchStarting ? { ...matchResult, status: searchStarting ? 'queued' : searchJob?.status, cursor: searchStarting ? 0 : searchJob?.completed, total: searchStarting ? 0 : searchJob?.total } : null}
               lookup={lookup?.trackId === editor.id ? lookup : null} onRetry={retryLookup}
-              onSearch={searchTracks} onPick={pickCandidate} onCancelSearch={searchStarting ? null : cancelSearch} onCover={coverDraft} onProviderCover={chooseProviderCover} onPreview={openPreview}
+              onSearch={searchTracks} onPick={pickCandidate} onCancelSearch={searchStarting ? null : cancelSearch} onCover={coverDraft} onRetryCover={retryCover} onKeepOriginalCover={keepOriginalCover} coverPreparing={editor.coverPreparing !== undefined} onPreview={openPreview}
               remoteNavigation={{ index: editor.index, step: stepEditor }} scopeCount={editor.total} {scopeValues}
               albumGroup={editor.album} duplicates={editor.duplicates}
               onClose={closeEditor} onActive={openTrack} onOpenFile={openTrack} onNext={saveAndNext}

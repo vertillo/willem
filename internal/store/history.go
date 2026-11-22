@@ -95,7 +95,7 @@ func (s *Store) RetryScope(ctx context.Context, batch string) (library.Scope, st
 		WHERE b.job_id=? AND b.stage='failed' AND t.root=?`, id, batch, view); err != nil {
 		return scope, "", err
 	}
-	scope, err = scopeStats(ctx, tx, id, query)
+	scope, err = s.scopeStats(ctx, tx, id, query)
 	if err != nil {
 		return scope, "", err
 	}

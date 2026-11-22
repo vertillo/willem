@@ -33,15 +33,7 @@ func readDraft(ctx context.Context, db queryRower, id string) (library.Draft, er
 			return draft, err
 		}
 	}
-	if draft.TrackRevision != current {
-		draft.TrackRevision = current
-		draft.CandidateID = ""
-		draft.CandidateJobID = ""
-		draft.CandidateTags = nil
-		draft.Provider = ""
-		draft.Score = nil
-		draft.ApprovedRevision = 0
-	}
+	draft.Rebase(current)
 	return draft, nil
 }
 
@@ -80,6 +72,14 @@ func (s *Store) PatchDraft(ctx context.Context, id string, patch library.DraftPa
 	if !patch.Valid() || patch.TrackRevision < 1 || patch.Version < 0 {
 		return draft, library.ErrInvalid
 	}
+	return s.editDraft(ctx, id, patch.TrackRevision, patch.Version, func(draft *library.Draft) error {
+		draft.Apply(patch)
+		return nil
+	})
+}
+
+func (s *Store) editDraft(ctx context.Context, id string, revision, version int64, edit func(*library.Draft) error) (library.Draft, error) {
+	var draft library.Draft
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return draft, err
@@ -89,13 +89,15 @@ func (s *Store) PatchDraft(ctx context.Context, id string, patch library.DraftPa
 	if err != nil {
 		return draft, err
 	}
-	if draft.TrackRevision != patch.TrackRevision || draft.Version != patch.Version {
+	if draft.TrackRevision != revision || draft.Version != version {
 		return draft, library.ErrStale
 	}
 	if err = draftWritable(ctx, tx, id); err != nil {
 		return draft, err
 	}
-	draft.Apply(patch)
+	if err = edit(&draft); err != nil {
+		return draft, err
+	}
 	if err = saveDraft(ctx, tx, draft); err != nil {
 		return draft, err
 	}

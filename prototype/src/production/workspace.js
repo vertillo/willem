@@ -171,7 +171,7 @@ export function createWorkspace(api, pages = createPages()) {
       let offset = index + 1;
       for (;;) {
         const { items, total } = await api.scopeTracks(scope, offset, 100);
-        const index = items.findIndex(track => track.writable && track.status !== 'ready' && !track.probeError);
+        const index = items.findIndex(track => track.status === 'review' || (track.status === undefined && track.writable && !track.probeError));
         if (index !== -1) return { track: items[index], index: offset + index };
         offset += items.length;
         if (!items.length || offset >= total) return null;
@@ -206,14 +206,16 @@ export function presentPreviewItem(item) {
 }
 
 export function presentDraft(draft) {
+  const coverId = draft.coverId ?? draft.catalogCover?.id;
   return {
+    catalogCover: draft.catalogCover,
     ...createDraft({ id: draft.trackId }),
     replaceManagedTags: true,
     overrides: Object.fromEntries(Object.entries(draft.set || {}).map(([field, value]) => [
       field, field === 'compilation' ? value[0] === 'true' : value.join('; '),
     ])),
     cleared: draft.clear || [],
-    ...(draft.coverId == null ? {} : { cover: draft.coverId ? { dataUrl: `/api/covers/${encodeURIComponent(draft.coverId)}` } : null }),
+    ...(coverId == null ? {} : { cover: coverId ? { dataUrl: `/api/covers/${encodeURIComponent(coverId)}` } : null }),
     approvedRevision: draft.approvedRevision,
     candidate: draft.candidateId ? {
       id: draft.candidateId,

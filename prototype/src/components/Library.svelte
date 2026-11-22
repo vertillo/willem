@@ -29,7 +29,7 @@
     })
     : cache.map((track, i) => ({ track, index: cacheOffset + i })).filter(row => row.index >= windowRange.start && row.index < windowRange.end));
   let hidden = $derived(remote ? selection.outsideFilter : selection.ids.filter(id=>!allIds.includes(id)).length);
-  const labels = $derived({ review:'Needs review', ready:remote?'Approved · not moved':'Ready to move', blocked:'Blocked' });
+  const labels = $derived({ review:'Needs review', ready:'Ready to move', blocked:'Blocked' });
   function duration(n) { if (!n) return '—'; return Math.floor(n/60)+':'+String(n%60).padStart(2,'0'); }
   function toggle(id) { if(selectionLocked) return; if(remote){ onToggle(id); return; } onSelection(selection.ids.includes(id) ? selection.ids.filter(x=>x!==id) : [...selection.ids,id]); }
   function recordPosition() {
@@ -265,7 +265,7 @@
             onclick={event=>{if(!scale && !event.target.closest('button, label, input, dialog, [popover]')) toggle(track.id);}}>
             <td class="check-col"><label class="check-target"><input id={'track-select-'+track.id} type="checkbox" aria-label={'Select '+trackTitle} checked={selection.ids.includes(track.id)} onchange={()=>toggle(track.id)} disabled={scale || selectionLocked}/></label></td>
             <td><div class="track-info"><Artwork {track}/><div class="track-copy"><strong class="track-title" title={trackTitle}>{trackTitle}</strong><span>{track.tags.artist||'Unknown artist'}<span class="phone-meta"> · {track.format}</span></span>{#if inbox}<span class="inline-track-status">{labels[(remote?track.status:reviewById[track.id]?.status)]}</span>{/if}</div></div></td>
-            <td class="album-col"><span title={track.tags.album}>{track.tags.album||'No album'}</span></td><td class="time-col">{duration(track.duration)}</td>{#if inbox}<td class="status-col"><span class={'status '+(remote?track.status:reviewById[track.id]?.status)}>{labels[(remote?track.status:reviewById[track.id]?.status)]}</span>{#if (remote?track.probeError:reviewById[track.id]?.reason)}<span class="status-reason" title={remote?track.probeError:reviewById[track.id].reason}>{remote?track.probeError:reviewById[track.id].reason}</span>{/if}</td>{/if}
+            <td class="album-col"><span title={track.tags.album}>{track.tags.album||'No album'}</span></td><td class="time-col">{duration(track.duration)}</td>{#if inbox}<td class="status-col"><span class={'status '+(remote?track.status:reviewById[track.id]?.status)}>{labels[(remote?track.status:reviewById[track.id]?.status)]}</span>{#if (remote?track.statusReason:reviewById[track.id]?.reason)}<span class="status-reason" title={remote?track.statusReason:reviewById[track.id].reason}>{remote?track.statusReason:reviewById[track.id].reason}</span>{/if}</td>{/if}
             {#if !scale}
               <td class="actions-col">
                 <div class="row-actions">

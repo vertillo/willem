@@ -51,5 +51,9 @@ func (s CoverStore) Artwork(id string) (Artwork, error) {
 	if err != nil {
 		return Artwork{}, err
 	}
+	sum := sha256.Sum256(data)
+	if hex.EncodeToString(sum[:]) != id {
+		return Artwork{}, errors.New("stored artwork does not match its ID")
+	}
 	return ValidateArtwork(data)
 }

@@ -89,12 +89,16 @@ func LimitDownloadedArtwork(data []byte, maxSide, maxBytes int) ([]byte, error) 
 	}
 }
 
-func EmbeddedArtwork(file *os.File) (Artwork, error) {
+func openArtworkSource(file *os.File) (*mtag.File, error) {
 	info, err := file.Stat()
 	if err != nil {
-		return Artwork{}, err
+		return nil, err
 	}
-	parsed, err := mtag.OpenSource(file, info.Size(), mtag.WithAudioPropertiesStyle(mtag.AudioPropertiesFast))
+	return mtag.OpenSource(file, info.Size(), mtag.WithAudioPropertiesStyle(mtag.AudioPropertiesFast))
+}
+
+func EmbeddedArtwork(file *os.File) (Artwork, error) {
+	parsed, err := openArtworkSource(file)
 	if err != nil {
 		return Artwork{}, err
 	}
@@ -120,4 +124,31 @@ func EmbeddedArtwork(file *os.File) (Artwork, error) {
 		}
 	}
 	return DisplayArtwork(images[0].Data)
+}
+
+// VerifyFrontArtwork checks the staged container against the chosen front image or removal.
+func VerifyFrontArtwork(file *os.File, expected *Artwork) error {
+	parsed, err := openArtworkSource(file)
+	if err != nil {
+		return err
+	}
+	defer parsed.Close()
+	count, total := 0, 0
+	for _, pic := range parsed.ImageSummaries() {
+		if pic.Type == mtag.PictureCoverFront {
+			count++
+		}
+		total += int(pic.Size)
+	}
+	if expected == nil && count == 0 {
+		return nil
+	}
+	if expected != nil && count == 1 && total <= 64*1024*1024 {
+		for _, pic := range parsed.Images() {
+			if pic.Type == mtag.PictureCoverFront && bytes.Equal(pic.Data, expected.Data) {
+				return nil
+			}
+		}
+	}
+	return errors.New("the embedded front cover does not match the approved edit")
 }

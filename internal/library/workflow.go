@@ -97,19 +97,52 @@ type SavedView struct {
 }
 
 type Draft struct {
-	CandidateJobID      string   `json:"candidateJobId,omitempty"`
-	CandidateDurationMS int64    `json:"candidateDurationMs,omitempty"`
-	TrackID             string   `json:"trackId"`
-	TrackRevision       int64    `json:"trackRevision"`
-	Version             int64    `json:"version"`
-	Set                 Tags     `json:"set"`
-	Clear               []string `json:"clear"`
-	CoverID             *string  `json:"coverId"`
-	CandidateTags       Tags     `json:"candidateTags,omitempty"`
-	CandidateID         string   `json:"candidateId,omitempty"`
-	Provider            string   `json:"provider,omitempty"`
-	Score               *float64 `json:"score,omitempty"`
-	ApprovedRevision    int64    `json:"approvedRevision,omitempty"`
+	CandidateJobID      string        `json:"candidateJobId,omitempty"`
+	CandidateDurationMS int64         `json:"candidateDurationMs,omitempty"`
+	TrackID             string        `json:"trackId"`
+	TrackRevision       int64         `json:"trackRevision"`
+	Version             int64         `json:"version"`
+	Set                 Tags          `json:"set"`
+	Clear               []string      `json:"clear"`
+	CoverID             *string       `json:"coverId"`
+	KeepOriginalCover   bool          `json:"keepOriginalCover,omitempty"`
+	CatalogCover        *CatalogCover `json:"catalogCover,omitempty"`
+	CandidateTags       Tags          `json:"candidateTags,omitempty"`
+	CandidateID         string        `json:"candidateId,omitempty"`
+	Provider            string        `json:"provider,omitempty"`
+	Score               *float64      `json:"score,omitempty"`
+	ApprovedRevision    int64         `json:"approvedRevision,omitempty"`
+}
+
+func (d *Draft) Rebase(revision int64) {
+	if d.TrackRevision == revision {
+		return
+	}
+	d.TrackRevision = revision
+	d.CandidateID = ""
+	d.CandidateJobID = ""
+	d.CandidateTags = nil
+	d.CatalogCover = nil
+	d.CandidateDurationMS = 0
+	d.Provider = ""
+	d.Score = nil
+	d.ApprovedRevision = 0
+}
+
+type CatalogCover struct {
+	URL   string `json:"url"`
+	ID    string `json:"id,omitempty"`
+	Error string `json:"error,omitempty"`
+}
+
+func (d Draft) EffectiveCoverID() *string {
+	if d.CoverID != nil {
+		return d.CoverID
+	}
+	if d.CatalogCover != nil && d.CatalogCover.ID != "" {
+		return &d.CatalogCover.ID
+	}
+	return nil
 }
 
 // TagChanges returns the complete edit for the selected candidate and manual overrides.
@@ -139,12 +172,13 @@ const editableTags = "title|artist|albumartist|album|genre|date|year|track|track
 const managedTags = editableTags + "|musicbrainz_recording_id|musicbrainz_album_id"
 
 type DraftPatch struct {
-	TrackRevision int64    `json:"trackRevision"`
-	Version       int64    `json:"version"`
-	Generation    *int64   `json:"generation"`
-	Set           Tags     `json:"set"`
-	Clear         []string `json:"clear"`
-	CoverID       *string  `json:"coverId"`
+	TrackRevision     int64    `json:"trackRevision"`
+	Version           int64    `json:"version"`
+	Generation        *int64   `json:"generation"`
+	Set               Tags     `json:"set"`
+	Clear             []string `json:"clear"`
+	CoverID           *string  `json:"coverId"`
+	KeepOriginalCover bool     `json:"keepOriginalCover"`
 }
 
 func (p DraftPatch) Valid() bool {
@@ -166,7 +200,7 @@ func (p DraftPatch) Valid() bool {
 			return false
 		}
 	}
-	return p.CoverID == nil || len(*p.CoverID) <= 128
+	return p.CoverID == nil || (!p.KeepOriginalCover && len(*p.CoverID) <= 128)
 }
 
 func (d *Draft) Apply(p DraftPatch) {
@@ -185,8 +219,10 @@ func (d *Draft) Apply(p DraftPatch) {
 		}
 	}
 	d.Clear = p.Clear
-	if p.CoverID != nil {
+	if p.CoverID != nil || p.KeepOriginalCover {
 		d.CoverID = p.CoverID
+		d.KeepOriginalCover = p.KeepOriginalCover
+		d.CatalogCover = nil
 	}
 	d.ApprovedRevision = 0
 	d.Version++

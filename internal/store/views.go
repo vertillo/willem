@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"willem/internal/audio"
@@ -71,6 +72,7 @@ func (s *Store) DeleteView(ctx context.Context, id string) error {
 
 func (s *Store) Settings(ctx context.Context) (library.Settings, error) {
 	settings := library.DefaultSettings
+	settings.Providers = slices.Clone(settings.Providers)
 	var content string
 	err := s.db.QueryRowContext(ctx, "SELECT content FROM settings WHERE slot=1").Scan(&content)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -104,6 +106,23 @@ func (s *Store) SaveSettings(ctx context.Context, settings library.Settings) err
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, "INSERT INTO settings(slot,content) VALUES(1,?) ON CONFLICT(slot) DO UPDATE SET content=excluded.content", string(content))
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var oldPattern string
+	err = tx.QueryRowContext(ctx, "SELECT COALESCE((SELECT content->>'$.pattern' FROM settings WHERE slot=1), ?)", library.DefaultSettings.Pattern).Scan(&oldPattern)
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO settings(slot,content) VALUES(1,?) ON CONFLICT(slot) DO UPDATE SET content=excluded.content", string(content)); err != nil {
+		return err
+	}
+	if settings.Pattern != oldPattern {
+		if err = advanceGeneration(ctx, tx); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }

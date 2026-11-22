@@ -202,6 +202,10 @@ func (s *Store) PickCandidate(ctx context.Context, track, id, key string, revisi
 		draft.CandidateID = key
 		draft.CandidateJobID = id
 		draft.Provider = item.Candidate.Source
+		draft.CatalogCover = nil
+		if item.ArtworkURL != "" && draft.CoverID == nil && !draft.KeepOriginalCover {
+			draft.CatalogCover = &library.CatalogCover{URL: item.ArtworkURL}
+		}
 		draft.CandidateTags = library.Tags{}
 		for field, values := range item.Candidate.Tags {
 			if len(values) > 0 && strings.TrimSpace(values[0]) != "" {
@@ -222,6 +226,22 @@ func (s *Store) PickCandidate(ctx context.Context, track, id, key string, revisi
 		return draft, tx.Commit()
 	}
 	return draft, library.ErrNotFound
+}
+
+func (s *Store) SetCandidateArtwork(ctx context.Context, expected library.Draft, coverID, issue string) (library.Draft, error) {
+	if expected.CatalogCover == nil {
+		return library.Draft{}, library.ErrInvalid
+	}
+	return s.editDraft(ctx, expected.TrackID, expected.TrackRevision, expected.Version, func(draft *library.Draft) error {
+		if draft.CandidateID != expected.CandidateID || draft.CandidateJobID != expected.CandidateJobID || draft.CatalogCover == nil ||
+			draft.CatalogCover.ID != "" || draft.CatalogCover.Error != expected.CatalogCover.Error {
+			return library.ErrStale
+		}
+		draft.CatalogCover.ID = coverID
+		draft.CatalogCover.Error = issue
+		draft.ApprovedRevision = 0
+		return nil
+	})
 }
 
 func (s *Store) SearchArtwork(ctx context.Context, id, track, key string) (string, error) {

@@ -19,10 +19,15 @@ import (
 var migrations embed.FS
 
 type Store struct {
-	db *sql.DB
+	db          *sql.DB
+	libraryRoot string
 }
 
 func Open(path string) (*Store, error) {
+	return OpenForLibrary(path, "")
+}
+
+func OpenForLibrary(path, libraryRoot string) (*Store, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
@@ -39,7 +44,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	store := &Store{db: db}
+	store := &Store{db: db, libraryRoot: libraryRoot}
 	if err := store.migrate(context.Background()); err != nil {
 		db.Close()
 		return nil, err

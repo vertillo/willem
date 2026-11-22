@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -352,5 +353,113 @@ func TestBulkEditScopeKeepsItsOriginalMembership(t *testing.T) {
 	draft, err := db.GetDraft(ctx, "b")
 	if err != nil || len(draft.Set) != 0 {
 		t.Fatalf("newly added track was edited: %+v %v", draft, err)
+	}
+}
+
+func TestChangingPatternInvalidatesOutstandingPreview(t *testing.T) {
+	db := workflowStore(t)
+	ctx := t.Context()
+	scope, err := db.CreateScope(ctx, library.Selection{Query: library.Query{View: "inbox"}, IDs: []string{"a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	occupied := func(string) (bool, error) { return false, nil }
+	preview, err := db.CreatePreview(ctx, changes.PreviewRequest{ScopeID: scope.ID, Operation: changes.Move}, occupied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.ApprovePreview(ctx, preview.ID, "a", occupied); err != nil {
+		t.Fatal(err)
+	}
+	preview, err = db.Preview(ctx, preview.ID, 0, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := library.DefaultSettings
+	settings.Pattern = "{album} - {title}"
+	if err := db.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ConfirmPreview(ctx, preview.ID, preview.Version); !errors.Is(err, library.ErrStale) {
+		t.Fatalf("outdated destination still confirmed: %v", err)
+	}
+}
+
+func TestInboxStatusTracksMoveIssuesAndFilterMembership(t *testing.T) {
+	db := workflowStore(t)
+	ctx := t.Context()
+	query := library.Query{View: "inbox"}
+	scope, err := db.CreateScope(ctx, library.Selection{Query: query, IDs: []string{"a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	occupied := func(string) (bool, error) { return false, nil }
+	preview, err := db.CreatePreview(ctx, changes.PreviewRequest{ScopeID: scope.ID, Operation: changes.Move}, occupied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.ApprovePreview(ctx, preview.ID, "a", occupied); err != nil {
+		t.Fatal(err)
+	}
+	readyQuery := library.Query{View: "inbox", Status: "ready"}
+	got, err := db.ListTracks(ctx, readyQuery, 0, 1)
+	if err != nil || len(got.Items) != 1 || got.Items[0].ID != "a" {
+		t.Fatalf("approved row: %+v, %v", got, err)
+	}
+	got, err = db.ListTracks(ctx, library.Query{View: "inbox", MoveIssues: true}, 0, 1)
+	if err != nil || len(got.Items) != 1 || got.Items[0].ID != "b" {
+		t.Fatalf("the missing artist should be a move issue: %+v, %v", got, err)
+	}
+}
+
+func TestInboxStatusRespondsToAnExternalCollision(t *testing.T) {
+	root := t.TempDir()
+	db, err := OpenForLibrary(filepath.Join(t.TempDir(), "willem.db"), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := t.Context()
+	track := library.Track{ID: "a", Root: "inbox", RelativePath: "first.flac", Revision: 1, Format: "FLAC", Writable: true,
+		Tags: library.Tags{"title": {"Track One"}, "artist": {"Björk"}}}
+	if err = db.UpdateScan(ctx, func(scan library.ScanWriter) error { return scan.Mark(track) }); err != nil {
+		t.Fatal(err)
+	}
+	query := library.Query{View: "inbox", Status: "ready"}
+	page, err := db.ListTracks(ctx, query, 0, 1)
+	if err != nil || page.Total != 0 {
+		t.Fatalf("unapproved list: %+v %v", page, err)
+	}
+	scope, err := db.CreateScope(ctx, library.Selection{Query: query, IDs: []string{"a"}})
+	if err != nil || scope.OutsideFilter != 1 {
+		t.Fatalf("unapproved scope: %+v %v", scope, err)
+	}
+	preview, err := db.CreatePreview(ctx, changes.PreviewRequest{ScopeID: scope.ID, Operation: changes.Move}, func(string) (bool, error) { return false, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.ApprovePreview(ctx, preview.ID, "a", func(string) (bool, error) { return false, nil }); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(root, "Björk - Track One.flac")
+	if err = os.WriteFile(destination, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	blocked, err := db.ListTracks(ctx, library.Query{View: "inbox", Status: "blocked"}, 0, 1)
+	if err != nil || blocked.Total != 1 || blocked.Items[0].StatusReason == "" {
+		t.Fatalf("external collision was not shown: %+v, %v", blocked, err)
+	}
+	if changed, err := db.Scope(ctx, scope.ID); err != nil || changed.OutsideFilter != 1 {
+		t.Fatalf("collision did not change scope membership: %+v, %v", changed, err)
+	}
+	if err = os.Remove(destination); err != nil {
+		t.Fatal(err)
+	}
+	page, err = db.ListTracks(ctx, query, 0, 1)
+	if err != nil || page.Total != 1 || page.Items[0].Status != "ready" {
+		t.Fatalf("removing the collision should restore readiness: %+v, %v", page, err)
+	}
+	if changed, err := db.Scope(ctx, scope.ID); err != nil || changed.OutsideFilter != 0 {
+		t.Fatalf("removing the collision did not restore scope membership: %+v, %v", changed, err)
 	}
 }

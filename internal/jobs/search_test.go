@@ -6,9 +6,11 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
+	"willem/internal/changes"
 	"willem/internal/jobs"
 	"willem/internal/library"
 	"willem/internal/matching"
@@ -204,7 +206,7 @@ func TestDirectLinkDoesNotFallBackWhenProviderIsDisabled(t *testing.T) {
 	_, db, scope := searchIndex(t)
 	defer db.Close()
 	ctx := t.Context()
-	if err := db.SaveSettings(ctx, library.Settings{Pattern: "{title}", Providers: []string{"MusicBrainz"}}); err != nil {
+	if err := db.SaveSettings(ctx, library.Settings{Pattern: library.DefaultSettings.Pattern, Providers: []string{"MusicBrainz"}}); err != nil {
 		t.Fatal(err)
 	}
 	search := jobs.NewSearch(ctx, db, map[string]providers.Provider{"Deezer": providerResult{}, "MusicBrainz": providerResult{}},
@@ -280,7 +282,7 @@ type spotifyRecording struct{ providerResult }
 
 func (spotifyRecording) Recording(context.Context, string) ([]providers.Candidate, error) {
 	return []providers.Candidate{{
-		Source: "Spotify", RecordingID: "4WKGd7naDX5LV3YhNA57e9",
+		Source: "Spotify", RecordingID: "4WKGd7naDX5LV3YhNA57e9", ArtworkURL: "https://i.scdn.co/image/test",
 		Tags: library.Tags{"title": {"Spotify-only value"}, "artist": {"Catalog Artist"}, "album": {"Live"}},
 	}}, nil
 }
@@ -307,5 +309,31 @@ func TestSpotifyLinkSelectsTheSpotifyEdition(t *testing.T) {
 	draft, err := db.PickCandidate(ctx, "track", job.ID, result.Items[0].Candidate.Key(), 1, 0)
 	if err != nil || draft.Provider != "Spotify" || draft.CandidateTags["album"][0] != "Live" || draft.ApprovedRevision != 0 {
 		t.Fatalf("expected an unapproved Spotify draft: %+v, %v", draft, err)
+	}
+	track, _, err := db.TrackByID(ctx, "track")
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := changes.BuildItem(track, draft, changes.Move, "{artist} - {title}", "")
+	if !slices.ContainsFunc(item.Errors, func(issue changes.Issue) bool { return issue.Code == "COVER_PENDING" }) {
+		t.Fatalf("cover preparation did not block approval: %+v", item.Errors)
+	}
+	failed, err := db.SetCandidateArtwork(ctx, draft, "", "Download failed.")
+	if err != nil || failed.CatalogCover.Error != "Download failed." {
+		t.Fatalf("failed download was not retained: %+v, %v", failed, err)
+	}
+	if _, err = db.SetCandidateArtwork(ctx, draft, "late", ""); !errors.Is(err, library.ErrStale) {
+		t.Fatalf("obsolete download was accepted: %v", err)
+	}
+	retried, err := db.SetCandidateArtwork(ctx, failed, "prepared", "")
+	if err != nil || retried.EffectiveCoverID() == nil || *retried.EffectiveCoverID() != "prepared" {
+		t.Fatalf("retry did not install the cover: %+v, %v", retried, err)
+	}
+	kept, err := db.PatchDraft(ctx, "track", library.DraftPatch{TrackRevision: 1, Version: retried.Version, KeepOriginalCover: true})
+	if err != nil || kept.CatalogCover != nil || kept.EffectiveCoverID() != nil {
+		t.Fatalf("keeping the original failed: %+v, %v", kept, err)
+	}
+	if _, err = db.SetCandidateArtwork(ctx, failed, "late", ""); !errors.Is(err, library.ErrStale) {
+		t.Fatalf("late download overwrote the manual cover choice: %v", err)
 	}
 }

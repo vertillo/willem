@@ -4,11 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/hex"
+	"encoding/json"
 	"path"
 	"strings"
 
 	"modernc.org/sqlite"
 
+	"willem/internal/changes"
 	"willem/internal/library"
 )
 
@@ -23,9 +26,62 @@ func init() {
 			return transform(text), nil
 		})
 	}
+	sqlite.MustRegisterScalarFunction("willem_move_issue", 8, moveIssue)
 }
 
-func sqlFilter(q library.Query) (string, []any) {
+func moveIssue(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+	path, _ := args[0].(string)
+	tags, _ := args[1].(string)
+	revision, _ := args[2].(int64)
+	writable, _ := args[3].(int64)
+	probeError, _ := args[4].(string)
+	draftJSON, _ := args[5].(string)
+	pattern, _ := args[6].(string)
+	libraryRoot, _ := args[7].(string)
+
+	track := library.Track{Root: "inbox", RelativePath: path, Revision: revision, Writable: writable != 0, ProbeError: probeError}
+	if err := json.Unmarshal([]byte(tags), &track.Tags); err != nil {
+		return nil, err
+	}
+	var draft library.Draft
+	if draftJSON != "" {
+		if err := json.Unmarshal([]byte(draftJSON), &draft); err != nil {
+			return nil, err
+		}
+		draft.Rebase(revision)
+	}
+	var occupied changes.Occupied
+	if libraryRoot != "" {
+		occupied = func(path string) (bool, error) { return changes.DestinationOccupied(libraryRoot, path) }
+	}
+	item, err := changes.BuildPreviewItem(track, draft, changes.Move, pattern, "", occupied)
+	if err != nil {
+		return "Could not check the destination in Music library.", nil
+	}
+	for _, issue := range item.Errors {
+		if issue.Code != changes.ApprovalRequired {
+			return issue.Message, nil
+		}
+	}
+	return "", nil
+}
+
+func sqlText(value string) string {
+	return "CAST(X'" + hex.EncodeToString([]byte(value)) + "' AS TEXT)"
+}
+
+func (s *Store) reviewIssueSQL() string {
+	return "CASE WHEN root='inbox' THEN willem_move_issue(relative_path,tags,revision,writable,probe_error," +
+		"(SELECT content FROM drafts WHERE track_id=tracks.id)," +
+		"COALESCE((SELECT content->>'$.pattern' FROM settings WHERE slot=1)," + sqlText(library.DefaultSettings.Pattern) + ")," +
+		sqlText(s.libraryRoot) + ") ELSE '' END"
+}
+
+func (s *Store) reviewStatusSQL() string {
+	return "CASE WHEN " + s.reviewIssueSQL() + "<>'' THEN 'blocked' ELSE " + approvalStatus + " END"
+}
+
+func (s *Store) sqlFilter(q library.Query) (string, []any) {
 	clauses := []string{"root=?"}
 	values := []any{q.View}
 	add := func(clause string, value any) {
@@ -42,7 +98,7 @@ func sqlFilter(q library.Query) (string, []any) {
 		clauses = append(clauses, "cover_id=''")
 	}
 	if q.View == "inbox" {
-		status := reviewStatus
+		status := s.reviewStatusSQL()
 		if q.Status != "" && q.Status != "all" {
 			add(status+"=?", q.Status)
 		}
@@ -84,10 +140,10 @@ func sqlFilter(q library.Query) (string, []any) {
 	return strings.Join(clauses, " AND "), values
 }
 
-func sortTracks(q library.Query) string {
+func (s *Store) sortTracks(q library.Query) string {
 	if q.View == "inbox" {
 		if q.Sort == "review" {
-			return "CASE WHEN NOT writable OR probe_error<>'' THEN 1 WHEN (SELECT status FROM drafts WHERE track_id=tracks.id AND base_revision=tracks.revision)='ready' THEN 2 ELSE 0 END, arrived_at DESC, id"
+			return "CASE " + s.reviewStatusSQL() + " WHEN 'blocked' THEN 1 WHEN 'ready' THEN 2 ELSE 0 END, arrived_at DESC, id"
 		}
 		return "arrived_at DESC, id"
 	}
@@ -113,14 +169,14 @@ func (s *Store) ListTracks(ctx context.Context, q library.Query, offset, limit i
 		return page, err
 	}
 	defer tx.Rollback()
-	filter, args := sqlFilter(q)
+	filter, args := s.sqlFilter(q)
 	if page.Generation, err = generation(ctx, tx); err != nil {
 		return page, err
 	}
 	if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM tracks WHERE "+filter, args...).Scan(&page.Total); err != nil {
 		return page, err
 	}
-	page.Items, err = tracksFromRows(tx.QueryContext(ctx, "SELECT "+trackSelection+" FROM tracks WHERE "+filter+" ORDER BY "+sortTracks(q)+" LIMIT ? OFFSET ?", append(args, pageLimit(limit), offset)...))
+	page.Items, err = tracksFromRows(tx.QueryContext(ctx, "SELECT "+s.trackSelection()+" FROM tracks WHERE "+filter+" ORDER BY "+s.sortTracks(q)+" LIMIT ? OFFSET ?", append(args, pageLimit(limit), offset)...))
 	return page, err
 }
 
@@ -173,7 +229,7 @@ func (s *Store) Related(ctx context.Context, id, kind string, offset, limit int)
 	if err != nil {
 		return nil, err
 	}
-	return tracksFromRows(s.db.QueryContext(ctx, "SELECT "+trackSelection+" FROM tracks WHERE "+condition+" ORDER BY id LIMIT ? OFFSET ?", append(args, pageLimit(limit), offset)...))
+	return tracksFromRows(s.db.QueryContext(ctx, "SELECT "+s.trackSelection()+" FROM tracks WHERE "+condition+" ORDER BY id LIMIT ? OFFSET ?", append(args, pageLimit(limit), offset)...))
 }
 
 func relatedFilter(track library.Track, kind string) (string, []any, error) {

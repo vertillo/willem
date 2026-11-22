@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"willem/internal/audio"
 	"willem/internal/jobs"
@@ -13,6 +14,7 @@ import (
 )
 
 type SearchAPI interface {
+	SetCandidateArtwork(context.Context, library.Draft, string, string) (library.Draft, error)
 	SearchResults(context.Context, string, string, int, int) (jobs.SearchResult, error)
 	PickCandidate(context.Context, string, string, string, int64, int64) (library.Draft, error)
 	SearchArtwork(context.Context, string, string, string) (string, error)
@@ -64,7 +66,7 @@ func (s *server) searchRoutes(mux *http.ServeMux) {
 		result(w, draft, err)
 	}))
 	mux.HandleFunc("GET /api/searches/{jobId}/artwork", s.requireSession(false, s.searchArtwork))
-	mux.HandleFunc("POST /api/searches/{jobId}/artwork", s.requireSession(true, s.prepareSearchArtwork))
+	mux.HandleFunc("POST /api/drafts/{id}/artwork", s.requireSession(true, s.prepareSearchArtwork))
 	mux.HandleFunc("GET /api/covers/{id}", s.requireSession(false, s.coverByID))
 	mux.HandleFunc("GET /api/tracks/{id}/artwork", s.requireSession(false, s.embeddedArtwork))
 }
@@ -120,39 +122,51 @@ func catalogArtwork(ctx context.Context, target string, thumbnail bool) (audio.A
 }
 
 func (s *server) prepareSearchArtwork(w http.ResponseWriter, r *http.Request, _ session) {
-	query := r.URL.Query()
-	key := query.Get("candidateId")
-	if !strings.HasPrefix(key, "MusicBrainz/") {
-		result(w, nil, library.ErrInvalid)
+	var input struct {
+		CandidateID            string
+		TrackRevision, Version int64
+	}
+	if !decode(w, r, &input) {
 		return
 	}
-	target, err := s.config.SearchIndex.SearchArtwork(r.Context(), r.PathValue("jobId"), query.Get("trackId"), key)
+	if s.config.Library == nil || s.config.Covers.Dir == "" {
+		result(w, nil, library.ErrNotFound)
+		return
+	}
+	ctx := r.Context()
+	draft, err := s.config.Library.GetDraft(ctx, r.PathValue("id"))
 	if err != nil {
 		result(w, nil, err)
 		return
 	}
-	settingsStore, ok := s.config.Library.(LibraryStore)
-	if !ok || s.config.Covers.Dir == "" {
-		result(w, nil, library.ErrNotFound)
+	if draft.CandidateID != input.CandidateID || draft.TrackRevision != input.TrackRevision || draft.Version != input.Version || draft.CatalogCover == nil || draft.CatalogCover.ID != "" {
+		result(w, nil, library.ErrStale)
 		return
 	}
-	settings, err := settingsStore.Settings(r.Context())
+	settings, err := s.config.Library.Settings(ctx)
 	if err != nil {
 		result(w, nil, err)
 		return
 	}
-	image, err := catalogArtwork(r.Context(), target, false)
-	if err != nil {
-		result(w, nil, library.ErrNotFound)
-		return
+	downloadCtx, cancel := context.WithTimeout(ctx, 18*time.Second)
+	defer cancel()
+	image, err := catalogArtwork(downloadCtx, draft.CatalogCover.URL, false)
+	var id, issue string
+	switch {
+	case errors.Is(downloadCtx.Err(), context.DeadlineExceeded):
+		issue = "Cover download timed out. Try again or keep the original."
+	case err != nil:
+		issue = "Could not download the edition's cover. Try again or keep the original."
+	default:
+		data, err := audio.LimitDownloadedArtwork(image.Data, settings.DownloadedCoverMaxPixels, settings.DownloadedCoverMaxBytes)
+		if err != nil {
+			issue = "Could not prepare the cover with the current limits. Try again or keep the original."
+		} else if id, err = s.config.Covers.Save(data); err != nil {
+			issue = "Could not save the cover. Try again or keep the original."
+		}
 	}
-	data, err := audio.LimitDownloadedArtwork(image.Data, settings.DownloadedCoverMaxPixels, settings.DownloadedCoverMaxBytes)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "ARTWORK_LIMIT", "This cover could not be prepared with the current settings.")
-		return
-	}
-	id, err := s.config.Covers.Save(data)
-	result(w, map[string]string{"coverId": id}, err)
+	updated, err := s.config.SearchIndex.SetCandidateArtwork(ctx, draft, id, issue)
+	result(w, updated, err)
 }
 
 func (s *server) coverByID(w http.ResponseWriter, r *http.Request, state session) {

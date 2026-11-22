@@ -9,7 +9,7 @@ The opt-in live check exercised catalog search and release track lists with a pu
 | Deezer | Verified without credentials | Verified without credentials | The release includes an artwork URL |
 | Discogs | Verified with personal token | Verified | The release includes an artwork URL |
 
-Search results expire after 24 hours, with hourly pruning. MusicBrainz, Spotify, Deezer and Discogs can propose tags. A direct track or album link searches that catalog. Applying a proposal replaces the managed tags with those from the chosen edition, with manual edits taking precedence.
+Search results expire after 24 hours, with hourly pruning. MusicBrainz, Spotify, Deezer and Discogs can propose tags. A direct track or album link searches that catalog. Applying a proposal replaces the managed tags with those from the chosen edition, with manual edits taking precedence. Willem tries to prepare the artwork for the selected edition where the catalog supplies an image. Artwork that cannot be prepared can be retried or the original can be kept.
 
 - [Cover Art Archive usage guidance](https://musicbrainz.org/doc/Cover_Art_Archive)
 - [MusicBrainz API and rate limits](https://musicbrainz.org/doc/MusicBrainz_API)

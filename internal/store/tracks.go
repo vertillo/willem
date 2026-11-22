@@ -12,8 +12,12 @@ import (
 
 const trackColumns = "id, root, relative_path, revision, format, tags, duration_ms, cover_id, writable, arrived_at, finalized_at, probe_error, size, modified_ns, device, inode"
 
-const reviewStatus = "CASE WHEN NOT writable OR probe_error<>'' THEN 'blocked' ELSE COALESCE((SELECT NULLIF(status,'') FROM drafts WHERE track_id=tracks.id AND base_revision=tracks.revision),'review') END"
-const trackSelection = trackColumns + ", " + reviewStatus
+const approvalStatus = "CASE WHEN EXISTS(SELECT 1 FROM drafts WHERE track_id=tracks.id AND base_revision=tracks.revision AND content->>'$.approvedRevision'=tracks.revision) THEN 'ready' ELSE 'review' END"
+const rawTrackSelection = trackColumns + ", '', ''"
+
+func (s *Store) trackSelection() string {
+	return trackColumns + ", " + approvalStatus + ", " + s.reviewIssueSQL()
+}
 
 type trackScanner interface{ Scan(...any) error }
 
@@ -21,12 +25,15 @@ func readTrack(row trackScanner) (library.Track, bool, error) {
 	var track library.Track
 	var encoded, arrived string
 	var finalized sql.NullString
-	err := row.Scan(&track.ID, &track.Root, &track.RelativePath, &track.Revision, &track.Format, &encoded, &track.DurationMS, &track.CoverID, &track.Writable, &arrived, &finalized, &track.ProbeError, &track.Stamp.Size, &track.Stamp.ModifiedNS, &track.Stamp.Device, &track.Stamp.Inode, &track.Status)
+	err := row.Scan(&track.ID, &track.Root, &track.RelativePath, &track.Revision, &track.Format, &encoded, &track.DurationMS, &track.CoverID, &track.Writable, &arrived, &finalized, &track.ProbeError, &track.Stamp.Size, &track.Stamp.ModifiedNS, &track.Stamp.Device, &track.Stamp.Inode, &track.Status, &track.StatusReason)
 	if errors.Is(err, sql.ErrNoRows) {
 		return track, false, nil
 	}
 	if err != nil {
 		return track, false, err
+	}
+	if track.StatusReason != "" {
+		track.Status = "blocked"
 	}
 	if err := json.Unmarshal([]byte(encoded), &track.Tags); err != nil {
 		return track, false, err
@@ -46,11 +53,11 @@ func readTrack(row trackScanner) (library.Track, bool, error) {
 }
 
 func (s *Store) TrackByPath(ctx context.Context, root, path string) (library.Track, bool, error) {
-	return readTrack(s.db.QueryRowContext(ctx, "SELECT "+trackSelection+" FROM tracks WHERE root=? AND relative_path=?", root, path))
+	return readTrack(s.db.QueryRowContext(ctx, "SELECT "+s.trackSelection()+" FROM tracks WHERE root=? AND relative_path=?", root, path))
 }
 
 func (s *Store) TrackByID(ctx context.Context, id string) (library.Track, bool, error) {
-	return readTrack(s.db.QueryRowContext(ctx, "SELECT "+trackSelection+" FROM tracks WHERE id=?", id))
+	return readTrack(s.db.QueryRowContext(ctx, "SELECT "+s.trackSelection()+" FROM tracks WHERE id=?", id))
 }
 
 type scanWriter struct {
@@ -96,7 +103,7 @@ func (s *Store) UpdateScanRoot(ctx context.Context, root string, scan func(libra
 }
 
 func (s *scanWriter) Existing(root, path string) (library.Track, bool, error) {
-	return readTrack(s.tx.QueryRowContext(s.ctx, "SELECT "+trackSelection+" FROM tracks WHERE root=? AND relative_path=?", root, path))
+	return readTrack(s.tx.QueryRowContext(s.ctx, "SELECT "+rawTrackSelection+" FROM tracks WHERE root=? AND relative_path=?", root, path))
 }
 
 func (s *scanWriter) Keep(id string) error {

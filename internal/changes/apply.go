@@ -253,12 +253,21 @@ func (e *Engine) applyOne(ctx context.Context, job string, record Record) error 
 		}
 		edit := record.Item.Edit
 		if err == nil && edit.CoverID != nil && *edit.CoverID != "" {
-			var cover audio.Artwork
-			cover, err = e.Covers.Artwork(*edit.CoverID)
+			cover, coverErr := e.Covers.Artwork(*edit.CoverID)
+			if coverErr != nil {
+				_ = to.Remove(tempName)
+				return e.fail(ctx, job, record, "COVER_UNAVAILABLE", "The approved cover is missing or invalid. Choose the cover again.")
+			}
 			edit.Cover = &cover
 		}
 		if err == nil {
 			err = audio.Rewrite(ctx, source, temp, edit)
+		}
+		if err == nil && edit.CoverID != nil {
+			if coverErr := audio.VerifyFrontArtwork(temp, edit.Cover); coverErr != nil {
+				_ = to.Remove(tempName)
+				return e.fail(ctx, job, record, "COVER_MISMATCH", "The written cover differs from the approved edit. The source file was preserved.")
+			}
 		}
 		if err == nil {
 			err = temp.Sync()

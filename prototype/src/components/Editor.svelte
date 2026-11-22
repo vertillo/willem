@@ -3,7 +3,7 @@
   import Icon from './Icon.svelte';
   import Artwork from './Artwork.svelte';
   import { effectiveTrack,bulkValues,groupSelection,matchNeedsReview } from '../lib/editing.js';
-  let { tracks, drafts, editor, search, scenario, inbox = false, review, tab = $bindable('edit'), bulk = $bindable(false), onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onNext, albumGroup, folderGroup = [], onGroup, duplicates, onOpenFile, onCover, onProviderCover, production = false, remoteNavigation = null, scopeCount = null, scopeValues = null, lookup = null, onRetry } = $props();
+  let { tracks, drafts, editor, search, scenario, inbox = false, review, tab = $bindable('edit'), bulk = $bindable(false), onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onNext, albumGroup, folderGroup = [], onGroup, duplicates, onOpenFile, onCover, onRetryCover, onKeepOriginalCover, coverPreparing = false, production = false, remoteNavigation = null, scopeCount = null, scopeValues = null, lookup = null, onRetry } = $props();
   let query=$state('');
   let sourceUrl=$state('');
   let selected=$derived(editor.ids.map(id=>tracks.find(t=>t.id===id)).filter(Boolean));
@@ -57,6 +57,13 @@
   <div class="editor-body">
   <div class="panel-heading"><h2 id="editor-heading" tabindex="-1">{bulk?'Edit '+total+' tracks':'Edit metadata'}</h2><button class="icon-button" aria-label="Close editor" onclick={onClose}><Icon name="close"/></button></div>
   <div class="editor-track"><Artwork {track} cover={effective.cover} label="Proposed cover" large/><div><h3>{track.tags.title||track.path.split('/').at(-1)}</h3><p>{track.tags.artist||'Unknown artist'} · {track.format}{production ? ' · ' + duration(track.duration) : ''}</p>{#if production}<p>{track.tags.album || 'No album'}</p>{/if}</div></div>
+  {#if production && draft?.catalogCover && !draft.catalogCover.id}
+    <div class="message" role="status">
+      {coverPreparing ? 'Downloading the cover…' : draft.catalogCover.error || 'The cover still needs to be downloaded.'}
+      <button class="text-button" disabled={coverPreparing} onclick={onRetryCover}>Retry download</button>
+      <button class="text-button" onclick={onKeepOriginalCover}>Keep original cover</button>
+    </div>
+  {/if}
   {#if total>1 && !production}<div class="editor-scope">{#if !production}<label><input type="checkbox" bind:checked={bulk}/> Edit all {total} selected tracks</label><label for="active-track">Review one track</label><select id="active-track" value={track.id} onchange={e=>selectTrack(e.currentTarget.value)}>{#each selected as t}<option value={t.id}>{t.tags.title||t.path.split('/').at(-1)}</option>{/each}</select><label for="group-mode">Match grouping</label><select id="group-mode" value={editor.mode} onchange={e=>onMode(e.currentTarget.value)}><option value="single">Individual tracks</option><option value="album">Albums</option></select>{/if}
   {#if editor.mode==='album'}{#each groups as group}<p class="small">{group.id} · {group.trackIds.length} files{#if group.missingPositions.length} · Missing positions: {group.missingPositions.join(', ')}{/if}</p><details><summary>Review album mapping</summary><ul class="file-results">{#each selected.filter(t=>group.trackIds.includes(t.id)) as member}<li><span>{member.tags.title||'Untitled'}</span><span>{drafts[member.id]?.candidate?.tags.title||'Unmatched'}</span></li>{/each}</ul></details>{/each}{/if}</div>{/if}
   {#if inbox}
@@ -122,12 +129,6 @@
         <div class="match-actions">
           <button class="text-button candidate-state" aria-pressed={selectedMatch} onclick={()=>onPick(track.id,candidate)}>{selectedMatch ? 'Selected proposal' : 'Use this match'}</button>
           {#if production && candidate.sourceUrl}<a class="small" href={candidate.sourceUrl} target="_blank" rel="noreferrer">Open on {candidate.provider}</a>{/if}
-          {#if production && candidate.cover}
-            {#if candidate.provider === 'MusicBrainz' && onProviderCover}
-              <button class="text-button" onclick={()=>onProviderCover(track.id,candidate.cover)}>Add cover to draft</button>
-              <span class="small">Use this cover only if you have permission to embed it.</span>
-            {:else}<span class="small">Reference cover</span>{/if}
-          {/if}
         </div>
       </article>
     {/each}</div>
