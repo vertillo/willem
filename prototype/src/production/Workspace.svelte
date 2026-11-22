@@ -8,7 +8,7 @@
   import History from './History.svelte';
   import Notifications from './Notifications.svelte';
   import Upload from '../components/Upload.svelte';
-  import { updateDraft } from '../lib/editing.js';
+  import { confirmCandidate, updateDraft } from '../lib/editing.js';
   import { createAPI } from './api.js';
   import { createPages, createWorkspace, workspaceRoute, workspaceURL, presentTrack, presentDraft, presentPreviewItem } from './workspace.js';
 
@@ -48,6 +48,7 @@
   let job = $state(null);
   let searchJob = $state(null);
   let searchStarting = $state(false);
+  let searchBusy = $derived(searchStarting || ['queued', 'running'].includes(searchJob?.status));
   let matchResult = $state(null);
   let lookup = $state(null);
   let editor = $state(null);
@@ -273,7 +274,7 @@
   }
 
   async function searchTracks(ids, query = '', fingerprint = false, selected = false, mode = 'single', sourceUrl = '') {
-    if (searchStarting) return;
+    if (searchBusy) return;
     const request = editorRequest;
     lookup = !selected && editor ? { trackId: editor.id, query, fingerprint, sourceUrl, error: '', jobId: '' } : null;
     const attempt = lookup;
@@ -318,9 +319,23 @@
 
   async function pickCandidate(id, candidate) {
     const current = editor;
-    if (!await flush() || editor !== current || current?.id !== id) return;
-    const before = current.draft;
-    saving = api.pickCandidate(id, { jobId: candidate.jobId, candidateId: candidate.id, trackRevision: before.trackRevision, version: before.version }).then(next => {
+    if (current?.id !== id || current.pickingMatch) return;
+    current.pickingMatch = true;
+    saving = flush().then(async ready => {
+      if (!ready || editor !== current) return ready;
+      const before = current.draft;
+      if (!confirmCandidate(presentDraft(before))) return true;
+      const pick = version => api.pickCandidate(id, {
+        jobId: candidate.jobId, candidateId: candidate.id, trackRevision: before.trackRevision, version,
+      });
+      const next = await pick(before.version).catch(async err => {
+        if (err.status !== 409 || !before.catalogCover || before.catalogCover.id || before.catalogCover.error) throw err;
+        const latest = await api.draft(id);
+        if (editor !== current || latest.trackRevision !== before.trackRevision || latest.version !== before.version + 1 ||
+            latest.candidateId !== before.candidateId || latest.catalogCover?.url !== before.catalogCover.url ||
+            (!latest.catalogCover.id && !latest.catalogCover.error)) throw err;
+        return pick(latest.version);
+      });
       if (editor === current) {
         current.draft = next;
         drafts[id] = presentDraft(next);
@@ -328,7 +343,7 @@
       }
       revision++;
       return true;
-    }).catch(err => { report(err); return true; });
+    }).catch(err => { report(err); return true; }).finally(() => { current.pickingMatch = false; });
     await saving;
   }
 
@@ -384,8 +399,12 @@
     else void workspace.updateScopeFilter(target).catch(report);
   }
 
-  function changeSelection(id) {
-    void workspace.toggleSelection(page, id).catch(report);
+  async function changeSelection(id) {
+    const target = page;
+    try {
+      await workspace.toggleSelection(target, id);
+      if (pages[target].selectedOnly) revision++;
+    } catch (err) { report(err); }
   }
 
   async function selectAll(checked) {
@@ -394,6 +413,7 @@
 
   function clearSelection() {
     active.selection = { id: '', selected: 0, outsideFilter: 0, ids: [] };
+    if (active.selectedOnly) revision++;
   }
 
   async function openTrack(id, trigger, record = true, scopeId = null, index = 0, total = 1, editAll = false, startTab = 'edit', readMatches = true, expectedPage = null) {
@@ -806,7 +826,7 @@
   }
 
   function keepOriginalCover() {
-    void saveCover(() => undefined, null, true).catch(() => {});
+    return saveCover(() => undefined, null, true);
   }
 
   function coverDraft(file, ids) {
@@ -901,20 +921,21 @@
         <div class="library-layout" class:editing={!!editor}>
           {#key page}
             <Library {page} readRange={readRange} filters={active.filters} sort={active.sort} direction={active.direction}
-              reviewById={{}} selection={active.selection}
+              reviewById={{}} selection={active.selection} selectedOnly={active.selectedOnly}
+              onSelectedOnly={enabled => workspace.setSelectedOnly(page, enabled)}
               list={active.list} remoteTotal={active.total} refreshKey={revision} busy={false} onFilters={setFilters}
               onScan={scan} scanning={job?.kind === 'scan' && ['queued', 'running', 'paused'].includes(job.status)}
               selectionLocked={!!editor?.scopeId}
               onSelection={clearSelection} onSelectAll={selectAll} onToggle={changeSelection}
               onList={change => workspace.setPosition(page, change)}
-              onEditTrack={openTrack} onEditSelection={editSelection} onMove={() => openPreview([], true)} onFindTrack={searchRow} onFindMatches={() => searchTracks(null, '', false, true)}/>
+              onEditTrack={openTrack} onEditSelection={editSelection} onMove={() => openPreview([], true)} onFindTrack={searchBusy ? null : searchRow} onFindMatches={searchBusy ? null : () => searchTracks(null, '', false, true)}/>
           {/key}
           {#if editor}{#key editor.id}
             <Editor tracks={editor.tracks} {drafts} editor={{ ids: [editor.id], activeId: editor.id, mode: editor.mode }}
               inbox={page === 'inbox'} production bind:tab bind:bulk
               search={matchResult || searchJob || searchStarting ? { ...matchResult, status: searchStarting ? 'queued' : searchJob?.status, cursor: searchStarting ? 0 : searchJob?.completed, total: searchStarting ? 0 : searchJob?.total } : null}
               lookup={lookup?.trackId === editor.id ? lookup : null} onRetry={retryLookup}
-              onSearch={searchTracks} onPick={pickCandidate} onCancelSearch={searchStarting ? null : cancelSearch} onCover={coverDraft} onRetryCover={retryCover} onKeepOriginalCover={keepOriginalCover} coverPreparing={editor.coverPreparing !== undefined} onPreview={openPreview}
+              onSearch={searchTracks} onPick={pickCandidate} pickingMatch={editor.pickingMatch} onCancelSearch={searchStarting ? null : cancelSearch} onCover={coverDraft} onRetryCover={retryCover} onKeepOriginalCover={keepOriginalCover} coverPreparing={editor.coverPreparing !== undefined} onPreview={openPreview}
               remoteNavigation={{ index: editor.index, step: stepEditor }} scopeCount={editor.total} {scopeValues}
               albumGroup={editor.album} duplicates={editor.duplicates}
               onClose={closeEditor} onActive={openTrack} onOpenFile={openTrack} onNext={saveAndNext}

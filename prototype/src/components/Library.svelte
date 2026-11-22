@@ -1,12 +1,12 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
-  import { audioFormats, nearestTrackId } from '../lib/library.js';
+  import { nearestTrackId } from '../lib/library.js';
   import { getWindow, planRowRange } from '../lib/window.js';
   import Artwork from './Artwork.svelte';
   import Icon from './Icon.svelte';
   import { loadColumnWidths, maximumColumnWidth, minimumColumnWidths, saveColumnWidths } from '../lib/column-widths.js';
   let { readRange, page, filters, sort, direction, reviewById, selection, list, onFilters, onSelection, onList, onEditTrack, onFindTrack, onEditSelection, onFindMatches, allIds = [], scale = false, scenario = 'normal', refreshKey = 0, busy, onMove,
-    remoteTotal = null, onToggle, onSelectAll, onScan, scanning = false, selectionLocked = false } = $props();
+    remoteTotal = null, selectedOnly = false, onSelectedOnly, onToggle, onSelectAll, onScan, scanning = false, selectionLocked = false } = $props();
   let box = $state(), height = $state(470), rowHeight = $state(matchMedia('(max-width:760px)').matches ? 80 : 64);
   let table = $state();
   let widths = $state(untrack(() => scale ? {} : loadColumnWidths(page)));
@@ -14,8 +14,8 @@
   let horizontalOverflow = $state(false);
   let resize;
   const minimum = $derived(minimumColumnWidths[page] || minimumColumnWidths.library);
-  const resizedWidth = $derived(Object.keys(widths).length === Object.keys(minimum).length
-    ? Object.values(widths).reduce((sum, width) => sum + width, 0) : 0);
+  const resizedWidth = $derived(Object.keys(widths).length
+    ? Object.entries(minimum).reduce((sum, [column, width]) => sum + (widths[column] ?? width), 0) : 0);
   let remote = $derived(remoteTotal !== null);
   let total = $derived(remote ? remoteTotal : scale ? 100000 : allIds.length);
   let selectedCount = $derived(remote ? selection.selected : selection.ids.length);
@@ -34,7 +34,7 @@
     })
     : cache.map((track, i) => ({ track, index: cacheOffset + i })).filter(row => row.index >= windowRange.start && row.index < windowRange.end));
   let hidden = $derived(remote ? selection.outsideFilter : selection.ids.filter(id=>!allIds.includes(id)).length);
-  let selectedHere = $derived(selectedCount - hidden);
+  let selectedHere = $derived(selectedOnly ? total : selectedCount - hidden);
   let allSelected = $derived(total > 0 && selectedHere === total);
   const dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
   const dateTimeFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -151,7 +151,7 @@
   }
 
   $effect(() => {
-    const filterKey = JSON.stringify([filters, sort, direction]); refreshKey; scenario; retry;
+    const filterKey = JSON.stringify([filters, sort, direction, selectedOnly]); refreshKey; scenario; retry;
     const currentIds = allIds;
     untrack(() => {
       const reset = lastFilter && lastFilter !== filterKey;
@@ -264,17 +264,17 @@
     {/if}
     <div class="filters">
       <div class="search-field"><Icon name="search" size={18}/><input id="library-search" name="query" aria-label="Search tracks" type="search" placeholder="Search title, artist, album or filename" maxlength="500" value={filters.query} oninput={e=>onFilters('query',e.currentTarget.value)}/></div>
-      <select aria-label="Format" value={filters.format} onchange={e=>onFilters('format',e.currentTarget.value)}><option value="all">All formats</option>{#each audioFormats as f}<option>{f}</option>{/each}</select>
     </div>
   {/if}
   {#if !scale}
-    <div class="selection-toolbar" class:has-selection={selectedCount > 0}>
-      {#if selectedCount}
-        <button disabled={busy || selectionLocked || !onFindMatches} onclick={onFindMatches}><Icon name="search" size={16}/>Find matches</button>
-        <button disabled={busy || selectionLocked} onclick={onEditSelection}>Edit selected</button>
-        {#if inbox && onMove}<button class="primary" disabled={busy || selectionLocked} onclick={onMove}>Review move</button>{/if}
-        <button class="text-button" disabled={busy || selectionLocked} onclick={() => onSelection([])}>Clear selection</button>
-      {/if}
+    {@const disabled = !selectedCount || busy || selectionLocked}
+    <div class="selection-toolbar" role="group" aria-label="Selection actions">
+      <button disabled={disabled || !onFindMatches} onclick={onFindMatches}><Icon name="search" size={16}/>Find matches</button>
+      <button disabled={disabled} onclick={onEditSelection}>Edit selected</button>
+      {#if inbox && onMove}<button class="primary" disabled={disabled} onclick={onMove}>Review move</button>{/if}
+      <button class="text-button" disabled={disabled} onclick={() => onSelection([])}>Clear selection</button>
+      <button class="selected-only" aria-pressed={selectedOnly} disabled={!selectedCount && !selectedOnly}
+        onclick={() => onSelectedOnly(!selectedOnly)}>Selected only</button>
       <span class="selection-summary" class:sr-only={!selectedCount} aria-live="polite">
         {#if selectedCount}{selectedCount.toLocaleString()} selected{#if hidden}{' · '}{hidden.toLocaleString()} outside current filter{/if}{/if}
       </span>
@@ -302,6 +302,7 @@
           {@render sortable('year', 'Year', 'year-col')}
           {@render sortable('genre', 'Genre', 'genre-col')}
         {/if}
+        {@render sortable('format', 'Format', 'format-col')}
         {@render sortable('duration', 'Length', 'time-col')}
         {#if inbox}
           {@render sortable('status', 'Status', 'status-col')}
@@ -325,10 +326,11 @@
           <tr data-track-id={track.id} class:selectable={!scale && !selectionLocked} class:selected={selection.ids.includes(track.id)} aria-rowindex={index+2}
             onclick={event=>{if(!scale && !event.target.closest('button, label, input, dialog, [popover]')) toggle(track.id);}}>
             <td class="check-col"><label class="check-target"><input id={'track-select-'+track.id} type="checkbox" aria-label={'Select '+trackTitle} checked={selection.ids.includes(track.id)} onchange={()=>toggle(track.id)} disabled={scale || selectionLocked}/></label></td>
-            <td><div class="track-info"><Artwork {track}/><div class="track-copy"><strong class="track-title" title={trackTitle}>{trackTitle}</strong><span>{track.format}</span></div></div></td>
+            <td><div class="track-info"><Artwork {track}/><div class="track-copy"><strong class="track-title" title={trackTitle}>{trackTitle}</strong></div></div></td>
             <td class="artist-col" title={track.tags.artist}>{track.tags.artist || '—'}</td>
             <td class="album-col" title={track.tags.album}>{track.tags.album || '—'}</td>
             {#if !inbox}<td class="year-col">{track.tags.year || '—'}</td><td class="genre-col" title={track.tags.genre}>{track.tags.genre || '—'}</td>{/if}
+            <td class="format-col">{track.format || '—'}</td>
             <td class="time-col">{duration(track.duration)}</td>
             {#if inbox}<td class="status-col"><span class={'status '+status}>{labels[status]}</span>{#if reason}<span class="status-reason" title={reason}>{reason}</span>{/if}</td>{/if}
             <td class="date-col" title={added}>{added}</td>
@@ -353,7 +355,15 @@
         {#if windowRange.paddingBottom}<tr aria-hidden="true" class="spacer"><td style:height={windowRange.paddingBottom+'px'}></td></tr>{/if}
       </tbody>
     </table>
-    {#if !total&&!loading&&!error}<div class="empty"><Icon name="search" size={26}/><h2>No tracks found</h2><p>Try a different search or clear your filters.</p><button onclick={()=>onFilters('reset','')}>Clear filters</button></div>{/if}
+    {#if !total && !loading && !error}
+      <div class="empty"><Icon name="search" size={26}/>
+        {#if selectedOnly}
+          <h2>No selected tracks match</h2><button onclick={() => onSelectedOnly(false)}>Show matching tracks</button>
+        {:else}
+          <h2>No tracks found</h2><p>Try a different search or clear your filters.</p><button onclick={()=>onFilters('reset','')}>Clear filters</button>
+        {/if}
+      </div>
+    {/if}
   </div>
   <div class="list-footer" aria-live="polite">{#if error}<p class="error">{error}</p><button onclick={()=>retry++}>Retry loading</button>{:else if loading}<span>Loading tracks…</span>{:else if !remote}<span>{scale ? total.toLocaleString()+' logical rows · bounded cache' : Math.min(loaded,total)+' of '+total+' tracks loaded'}</span>{#if loaded<total||scale}<button onclick={more}>Load more</button>{:else}<span>End of library</span>{/if}{/if}</div>
 </section>

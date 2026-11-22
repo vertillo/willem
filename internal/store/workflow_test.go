@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -600,15 +601,45 @@ func TestFilteredSelectionPreservesOutsideTracks(t *testing.T) {
 	}
 }
 
+func TestSelectedTrackQuery(t *testing.T) {
+	db := workflowStore(t)
+	ctx := t.Context()
+	scope, err := db.CreateScope(ctx, library.Selection{Query: library.Query{View: "inbox"}, All: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var query library.Query
+	if err := json.Unmarshal([]byte(fmt.Sprintf(`{"view":"inbox","search":"Track","sort":"title","selectedScope":%q}`, scope.ID)), &query); err != nil {
+		t.Fatal(err)
+	}
+	page, err := db.ListTracks(ctx, query, 1, 1)
+	if err != nil || page.Total != 2 || len(page.Items) != 1 || page.Items[0].ID != "b" {
+		t.Fatalf("expected selected track on the next page: %+v, %v", page, err)
+	}
+	query.Search = "One"
+	page, err = db.ListTracks(ctx, query, 0, 1)
+	if err != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != "a" {
+		t.Fatalf("expected only the selected search match: %+v, %v", page, err)
+	}
+	query.Search = "Track"
+	if _, err := db.EditScope(ctx, scope.ID, library.ScopeEdit{Exclude: []string{"a"}}); err != nil {
+		t.Fatal(err)
+	}
+	page, err = db.ListTracks(ctx, query, 0, 1)
+	if err != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != "b" {
+		t.Fatalf("unselected track stayed in the result: %+v, %v", page, err)
+	}
+}
+
 func TestColumnSortAcrossTrackPages(t *testing.T) {
 	db := workflowStore(t)
 	ctx := t.Context()
 	if err := db.UpdateScanRoot(ctx, "library", func(scan library.ScanWriter) error {
 		for _, test := range []struct {
-			id, year string
-			length   int64
-		}{{"a", "2020", 120000}, {"b", "2020", 90000}, {"c", "", 0}, {"d", "1999", 150000}} {
-			track := library.Track{ID: "lib-" + test.id, Root: "library", RelativePath: test.id + ".flac", Revision: 1, DurationMS: test.length, Tags: library.Tags{"year": {test.year}}}
+			id, year, format string
+			length           int64
+		}{{"a", "2020", "MP3", 120000}, {"b", "2020", "FLAC", 90000}, {"c", "", "MP3", 0}, {"d", "1999", "M4A", 150000}} {
+			track := library.Track{ID: "lib-" + test.id, Root: "library", RelativePath: test.id + ".flac", Revision: 1, Format: test.format, DurationMS: test.length, Tags: library.Tags{"year": {test.year}}}
 			if err := scan.Mark(track); err != nil {
 				return err
 			}
@@ -623,6 +654,7 @@ func TestColumnSortAcrossTrackPages(t *testing.T) {
 		{"year", "asc", "dabc"}, {"year", "desc", "abdc"},
 		{"duration", "asc", "badc"}, {"duration", "desc", "dabc"},
 		{"title", "desc", "dcba"},
+		{"format", "asc", "bdac"}, {"format", "desc", "acdb"},
 	} {
 		for i := range len(test.order) {
 			page, err := db.ListTracks(ctx, library.Query{View: "library", Sort: test.key, Direction: test.direction}, i, 1)

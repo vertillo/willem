@@ -199,12 +199,21 @@ func (s *Store) PickCandidate(ctx context.Context, track, id, key string, revisi
 		if item.Candidate.Key() != key {
 			continue
 		}
+		artwork := draft.CatalogCover
 		draft.CandidateID = key
 		draft.CandidateJobID = id
 		draft.Provider = item.Candidate.Source
+		draft.Set = nil
+		draft.Clear = nil
+		draft.CoverID = nil
+		draft.KeepOriginalCover = false
 		draft.CatalogCover = nil
-		if item.ArtworkURL != "" && draft.CoverID == nil && !draft.KeepOriginalCover {
-			draft.CatalogCover = &library.CatalogCover{URL: item.ArtworkURL}
+		if item.ArtworkURL != "" {
+			if artwork != nil && artwork.ID != "" && artwork.URL == item.ArtworkURL {
+				draft.CatalogCover = artwork
+			} else {
+				draft.CatalogCover = &library.CatalogCover{URL: item.ArtworkURL}
+			}
 		}
 		draft.CandidateTags = library.Tags{}
 		for field, values := range item.Candidate.Tags {

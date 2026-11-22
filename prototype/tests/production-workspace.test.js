@@ -272,3 +272,38 @@ test('requests notification pages and acknowledges only the observed sequence', 
   assert.equal(calls[1][1].headers['X-CSRF-Token'], 'csrf');
   assert.deepEqual(JSON.parse(calls[1][1].body), { through: 47 });
 });
+
+test('Selected only reads the scope across pages without changing group membership filters', async () => {
+  const reads = [], edits = [];
+  const workspace = createWorkspace({
+    tracks: async (query, offset) => { reads.push([query, offset]); return { items: [], total: 0 }; },
+    editScope: async (id, change) => {
+      edits.push(change);
+      return { id, selected: 1, outsideFilter: 1 };
+    },
+  });
+  workspace.restoreView({ query: { view: 'inbox', search: 'Beach', status: 'review', format: 'FLAC' } });
+  Object.assign(workspace.pages.inbox.selection, { id: 'scope', selected: 101, outsideFilter: 1 });
+  workspace.setSelectedOnly('inbox', true);
+  await workspace.readRange('inbox', { offset: 100, limit: 20 });
+  assert.equal(reads[0][0].selectedScope, 'scope');
+  assert.equal(reads[0][0].search, 'Beach');
+  assert.equal(reads[0][0].status, 'review');
+  assert.equal(reads[0][0].format, 'all');
+  assert.equal(reads[0][1], 100);
+  await workspace.selectAll('inbox', false);
+  assert.equal(edits[0].selectMatching, false);
+  assert.equal(edits[0].filter.selectedScope, undefined);
+  assert.equal(edits[0].filter.search, 'Beach');
+  assert.equal(workspace.pages.inbox.selection.selected, 1);
+  workspace.setSelectedOnly('inbox', false);
+  await workspace.readRange('inbox', { offset: 0, limit: 20 });
+  assert.equal(reads[1][0].selectedScope, undefined);
+});
+
+test('a selected proposal presents a recording version only when available', () => {
+  const base = { trackId: 'a', candidateId: 'picked', candidateTags: { album: ['Album'] } };
+  assert.equal(presentDraft(base).candidate.version, undefined);
+  const versioned = { ...base, candidateTags: { ...base.candidateTags, disambiguation: ['Live at the BBC'] } };
+  assert.equal(presentDraft(versioned).candidate.version, 'Live at the BBC');
+});

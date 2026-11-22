@@ -83,6 +83,8 @@ button.artwork:hover img { opacity: .85; }
 .cover-dialog { max-width: 96vw; max-height: 94dvh; overflow: auto; overscroll-behavior: contain; color: var(--text); background: var(--surface); border: var(--stroke); box-shadow: var(--offset-shadow); padding: 14px; }
 .cover-dialog::backdrop { background: var(--scrim); }
 .cover-dialog img { display: block; width: min(calc(96vw - 32px), calc((94dvh - 86px) * var(--cover-ratio))); height: auto; max-width: 100%; margin: 0 auto 12px; object-fit: contain; }
+.cover-dialog img[hidden] { display: none; }
+.cover-loading { display: grid; place-items: center; width: min(72vw, 18rem); aspect-ratio: 1; margin-bottom: 12px; background: var(--soft); color: var(--muted); border-radius: var(--control-radius, 12px); }
 .cover-dialog button { display: flex; margin-left: auto; }
 .editor-footer { flex-wrap: wrap; gap: 8px; }
 .editor-footer > button { flex: 1 1 auto; }
@@ -154,9 +156,9 @@ summary { cursor: pointer; }
 .cover-pair .text-button { padding-inline: 0; text-align: start; }
 
 .track-scroll {
-  --table-heading-height: 54px; --check-width: 48px; --action-width: 228px; --default-data-width: 688px;
+  --table-heading-height: 54px; --check-width: 48px; --action-width: 228px; --default-data-width: 776px;
 }
-.track-scroll.music-library { --default-data-width: 814px; }
+.track-scroll.music-library { --default-data-width: 902px; }
 .track-scroll.scale { --action-width: 0px; }
 .track-scroll table { min-width: max(920px, calc(var(--default-data-width) + var(--check-width) + var(--action-width))); }
 .track-scroll table.resized {
@@ -168,6 +170,7 @@ summary { cursor: pointer; }
 .track-scroll .title-col { width: auto; }
 .track-scroll .artist-col, .track-scroll .album-col, .track-scroll .genre-col { width: 106px; }
 .track-scroll .year-col { width: 80px; }
+.track-scroll .format-col { width: 88px; }
 .track-scroll .time-col { width: 96px; }
 .track-scroll .status-col { width: 112px; }
 .track-scroll .date-col { width: 124px; font-variant-numeric: tabular-nums; }
@@ -196,8 +199,10 @@ summary { cursor: pointer; }
 .track-scroll.horizontal-overflow td.actions-col { background: var(--surface); }
 .track-scroll.horizontal-overflow .selected td.actions-col { background: var(--selection); }
 .track-scroll.horizontal-overflow tbody tr:not(.spacer):hover td.actions-col { background: var(--soft); }
-.selection-toolbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
-.selection-toolbar.has-selection { margin-block: 12px; }
+.selection-toolbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-block: 12px; }
+.selection-toolbar button:disabled { color: var(--muted); background: var(--soft); border-color: var(--line); border-style: solid; cursor: default; text-decoration: none; }
+.selection-toolbar .text-button:disabled { background: transparent; }
+.selection-toolbar .selected-only[aria-pressed="true"] { background: var(--selection); border-color: var(--link); }
 .selection-summary { color: var(--muted); font-size: 13px; }
 .table-scroll-hint.small { margin-block: 8px 0; }
 @container (max-width: 670px) {

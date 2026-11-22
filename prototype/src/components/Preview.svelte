@@ -29,7 +29,7 @@
       <p class="small">{item.before.tags.artist||'Unknown artist'} · {item.before.format}</p>
       {#if drafts[item.id]?.candidate}
         {@const candidate = drafts[item.id].candidate}
-        <p class="small source-label"><Icon name={candidate.provider} size={16}/>{candidate.provider} · {candidate.version} · Similarity {candidate.score}/100</p>
+        <p class="small source-label"><Icon name={candidate.provider} size={16}/>{[candidate.provider, candidate.version?.trim(), `Similarity ${candidate.score}/100`].filter(Boolean).join(' · ')}</p>
         {#if item.warnings.some(warning=>warning.code==='VERSION_DIFFERENCE')}
           <p class="small">{duration(item.before.duration)} current · {duration(candidate.duration)} proposed</p>
         {/if}

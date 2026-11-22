@@ -2,10 +2,22 @@ export const editableFields=['title','artist','albumartist','album','genre','dat
 export function createDraft(track) {
   return { trackId: track.id, candidate: null, overrides: {}, cleared: [], mode: 'single', groupId: null };
 }
-export function chooseCandidate(draft,candidate) {
+export function chooseCandidate(draft, candidate, replaceManual = false) {
   const next = { ...draft, candidate };
   delete next.approvedRevision;
+  if (replaceManual) {
+    next.overrides = {};
+    next.cleared = [];
+    delete next.cover;
+  }
   return next;
+}
+export function confirmCandidate(draft, confirm = message => window.confirm(message)) {
+  const tags = !!(Object.keys(draft.overrides ?? {}).length || draft.cleared?.length);
+  const cover = draft.manualCover ?? draft.cover !== undefined;
+  if (!tags && !cover) return true;
+  const changes = tags && cover ? 'tags and cover' : tags ? 'tags' : 'cover';
+  return confirm('Replace your manual edits to the ' + changes + ' with this match?');
 }
 export function updateDraft(draft,{ field,value,clear=false }) {
   const next = { ...draft };

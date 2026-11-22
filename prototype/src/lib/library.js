@@ -53,7 +53,7 @@ function matches(track, { query = '', location = 'all', format = 'all', status =
     (!text || [track.path, ...Object.values(track.tags)].join(' ').normalize('NFKC').toLowerCase().includes(text));
 }
 export const pageLocations = { inbox: 'incoming', library: 'destination' };
-export const pageSorts = { inbox: ['arrival', 'review', 'title', 'artist', 'album', 'duration', 'status'], library: ['title', 'artist', 'album', 'year', 'genre', 'duration', 'finalized'] };
+export const pageSorts = { inbox: ['arrival', 'review', 'title', 'artist', 'album', 'format', 'duration', 'status'], library: ['title', 'artist', 'album', 'year', 'genre', 'format', 'duration', 'finalized'] };
 export const defaultSortDirection = key => key === 'arrival' || key === 'finalized' ? 'desc' : 'asc';
 export const parentFolder = path => path.slice(0, path.lastIndexOf('/'));
 
@@ -70,10 +70,12 @@ export function defaultFilters(page) {
     : { ...common, album: '', year: '', genre: '', finalizedFrom: '', finalizedTo: '' };
 }
 
-function orderedTracks(tracks, { page, filters, sort, direction, reviewById = {}, ...legacy }) {
+function orderedTracks(tracks, { page, filters, sort, direction, reviewById = {}, selectedIds, ...legacy }) {
   if (!page) return tracks.filter(track => matches(track, legacy));
   const f = { ...defaultFilters(page), ...filters };
+  const selected = selectedIds && new Set(selectedIds);
   const found = tracks.filter(track => {
+    if (selected && !selected.has(track.id)) return false;
     const review = reviewById[track.id] || {};
     if (!matches(track, { query: f.query, location: pageLocations[page], format: f.format })) return false;
     if (f.missingCover && track.cover) return false;
@@ -99,6 +101,7 @@ function orderedTracks(tracks, { page, filters, sort, direction, reviewById = {}
       case 'arrival': return track.arrivedAt;
       case 'finalized': return track.finalizedAt;
       case 'duration': return track.duration || null;
+      case 'format': return track.format;
       case 'status': return reviewById[track.id]?.status;
       case 'title': return track.tags.title || track.path.split('/').at(-1);
       default: return track.tags[key];

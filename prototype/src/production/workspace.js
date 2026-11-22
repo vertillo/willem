@@ -34,6 +34,7 @@ export function createPages(scopeIds = {}) {
     direction: view === 'inbox' ? 'desc' : 'asc',
     list: { scrollTop: 0, loadedCount: 12, anchorId: null, anchorOffset: 0 },
     selection: { id: typeof scopeIds?.[view] === 'string' ? scopeIds[view] : '', selected: 0, outsideFilter: 0, ids: [] },
+    selectedOnly: false,
     total: 0,
   }]));
 }
@@ -73,7 +74,18 @@ export function createWorkspace(api, pages = createPages()) {
     setPosition,
     async readRange(view, { offset, limit }) {
       const token = ++readSequence[view];
-      const response = await api.tracks(query(view), offset, limit);
+      const page = pages[view];
+      const filters = query(view);
+      if (page.selectedOnly) {
+        await selectionPending[view];
+        if (token !== readSequence[view]) return null;
+        if (!page.selection.id) {
+          page.total = 0;
+          return { items: [], total: 0 };
+        }
+        filters.selectedScope = page.selection.id;
+      }
+      const response = await api.tracks(filters, offset, limit);
       if (token !== readSequence[view]) return null;
       pages[view].total = response.total;
       return response;
@@ -105,6 +117,11 @@ export function createWorkspace(api, pages = createPages()) {
         page.sort = value;
       }
       else pages[view].filters[field] = value;
+      setPosition(view, { scrollTop: 0, loadedCount: 12, anchorId: null, anchorOffset: 0 });
+    },
+    setSelectedOnly(view, enabled) {
+      readSequence[view]++;
+      pages[view].selectedOnly = enabled;
       setPosition(view, { scrollTop: 0, loadedCount: 12, anchorId: null, anchorOffset: 0 });
     },
     selectionReady: view => selectionPending[view],
@@ -172,7 +189,7 @@ export function createWorkspace(api, pages = createPages()) {
       });
     },
     restoreView(saved) {
-      const { view, sort, direction, search, ...filters } = saved.query;
+      const { view, sort, direction, search, format, selectedScope, ...filters } = saved.query;
       readSequence[view]++;
       pages[view].filters = { ...defaultFilters(view), ...filters, query: search || '',
         ...('minScore' in filters ? { minScore: filters.minScore ?? '' } : {}),
@@ -226,6 +243,7 @@ export function presentDraft(draft) {
   const coverId = draft.coverId ?? draft.catalogCover?.id;
   return {
     catalogCover: draft.catalogCover,
+    manualCover: draft.coverId != null || !!draft.keepOriginalCover,
     ...createDraft({ id: draft.trackId }),
     replaceManagedTags: true,
     overrides: Object.fromEntries(Object.entries(draft.set || {}).map(([field, value]) => [
@@ -237,6 +255,7 @@ export function presentDraft(draft) {
     candidate: draft.candidateId ? {
       id: draft.candidateId,
       provider: draft.provider,
+      version: draft.candidateTags?.disambiguation?.[0],
       score: Math.round(draft.score || 0),
       duration: Math.round((draft.candidateDurationMs || 0) / 1000),
       tags: presentTrack({ tags: draft.candidateTags }).tags,

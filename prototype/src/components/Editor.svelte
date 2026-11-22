@@ -3,7 +3,7 @@
   import Icon from './Icon.svelte';
   import Artwork from './Artwork.svelte';
   import { effectiveTrack,bulkValues,groupSelection,matchNeedsReview } from '../lib/editing.js';
-  let { tracks, drafts, editor, search, scenario, inbox = false, review, tab = $bindable('edit'), bulk = $bindable(false), onChange, onPick, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onNext, albumGroup, folderGroup = [], onGroup, duplicates, onOpenFile, onCover, onRetryCover, onKeepOriginalCover, coverPreparing = false, production = false, remoteNavigation = null, scopeCount = null, scopeValues = null, lookup = null, onRetry } = $props();
+  let { tracks, drafts, editor, search, scenario, inbox = false, review, tab = $bindable('edit'), bulk = $bindable(false), onChange, onPick, pickingMatch = false, onSearch, onCancelSearch, onActive, onMode, onClose, onPreview, onNext, albumGroup, folderGroup = [], onGroup, duplicates, onOpenFile, onCover, onRetryCover, onKeepOriginalCover, coverPreparing = false, production = false, remoteNavigation = null, scopeCount = null, scopeValues = null, lookup = null, onRetry } = $props();
   let query=$state('');
   let sourceUrl=$state('');
   let selected=$derived(editor.ids.map(id=>tracks.find(t=>t.id===id)).filter(Boolean));
@@ -38,14 +38,14 @@
   const coverTypes = ['image/png', 'image/jpeg', 'image/webp'];
   const coverIds = () => bulk ? editor.ids : [track.id];
 
-  async function saveImage(load) {
-    if (!onCover || coverSaving) return;
+  async function saveImage(load, apply = onCover) {
+    if (!apply || coverSaving) return;
     uploadError = '';
     coverSaving = true;
     const ids = coverIds();
     try {
       const file = await load();
-      if (file !== undefined) await onCover(file, ids);
+      if (file !== undefined) await apply(file, ids);
     } catch (error) { uploadError = error.message; }
     finally { coverSaving = false; }
   }
@@ -118,7 +118,7 @@
       {/each}</ul>
     </details>
   {/if}
-  <div class="editor-tabs" aria-label="Editor section"><button class:active={tab==='matches'} aria-pressed={tab==='matches'} onclick={()=>tab='matches'}>Matches</button><button class:active={tab==='edit'} aria-pressed={tab==='edit'} onclick={()=>tab='edit'}>Edit tags</button></div>
+  <div class="editor-tabs" aria-label="Editor section"><button class:active={tab==='matches'} aria-pressed={tab==='matches'} onclick={()=>tab='matches'}>Matches</button><button class:active={tab==='edit'} aria-pressed={tab==='edit'} disabled={pickingMatch} onclick={()=>tab='edit'}>Edit tags</button></div>
   {#if searching}<div class="search-progress" role="status"><p>Finding matches · {search.cursor} of {searchTotal}</p><progress max={Math.max(1, searchTotal)} value={search.cursor}></progress>{#if onCancelSearch}<button class="text-button" onclick={onCancelSearch}>Cancel search</button>{/if}</div>{/if}
   {#if search?.status==='paused'}<p class="message">Search paused after reload. Resume it from History.</p>{/if}
   {#if tab==='matches'}
@@ -156,7 +156,7 @@
         {#if candidate.position}<span class="small">{#if candidate.disc}Disc {candidate.disc} · {/if}Track {candidate.position}</span>{/if}
         {#if matchNeedsReview(track,candidate)}<span class="warning">Different duration · review this version</span>{/if}
         <div class="match-actions">
-          <button class="text-button candidate-state" aria-pressed={selectedMatch} onclick={()=>onPick(track.id,candidate)}>{selectedMatch ? 'Selected proposal' : 'Use this match'}</button>
+          <button class="text-button candidate-state" disabled={pickingMatch || coverSaving} onclick={()=>onPick(track.id,candidate)}>{selectedMatch ? 'Reapply match' : 'Use this match'}</button>
           {#if production && candidate.sourceUrl}<a class="small" href={candidate.sourceUrl} target="_blank" rel="noreferrer">Open on {candidate.provider}</a>{/if}
         </div>
       </article>
@@ -165,7 +165,7 @@
     {#if draft?.candidate}<div class="selected-match"><strong class="source-label"><Icon name={draft.candidate.provider} size={16}/>{draft.candidate.provider} · Similarity {draft.candidate.score}/100</strong><span>{draft.candidate.version}</span><button class="text-button" onclick={()=>tab='matches'}>Change match</button></div>{:else}<div class="manual-note">Manual editing · no match needed <button class="text-button" disabled={!onSearch} onclick={find}>Find matches</button></div>{/if}
     {#if bulk}<p class="small">Mixed fields stay unchanged until you edit them. A match belongs only to its own track.</p>{/if}
     <div class="metadata-fields">{#each mainFields as [field,label]}
-      <div class="field"><div class="field-label"><label for={'tag-'+field}>{label}{#if values[field]?.mixed}<span class="mixed">Mixed</span>{/if}</label><button class="text-button" aria-label={'Clear '+label} onclick={()=>change(field,undefined,true)}>Clear</button></div><input id={'tag-'+field} value={labelValue(field)} placeholder={values[field]?.mixed?'Mixed values · leave unchanged':''} oninput={e=>change(field,e.currentTarget.value)} maxlength="1000"/>{#if draft?.overrides?.[field]!==undefined&&!bulk}<span class="small">Manual override · kept when changing match</span>{/if}</div>
+      <div class="field"><div class="field-label"><label for={'tag-'+field}>{label}{#if values[field]?.mixed}<span class="mixed">Mixed</span>{/if}</label><button class="text-button" aria-label={'Clear '+label} onclick={()=>change(field,undefined,true)}>Clear</button></div><input id={'tag-'+field} value={labelValue(field)} placeholder={values[field]?.mixed?'Mixed values · leave unchanged':''} oninput={e=>change(field,e.currentTarget.value)} maxlength="1000"/>{#if draft?.overrides?.[field]!==undefined&&!bulk}<span class="small">Manual override</span>{/if}</div>
     {/each}</div>
     <details class="advanced-fields"><summary>More metadata & file details</summary>
       {#each advanced as [field,label]}<div class="field"><div class="field-label"><label for={'tag-'+field}>{label}{#if values[field]?.mixed}<span class="mixed">Mixed</span>{/if}</label><button class="text-button" aria-label={'Clear '+label} onclick={()=>change(field,undefined,true)}>Clear</button></div><input id={'tag-'+field} value={labelValue(field)} placeholder={values[field]?.mixed?'Mixed values · leave unchanged':''} oninput={e=>change(field,e.currentTarget.value)} maxlength="2000"/></div>{/each}
@@ -174,13 +174,17 @@
     <section class="cover-editor" aria-labelledby="cover-heading" onpaste={pasteCover}>
       <h3 id="cover-heading">Embedded cover</h3>
       <div class="cover-pair">
-        <div><Artwork {track} label="Cover in file" large showLoadError/><span class="small">In file</span></div>
+        <div>
+          <Artwork {track} label="Cover in file" large showLoadError/><span class="small">In file</span>
+          {#if track.cover && onKeepOriginalCover}
+            <button class="text-button" disabled={coverSaving || pickingMatch} onclick={() => saveImage(() => null, onKeepOriginalCover)}>Use current cover</button>
+          {/if}
+        </div>
         <div>
           {#if production && draft?.catalogCover && !draft.catalogCover.id}
             <span class="small">Proposed</span>
             <span role="status">{coverPreparing ? 'Downloading cover…' : draft.catalogCover.error ? 'Cover unavailable' : 'Cover download pending'}</span>
             {#if !coverPreparing}<button class="text-button" onclick={onRetryCover}>Retry</button>{/if}
-            <button class="text-button" onclick={onKeepOriginalCover}>Use current cover</button>
           {:else}
             <Artwork {track} cover={effective.cover} label="Proposed cover" large showLoadError/><span class="small">Proposed</span>
           {/if}

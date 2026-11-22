@@ -9,8 +9,8 @@
   import { buildPreview, inboxReview } from './lib/preview.js';
   import { readCover } from './lib/covers.js';
   import { createDemoState,readScaleRange,demoCandidates,applyScenario } from './lib/demo.js';
-  import { createDraft,updateDraft,chooseCandidate,approvalSummary,approveDraft,groupSelection,mapAlbum } from './lib/editing.js';
-  import { queryRange,matchingIds,defaultFilters,normalizeFormatFilter,pageLocations,pageSorts,defaultSortDirection,reconcilePageSelections,nearestTrackId,nextReviewId,reviewGroup,duplicateCandidates } from './lib/library.js';
+  import { createDraft,updateDraft,chooseCandidate,confirmCandidate,approvalSummary,approveDraft,groupSelection,mapAlbum } from './lib/editing.js';
+  import { queryRange,matchingIds,defaultFilters,pageLocations,pageSorts,defaultSortDirection,reconcilePageSelections,nearestTrackId,nextReviewId,reviewGroup,duplicateCandidates } from './lib/library.js';
   import { loadDemo,saveDemo,resetDemo } from './lib/persistence.js';
   import { createBatch,reserveHistory,stepBatch,cancelBatch,undoLatest,retryScope } from './lib/operations.js';
   let { storageKind = 'localStorage', home = '/' } = $props();
@@ -21,7 +21,7 @@
   const scale=new URLSearchParams(location.search).get('scale')==='100000';
   const freshDemo = createDemoState(saved?.theme || initialTheme);
   function quickFilters(page, filters) {
-    return { ...defaultFilters(page), query: filters.query, format: normalizeFormatFilter(filters.format),
+    return { ...defaultFilters(page), query: filters.query,
       ...(page === 'inbox' ? { status: filters.status } : {}) };
   }
   for (const page of ['inbox', 'library']) {
@@ -32,6 +32,7 @@
   let password=$state(''),loginError=$state(''),storageError=$state(''),notice=$state(loadWarnings.join(' '));
   let heading=$state(), editorSession=$state(0), listSession=$state(0);
   let reviewOrder = $state(null);
+  let selectedOnly = $state({ inbox: false, library: false });
   let editorOpener = $state();
   let editorTab = $state('edit');
   let editorBulk = $state(untrack(() => state.editor.ids.length > 1));
@@ -53,6 +54,8 @@
   let direction = $derived(context.direction || defaultSortDirection(context.sort));
   let query = $derived({ page: state.page, filters: context.filters, sort: context.sort, direction, reviewById });
   let ids = $derived(matchingIds(state.tracks, query));
+  let listQuery = $derived(selectedOnly[state.page] ? { ...query, selectedIds: context.selection.ids } : query);
+  let listIds = $derived(listQuery === query ? ids : matchingIds(state.tracks, listQuery));
   let editorScope = $derived({ ...state.editor, ids: selectedReviewOrder(state.editor.ids) });
   let activeTrack = $derived(state.tracks.find(t => t.id === state.editor.activeId));
   let previewScope = $derived(state.previewScope || { ids: state.editor.ids, operation: inbox ? 'move' : 'library-edit' });
@@ -288,7 +291,16 @@
     notice = `Metadata approved for ${count} ${count === 1 ? 'track' : 'tracks'}.`;
   }
   function changeTags({ids,field,value,clear}){ensureDrafts(ids);for(const id of ids)state.drafts[id]=updateDraft(state.drafts[id],{field,value,clear});}
-  function pick(id,candidate){ensureDrafts([id]);state.drafts[id]=chooseCandidate(state.drafts[id],candidate);}
+  function pick(id, candidate) {
+    ensureDrafts([id]);
+    const draft = state.drafts[id];
+    if (confirmCandidate(draft)) state.drafts[id] = chooseCandidate(draft, candidate, true);
+  }
+  function keepOriginalCover() {
+    const id = activeTrack.id;
+    ensureDrafts([id]);
+    state.drafts[id] = updateDraft(state.drafts[id], { field: 'cover', value: activeTrack.cover });
+  }
   function beginSearch(ids,query='',fingerprint=false){if(state.pendingBatch||!ids.length){notice='Finish or cancel the current operation first.';return;}ensureDrafts(ids);state.pendingSearch={ids:[...ids],cursor:0,status:'running',query,fingerprint,mode:state.editor.mode,providers:[...state.settings.providers],candidatesById:{}};}
   function findSelection() {
     if (busy || !context.selection.ids.length) return;
@@ -452,9 +464,10 @@
       {#if state.view==='library'}
         <div class="library-layout" class:editing={!!activeTrack&&!state.pendingBatch}>
           {#key state.page + listSession}
-            <Library readRange={async options=>scale?readScaleRange(options):queryRange(state.tracks,{...query,...options})}
+            <Library readRange={async options=>scale?readScaleRange(options):queryRange(state.tracks,{...listQuery,...options})}
               page={state.page} filters={context.filters} sort={context.sort} {direction} selection={context.selection} list={context.list}
-              {reviewById} allIds={ids} {scale} scenario={state.scenario}
+              {reviewById} allIds={listIds} selectedOnly={selectedOnly[state.page]}
+              onSelectedOnly={enabled => selectedOnly[state.page] = enabled} {scale} scenario={state.scenario}
               refreshKey={state.tracks.map(t=>t.id+':'+t.revision).join(',')+ids.join(',')}
               onFilters={setFilter} onSelection={selected=>context.selection.ids=selected}
               onList={value=>{if(!scale)context.list=value;}} onEditTrack={editRowTrack} onFindTrack={findTrack} onEditSelection={editSelection}
@@ -466,7 +479,7 @@
             scenario={state.scenario} {inbox} review={reviewById[activeTrack.id]}
             onChange={changeTags} onPick={pick} onSearch={beginSearch} onCancelSearch={()=>cancel('search')}
             onActive={id=>state.editor.activeId=id} onMode={mode=>state.editor.mode=mode} onClose={closeEditor}
-            onPreview={openPreview} onCover={changeCover} onNext={saveAndNext}
+            onPreview={openPreview} onCover={changeCover} onKeepOriginalCover={keepOriginalCover} onNext={saveAndNext}
             albumGroup={inbox ? reviewGroup(state.tracks, activeTrack, 'album') : []}
             folderGroup={inbox ? reviewGroup(state.tracks, activeTrack, 'folder') : []}
             onGroup={editGroup} duplicates={duplicateCandidates(state.tracks, activeTrack)} onOpenFile={openFile}/>{/key}{/if}

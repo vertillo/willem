@@ -17,6 +17,7 @@ var (
 )
 
 type Query struct {
+	SelectedScope string   `json:"selectedScope,omitempty"`
 	View          string   `json:"view"`
 	Sort          string   `json:"sort"`
 	Direction     string   `json:"direction,omitempty"`
@@ -54,10 +55,10 @@ func (q Query) Valid() bool {
 	}
 	switch q.View {
 	case "inbox":
-		return slices.Contains([]string{"", "arrival", "review", "title", "artist", "album", "duration", "status"}, q.Sort) &&
+		return slices.Contains([]string{"", "arrival", "review", "title", "artist", "album", "format", "duration", "status"}, q.Sort) &&
 			(q.Status == "" || q.Status == "all" || q.Status == "review" || q.Status == "ready" || q.Status == "blocked")
 	case "library":
-		return slices.Contains([]string{"", "title", "artist", "album", "year", "genre", "duration", "finalized"}, q.Sort)
+		return slices.Contains([]string{"", "title", "artist", "album", "year", "genre", "format", "duration", "finalized"}, q.Sort)
 	default:
 		return false
 	}

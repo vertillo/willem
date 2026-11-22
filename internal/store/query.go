@@ -164,6 +164,8 @@ func (s *Store) sortTracks(q library.Query) string {
 		column = "NULLIF(willem_lower(tags->>'$." + key + "[0]'), '')"
 	case "year":
 		column = "NULLIF(CAST(tags->>'$.year[0]' AS INTEGER), 0)"
+	case "format":
+		column = "NULLIF(format, '')"
 	case "duration":
 		column = "NULLIF(duration_ms, 0)"
 	case "finalized":
@@ -187,6 +189,10 @@ func (s *Store) ListTracks(ctx context.Context, q library.Query, offset, limit i
 	}
 	defer tx.Rollback()
 	filter, args := s.sqlFilter(q)
+	if q.SelectedScope != "" {
+		filter += " AND id IN (SELECT track_id FROM selection_tracks WHERE selection_id=?)"
+		args = append(args, q.SelectedScope)
+	}
 	if page.Generation, err = generation(ctx, tx); err != nil {
 		return page, err
 	}

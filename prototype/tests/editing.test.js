@@ -60,3 +60,25 @@ test('album grouping tolerates an imported track total outside the supported ran
   const track = { ...bootleg, tags: { ...bootleg.tags, tracktotal: '999999999999999999' } };
   assert.deepEqual(edit.groupSelection([track], 'album')[0].missingPositions, []);
 });
+
+test('explicit match choices restore manual tags and artwork for the same or a different match', () => {
+  const first = { id: 'first', tags: { title: 'First title', comment: 'First comment' }, cover: { dataUrl: 'first-cover' } };
+  const next = { id: 'next', tags: { title: 'Next title', comment: 'Next comment' }, cover: { dataUrl: 'next-cover' } };
+  for (const candidate of [first, next]) {
+    let draft = edit.chooseCandidate(edit.createDraft(bootleg), first);
+    draft = edit.updateDraft(draft, { field: 'title', value: 'Manual title' });
+    draft = edit.updateDraft(draft, { field: 'comment', clear: true });
+    draft = edit.updateDraft(draft, { field: 'cover', value: null });
+    assert.equal(edit.confirmCandidate(draft, message => {
+      assert.match(message, /tags and cover/);
+      return false;
+    }), false);
+    assert.equal(edit.effectiveTrack(bootleg, draft).cover, null);
+    const applied = edit.chooseCandidate(draft, candidate, true);
+    assert.equal(edit.effectiveTrack(bootleg, applied).tags.title, candidate.tags.title);
+    assert.equal(edit.effectiveTrack(bootleg, applied).tags.comment, candidate.tags.comment);
+    assert.deepEqual(edit.effectiveTrack(bootleg, applied).cover, candidate.cover);
+  }
+  assert.equal(edit.confirmCandidate({ manualCover: false, cover: { dataUrl: 'catalog-cover' } },
+    () => assert.fail('A catalog cover is not a manual edit')), true);
+});
