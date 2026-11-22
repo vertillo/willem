@@ -8,8 +8,11 @@
   let source = $derived(art?.thumbnailUrl || art?.dataUrl);
   let unavailable = $derived(showLoadError && !!source && failedSource === source);
   let ratio = $state(1);
+  let failedPopupSources = $state([]);
+  let popupSource = $derived([art?.dataUrl, art?.thumbnailUrl].find(url => url && !failedPopupSources.includes(url)));
   let open = $state(false), dialog = $state(), trigger = $state();
   async function show() {
+    failedPopupSources = [];
     ratio = art.width && art.height ? art.width / art.height : 1;
     open = true;
     await tick();
@@ -28,7 +31,18 @@
   </button>
   {#if open}
     <dialog class="cover-dialog" aria-label={label} bind:this={dialog} onclose={close}>
-      <img src={art.dataUrl} alt={label} style:--cover-ratio={ratio} onload={event=>{const img = event.currentTarget; if (img.naturalHeight) ratio = img.naturalWidth / img.naturalHeight;}} />
+      {#if popupSource}
+        {#key popupSource}
+          <img src={popupSource} alt={label} style:--cover-ratio={ratio}
+            onload={event => {
+              const img = event.currentTarget;
+              if (img.naturalHeight) ratio = img.naturalWidth / img.naturalHeight;
+            }}
+            onerror={event => { failedPopupSources = [...failedPopupSources, event.currentTarget.getAttribute('src')]; }}/>
+        {/key}
+      {:else}
+        <p class="message error" role="status">Cover could not be loaded.</p>
+      {/if}
       <button onclick={()=>dialog.close()}>Close</button>
     </dialog>
   {/if}
