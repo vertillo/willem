@@ -130,7 +130,7 @@ func New(cfg Config) (http.Handler, error) {
 		}
 		http.ServeFileFS(w, r, static, "app.html")
 	}
-	for _, path := range []string{"/{$}", "/inbox", "/library", "/upload", "/settings", "/history",
+	for _, path := range []string{"/{$}", "/inbox", "/library", "/upload", "/settings", "/history", "/notifications",
 		"/inbox/tracks/{id}/edit", "/library/tracks/{id}/edit",
 		"/inbox/review-move/{id}", "/library/review-changes/{id}",
 		"/inbox/review-move", "/inbox/review-move/{$}", "/library/review-changes", "/library/review-changes/{$}"} {

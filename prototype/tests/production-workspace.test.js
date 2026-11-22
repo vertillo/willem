@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createAPI } from '../src/production/api.js';
 import { effectiveTrack } from '../src/lib/editing.js';
 import { createWorkspace, presentDraft, presentPreviewItem, workspaceRoute, workspaceURL } from '../src/production/workspace.js';
 
@@ -95,6 +96,8 @@ test('restores the navigation section from each direct URL', () => {
     assert.equal(new URL(workspaceURL(page, view), 'https://willem.example/').origin, 'https://willem.example');
   }
   assert.deepEqual(workspaceRoute('/'), { page: 'inbox', view: 'list' });
+  assert.deepEqual(workspaceRoute('/notifications', 'library'), { page: 'library', view: 'notifications' });
+  assert.equal(workspaceURL('library', 'notifications'), '/notifications');
 });
 
 test('round-trips editor and saved review URLs', () => {
@@ -252,4 +255,20 @@ test('ignores stale selection counts when selecting all results', async () => {
   finish();
   await Promise.all([selecting, updating]);
   assert.equal(workspace.pages.inbox.selection.outsideFilter, 2);
+});
+
+test('requests notification pages and acknowledges only the observed sequence', async t => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (...args) => {
+    calls.push(args);
+    return Response.json({ unread: 1 });
+  });
+  const api = createAPI(() => 'csrf');
+  await api.notifications(43, 30);
+  assert.deepEqual(await api.readNotifications(47), { unread: 1 });
+  assert.equal(calls[0][0], '/api/notifications?before=43&limit=30');
+  assert.equal(calls[1][0], '/api/notifications/read');
+  assert.equal(calls[1][1].method, 'POST');
+  assert.equal(calls[1][1].headers['X-CSRF-Token'], 'csrf');
+  assert.deepEqual(JSON.parse(calls[1][1].body), { through: 47 });
 });

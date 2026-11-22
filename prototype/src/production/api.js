@@ -35,6 +35,8 @@ export function createAPI(getToken) {
     views: () => request('/api/views'),
     saveView: (body, id) => request('/api/views' + (id ? '/' + encode(id) : ''), { method: id ? 'PUT' : 'POST', body }),
     deleteView: id => request('/api/views/' + encode(id), { method: 'DELETE' }),
+    notifications: (before = 0, limit = 30) => request('/api/notifications?' + new URLSearchParams({ before, limit })),
+    readNotifications: through => request('/api/notifications/read', { method: 'POST', body: { through } }),
     settings: () => request('/api/settings'),
     saveSettings: body => request('/api/settings', { method: 'PUT', body }),
     resetSettings: () => request('/api/settings/reset', { method: 'POST' }),

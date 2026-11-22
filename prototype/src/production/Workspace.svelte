@@ -6,6 +6,7 @@
   import Settings from '../components/Settings.svelte';
   import Preview from '../components/Preview.svelte';
   import History from './History.svelte';
+  import Notifications from './Notifications.svelte';
   import Upload from '../components/Upload.svelte';
   import { updateDraft } from '../lib/editing.js';
   import { createAPI } from './api.js';
@@ -32,6 +33,16 @@
   let error = $state('');
   let routeError = $state('');
   let notice = $state('');
+  let settingsToast = $state('');
+  let toastTimer;
+  let notificationPage = $state(null);
+  let notificationsLoading = $state(false);
+  let notificationError = $state('');
+  let unreadNotifications = $state(0);
+  let badgeRequest = 0;
+  let notificationRequest = 0;
+  let acknowledgements = 0;
+  let mounted = false;
   let revision = $state(0);
   let job = $state(null);
   let searchJob = $state(null);
@@ -60,6 +71,65 @@
   function report(err) {
     if (err.status === 401) onExpired();
     else error = err.message;
+  }
+
+  async function refreshNotificationBadge() {
+    if (!mounted || document.hidden || acknowledgements) return;
+    const request = ++badgeRequest;
+    try {
+      const { unread } = await api.notifications(0, 0);
+      if (mounted && request === badgeRequest) unreadNotifications = unread;
+    } catch (err) {
+      if (mounted && request === badgeRequest && err.status === 401) onExpired();
+    }
+  }
+
+  async function loadNotifications(before = 0, acknowledge = false) {
+    const request = ++notificationRequest;
+    notificationsLoading = true;
+    notificationError = '';
+    try {
+      const data = await api.notifications(before);
+      if (request !== notificationRequest) return;
+      notificationPage = data;
+      if (acknowledge && data.unread) {
+        const badge = ++badgeRequest;
+        acknowledgements++;
+        try {
+          const { unread } = await api.readNotifications(data.latest);
+          if (mounted && badge === badgeRequest) unreadNotifications = unread;
+        } finally {
+          acknowledgements--;
+        }
+      } else {
+        void refreshNotificationBadge();
+      }
+    } catch (err) {
+      if (request === notificationRequest) {
+        if (err.status === 401) onExpired();
+        else notificationError = err.message;
+      }
+    } finally {
+      if (request === notificationRequest) notificationsLoading = false;
+    }
+  }
+
+  $effect(() => {
+    if (view !== 'notifications') return;
+    notificationPage = null;
+    void loadNotifications(0, true);
+    return () => { notificationRequest++; };
+  });
+
+  function showSettingsToast(message) {
+    clearTimeout(toastTimer);
+    settingsToast = message;
+    toastTimer = setTimeout(dismissSettingsToast, 5000);
+  }
+
+  function dismissSettingsToast() {
+    clearTimeout(toastTimer);
+    settingsToast = '';
   }
 
   function recordRoute(context = {}, method = 'pushState') {
@@ -104,6 +174,11 @@
   }
 
   onMount(() => {
+    mounted = true;
+    void refreshNotificationBadge();
+    const notificationTimer = setInterval(refreshNotificationBadge, 15000);
+    window.addEventListener('focus', refreshNotificationBadge);
+    document.addEventListener('visibilitychange', refreshNotificationBadge);
     void resolveHistory();
     for (const collection of ['inbox', 'library']) {
       if (pages[collection].selection.id) void workspace.updateScopeFilter(collection).catch(err => {
@@ -117,6 +192,11 @@
     }).catch(report);
     window.addEventListener('popstate', resolveHistory);
     return () => {
+      mounted = false;
+      clearInterval(notificationTimer);
+      clearTimeout(toastTimer);
+      window.removeEventListener('focus', refreshNotificationBadge);
+      document.removeEventListener('visibilitychange', refreshNotificationBadge);
       clearTimeout(filterTimer);
       clearTimeout(saveTimer);
       window.removeEventListener('popstate', resolveHistory);
@@ -133,6 +213,7 @@
         job = updated;
         if (!['queued', 'running', 'paused'].includes(job.status)) {
           if (job.kind === 'scan') notice = job.message || 'Scan finished.';
+          void refreshNotificationBadge();
           revision++;
           if (job.kind === 'changes') void refreshWrittenTrack();
         }
@@ -163,6 +244,7 @@
         const updated = await api.job(current.id);
         if (searchStarting || searchJob !== current) return;
         searchJob = updated;
+        if (!['queued', 'running', 'paused'].includes(updated.status)) void refreshNotificationBadge();
         if (editor && (updated.completed !== current.completed || updated.status === 'complete')) await loadMatches(current.id, editor.id);
         if (searchJob?.id === current.id && updated.status === 'failed') {
           const message = updated.message || 'The search could not finish.';
@@ -251,7 +333,10 @@
     try {
       await api.cancelJob(current.id);
       const updated = await api.job(current.id);
-      if (searchJob?.id === current.id) searchJob = updated;
+      if (searchJob?.id === current.id) {
+        searchJob = updated;
+        void refreshNotificationBadge();
+      }
     } catch (err) { report(err); }
   }
 
@@ -725,11 +810,11 @@
   }
 
   async function saveSettings(data) {
-    try { settings = await api.saveSettings(data); revision++; notice = 'Settings saved.'; } catch (err) { report(err); }
+    try { settings = await api.saveSettings(data); revision++; showSettingsToast('Settings saved.'); } catch (err) { report(err); }
   }
 
   async function resetSettings() {
-    try { settings = await api.resetSettings(); revision++; notice = 'Default settings restored.'; } catch (err) { report(err); }
+    try { settings = await api.resetSettings(); revision++; showSettingsToast('Default settings restored.'); } catch (err) { report(err); }
   }
 
   async function scan() {
@@ -744,7 +829,7 @@
 </script>
 
 <svelte:head>
-  <title>{view === 'upload' ? 'Upload' : view === 'settings' ? 'Settings' : view === 'history' ? 'History' :
+  <title>{view === 'upload' ? 'Upload' : view === 'settings' ? 'Settings' : view === 'history' ? 'History' : view === 'notifications' ? 'Notifications' :
     view === 'preview' ? (page === 'inbox' ? 'Review move' : 'Review changes') : page === 'inbox' ? 'Inbox' : 'Music library'} · willem</title>
 </svelte:head>
 
@@ -756,6 +841,12 @@
       <button class="collection-nav" class:active={page === 'library' && view === 'list'} aria-label="Music library" onclick={() => navigate('library')}><Icon name="folder"/><span>Music library</span><span class="short-label" aria-hidden="true">Library</span></button>
       <button class="collection-nav" class:active={view === 'upload'} aria-label="Upload" onclick={() => navigate(page, 'upload')}><Icon name="upload"/><span>Upload</span></button>
       <button class:active={view === 'history'} aria-label="History" onclick={() => navigate(page, 'history')}><Icon name="reset"/>History</button>
+      <button class="notification-nav" class:active={view === 'notifications'}
+        aria-label={unreadNotifications ? 'Notifications, ' + unreadNotifications + ' unread' : 'Notifications'}
+        onclick={() => navigate(page, 'notifications')}>
+        <Icon name="bell"/>Notifications
+        {#if unreadNotifications}<span class="notification-badge" aria-hidden="true">{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>{/if}
+      </button>
       <button class:active={view === 'settings'} aria-label="Settings" onclick={() => navigate(page, 'settings')}><Icon name="settings"/>Settings</button>
     </nav>
     <div class="sidebar-bottom"><button onclick={lock}><Icon name="logout" size={17}/>Sign out</button></div>
@@ -793,6 +884,9 @@
         <Upload onUpload={api.uploadTrack} {onExpired} onOpenInbox={() => navigate('inbox')}/>
       {:else if view === 'settings' && settings}
         <Settings {settings} production onSave={saveSettings} onReset={resetSettings}/>
+      {:else if view === 'notifications'}
+        <Notifications data={notificationPage} loading={notificationsLoading} error={notificationError}
+          onPage={loadNotifications} onRefresh={() => loadNotifications()} onHistory={() => navigate(page, 'history')}/>
       {:else if view === 'history' && operationHistory}
         <History history={operationHistory} page={historyPage} onPage={refreshHistory}
           onUndo={id => historyAction('undo', id)} onResume={id => historyAction('resume', id)}
@@ -826,3 +920,11 @@
     </main>
   </div>
 </div>
+
+<span class="sr-only" role="status" aria-atomic="true">{settingsToast}</span>
+{#if settingsToast}
+  <div class="settings-toast">
+    <span aria-hidden="true">{settingsToast}</span>
+    <button class="icon-button" aria-label="Dismiss notification" onclick={dismissSettingsToast}><Icon name="close" size={16}/></button>
+  </div>
+{/if}
