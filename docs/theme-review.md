@@ -28,6 +28,8 @@ Il gruppo **On Air · Acid — Selection colors** confronta sei tinte con **Sect
 
 ## App esaminata
 
+Questa sezione e le raccomandazioni successive registrano la revisione del prototipo. Per i comportamenti correnti consulta il [sistema di design](../DESIGN.md) e la [guida al prototipo](../prototype/README.md).
+
 - `prototype/package.json` e il lockfile fissano Svelte **5.57.3**, Vite **8.3.8** e `@sveltejs/vite-plugin-svelte` **7.3.1**. Gli stili sono in CSS nativo, con variabili, media query e container query.
 - L’entry `/` monta `App.svelte`. Inbox, Music library, History e Settings sono viste nello stato dell’app. L’editor si apre nella vista elenco e la conferma passa a `Preview.svelte`. La pagina usa la cronologia del browser per ripristinare la navigazione. `/?scale=100000` apre la vista di carico in sola lettura.
 - `Library.svelte`, `Editor.svelte`, `Preview.svelte`, `History.svelte` e `Settings.svelte` compongono le schermate. `Artwork.svelte` e `Icon.svelte` sono condivisi. `app.css` contiene gli stili delle interfacce e importa `tokens.css`, che usa `data-theme` per le varianti light e dark.

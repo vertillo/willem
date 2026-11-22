@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-18T19:05:29Z",
+  "generatedAt": "2026-11-22T23:00:31Z",
   "title": "Design System: willem",
   "extensions": {
     "colorMeta": {
@@ -42,11 +42,60 @@
         "name": "wide-desktop",
         "value": "1600px"
       }
+    ],
+    "shadows": [
+      {
+        "name": "panel-light",
+        "value": "0 6px 24px rgb(24 24 35 / 10%)",
+        "purpose": "Panel depth in light mode."
+      },
+      {
+        "name": "panel-dark",
+        "value": "0 6px 24px rgb(0 0 0 / 24%)",
+        "purpose": "Panel depth in dark mode."
+      }
     ]
   },
-  "components": [],
+  "components": [
+    {
+      "name": "Primary action",
+      "kind": "button",
+      "refersTo": "primary-button",
+      "description": "Lime emphasizes actions such as Review move. Disabled group controls use neutral colors.",
+      "html": "<button type=\"button\" class=\"ds-primary\">Review move</button>",
+      "css": ".ds-primary{font:inherit;font-weight:700;min-height:44px;padding:9px 14px;border:var(--stroke);border-radius:100px;background:var(--accent);color:var(--accent-text);font-weight:800}.ds-primary:hover{background:var(--accent-hover)}.ds-primary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}"
+    },
+    {
+      "name": "Track search",
+      "kind": "input",
+      "description": "Search sits above the group actions in both collections.",
+      "html": "<input type=\"search\" class=\"ds-search\" aria-label=\"Search tracks\" placeholder=\"Search title, artist, album or filename\">",
+      "css": ".ds-search{font:inherit;min-height:44px;width:100%;border:var(--stroke);border-radius:var(--control-radius);padding:10px 12px;background:var(--surface);color:var(--text);caret-color:var(--link)}.ds-search::placeholder{color:var(--muted);opacity:1}.ds-search:focus-visible{outline:2px solid var(--focus);outline-offset:2px}"
+    },
+    {
+      "name": "Active navigation",
+      "kind": "nav",
+      "description": "Lime marks the current collection.",
+      "html": "<nav aria-label=\"Collections\"><button type=\"button\" class=\"ds-nav-current\" aria-current=\"page\">Inbox</button></nav>",
+      "css": ".ds-nav-current{font:inherit;font-weight:700;min-height:44px;padding:9px 14px;border:var(--stroke);width:100%;text-align:start;border-radius:var(--control-radius);background:var(--accent);color:var(--accent-text);border-color:var(--accent-ink-light)}.ds-nav-current:focus-visible{outline:2px solid var(--focus);outline-offset:2px}"
+    },
+    {
+      "name": "Selected only",
+      "kind": "button",
+      "description": "A mint pressed state marks the selected-track view.",
+      "html": "<button type=\"button\" class=\"ds-selected-only\" aria-pressed=\"true\">Selected only</button>",
+      "css": ".ds-selected-only{font:inherit;font-weight:700;min-height:44px;padding:9px 14px;border:var(--stroke);border-radius:var(--control-radius);background:var(--selection);color:var(--text);border-color:var(--link)}.ds-selected-only:focus-visible{outline:2px solid var(--focus);outline-offset:2px}"
+    },
+    {
+      "name": "Cover loading",
+      "kind": "custom",
+      "description": "A neutral placeholder occupies the image area during loading.",
+      "html": "<div class=\"ds-cover-loading\" role=\"status\">Loading cover…</div>",
+      "css": ".ds-cover-loading{display:grid;place-items:center;width:min(100%,18rem);aspect-ratio:1;margin-bottom:12px;background:var(--soft);color:var(--muted);border-radius:var(--control-radius)}"
+    }
+  ],
   "narrative": {
     "northStar": "Review changes before applying them",
-    "overview": "On Air Acid Mint pairs lime actions and mint selection with neutral surfaces. The editor sits beside the list on desktop and occupies the workspace on phones."
+    "overview": "On Air Acid Mint pairs lime actions and mint selection with neutral surfaces. Inbox holds incoming tracks and Music library holds finalized tracks. The editor sits beside the list on desktop and occupies the workspace on phones. Review uses a wider surface for comparing metadata, artwork and paths."
   }
 }

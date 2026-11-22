@@ -69,11 +69,11 @@ components:
 
 ## Overview
 
-Use Inbox for incoming tracks and Music library for finalized tracks. On desktop the list stays beside the editor. On phones the editor takes the workspace. Review changes has a wider surface for comparing old and new metadata, artwork and paths.
+On Air Acid Mint pairs lime actions and mint selection with neutral surfaces. Inbox holds incoming tracks and Music library holds finalized tracks. The editor sits beside the list on desktop and occupies the workspace on phones. Review uses a wider surface for comparing metadata, artwork and paths.
 
 ## Colors
 
-On Air Acid Mint uses cool neutral surfaces and a lime accent for primary actions and active navigation in both light and dark. The prototype defaults to Sections and actions. Selected rows and changed fields use a muted mint tint. The editor track card uses a brighter mint tint, and collection headings keep a charcoal background with disc grooves. Green marks success, orange marks work that needs attention and red marks errors. Visible labels communicate each status.
+On Air Acid Mint uses cool neutral surfaces and a lime accent for primary actions and active navigation in both light and dark. Production and the main prototype use Sections and actions. Selected rows and changed fields use a muted mint tint. The editor track card uses a brighter mint tint, and collection headings keep a charcoal background with disc grooves. Green marks success, orange marks work that needs attention and red marks errors. Visible labels communicate each status.
 
 ## Typography
 
@@ -93,7 +93,11 @@ Controls use a 12 px radius and workspace panels use 17 px. Primary actions, fil
 
 ## Components
 
-The cover opens the artwork at viewport scale. The editor heading shows the embedded cover, and the cover section compares it with the proposal. Edit track and Find match appear directly on desktop and in a row actions popover on phones. Column buttons sort the full result set. The selection checkbox sits in the first column header. Group actions sit above the table, followed by the selection count and the number of selected tracks outside the current filter. Data headers offer a separate control for resizing columns. Editor sections separate matches from manual tags. Review move shows tracks needing approval, ready tracks and blockers before confirmation. The source collection shows the operation result and links to History. History reports outcomes per file and exposes undo for the most recent retained operation.
+**Tables and selection.** Edit track and Find match appear directly on desktop and in a row actions popover on phones. The first column contains the selection checkbox. Data headers, including Format, sort the entire result and offer a separate resize handle. Group actions stay visible above the table and use a neutral disabled treatment when unavailable. Selected only uses a mint pressed state and shows selected rows matching the active filters. The summary includes selections outside those filters, and group actions use the entire selection.
+
+**Editor and artwork.** Matches and Edit tags are separate sections. The cover comparison labels the embedded image In file and the draft image Proposed. Use current cover sits below the embedded image when available. The artwork popup shows a neutral loading placeholder. It keeps loading while trying a thumbnail fallback, then displays the image or an error. The dialog closes via Close, Escape or the backdrop and returns focus to the trigger when available.
+
+**Review and history.** Review move shows tracks needing approval, ready tracks and blockers before confirmation. The source collection shows the result and links to History. History reports outcomes per file and exposes undo for the most recent retained operation. Notifications shows the results of scans, searches across multiple tracks and moves, with an unread count in the navigation.
 
 Upload uses one file picker, a drop area, one upload button and a result per file. Successful uploads go straight to Inbox, which the user can open from the results.
 

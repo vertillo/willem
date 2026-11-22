@@ -27,9 +27,12 @@ Il controllo deve restituire `{"status":"ok"}`. Apri [Willem in locale](http://l
 ## Uso di Willem
 
 - **Upload.** Seleziona o trascina i file audio e premi **Upload**. I file vengono salvati e indicizzati nella Inbox configurata. Il limite è 512 MiB per file. Un nome già presente viene segnalato come duplicato. Se interrompi un trasferimento, puoi selezionare di nuovo i file incompleti.
-- **Inbox e Music library.** Clicca le intestazioni per ordinare. **Added** indica quando Willem ha indicizzato il file in Inbox per la prima volta. **Added to library** indica la data dello spostamento registrato da Willem e rimane vuota per i file indicizzati direttamente in libreria. Le azioni di gruppo sono nel menu **Actions** della tabella. Il conteggio indica anche le tracce selezionate fuori dal filtro.
+- **Inbox e Music library.** Clicca le intestazioni, inclusa **Format**, per ordinare l'intero risultato. Puoi ridimensionare le colonne. **Added** indica quando Willem ha indicizzato il file in Inbox per la prima volta. **Added to library** indica data e ora dello spostamento registrato da Willem, oppure `—` per i file indicizzati direttamente in libreria.
+- **Selezione.** I pulsanti sopra la tabella rimangono visibili e si abilitano quando l'azione è disponibile. **Selected only** mostra le tracce spuntate che corrispondono ai filtri attivi lungo tutta la lista. Il conteggio indica anche le tracce selezionate fuori filtro. Le azioni di gruppo lavorano sull'intera selezione.
+- **Match.** Usa **Find match** per una traccia o **Find matches** per la selezione. **Use this match** e **Reapply match** ripartono dai tag e dalla cover della proposta. Willem chiede conferma prima di sostituire tag o cover modificati manualmente nella bozza.
 - **Review move e Apply.** Approva le tracce in **Review move**, poi conferma con **Move to Music library**. Dopo l’ultima approvazione, il riepilogo resta aperto. Dopo Move o Apply torni alla raccolta di origine, dove **View details** apre lo storico. **Undo last operation** è in **History**.
-- **Cover e impostazioni.** L’editor distingue **In file** da **Proposed**. Puoi sostituire la proposta con **Paste image** o **Upload image**. In **Settings**, **Maximum side (pixels)** controlla il ridimensionamento delle cover scaricate. **Reset settings** ripristina le preferenze applicative e conserva file, bozze e storico.
+- **Cover e impostazioni.** L’editor distingue **In file** da **Proposed**. Puoi scegliere **Use current cover** quando il file contiene una cover, oppure usare **Paste image**, **Upload image** o **Remove cover**. Clicca una cover per aprirne il popup, che mostra lo stato di caricamento e si chiude con **Close**, Escape o un clic sullo sfondo. In **Settings**, **Maximum side (pixels)** controlla il ridimensionamento delle cover scaricate. **Reset settings** ripristina le preferenze applicative e conserva file, bozze e storico.
+- **Notifications.** Mostra gli esiti di scansioni, ricerche su più tracce e spostamenti, con un contatore per quelli da leggere.
 
 ## Avvio del prototipo
 
@@ -64,7 +67,8 @@ La suite include fixture di confronto con beets su distanze, raccomandazione e a
 
 - [Requisiti del prodotto](PRODUCT.md)
 - [Stile e comportamento dell’interfaccia](DESIGN.md)
-- [Piano di implementazione e obiettivi di consumo](docs/superpowers/plans/2026-11-18-willem-product.md)
+- [Installazione, backup e obiettivi di consumo](docs/operations.md)
+- [Specifiche, piani e resoconti per data](docs/superpowers/)
 
 ## Licenza
 

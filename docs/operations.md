@@ -17,7 +17,7 @@ Compose usa `willem:local` per impostazione predefinita. Per avviare un'immagine
 
 Copia l'hash Argon2id in `WILLEM_PASSWORD_HASH='…'`, con gli apici singoli per conservare i caratteri `$`. Per accedere dal computer di Willem, lascia vuoto `WILLEM_ORIGIN` e apri `http://127.0.0.1:1846`. Se cambi `WILLEM_HOST_PORT`, usa quella porta nel browser. Per accedere via proxy, imposta `WILLEM_ORIGIN` sull'origine HTTPS esatta, porta inclusa quando diversa da 443. Avvia con `docker compose config --quiet` e `docker compose up -d --no-build --wait`.
 
-Compose pubblica il servizio HTTP su `127.0.0.1:1846` per impostazione predefinita. Se usi un ingresso HTTPS, configura il proxy perché inoltri a questa porta e apri l'indirizzo HTTPS anche dal computer di Willem. La sessione HTTPS usa un cookie Secure. In entrambe le modalità le richieste di scrittura verificano origine e token anti-CSRF. Prova `/healthz`, login, una modifica su una copia e Lock dall'origine attiva.
+Compose pubblica il servizio HTTP su `127.0.0.1:1846` per impostazione predefinita. Se usi un ingresso HTTPS, configura il proxy perché inoltri a questa porta e apri l'indirizzo HTTPS anche dal computer di Willem. La sessione HTTPS usa un cookie Secure. In entrambe le modalità le richieste di scrittura verificano origine e token anti-CSRF. Prova `/healthz`, login, una modifica su una copia e **Sign out** dall'origine attiva.
 
 ## Backup e ripristino
 
@@ -32,7 +32,7 @@ Compose pubblica il servizio HTTP su `127.0.0.1:1846` per impostazione predefini
 
 ## Dati e ripristino delle impostazioni
 
-`willem.db` conserva l'indice dei file e dei tag, le date e le revisioni delle tracce, le bozze e le approvazioni, le selezioni, le impostazioni, le ricerche e lo storico dei job e delle scritture. **Reset settings** ripristina il pattern dei nomi, le fonti attive e il lato massimo delle cover scaricate. Audio, bozze, storico e undo restano disponibili.
+`willem.db` conserva l'indice dei file e dei tag, le date e le revisioni delle tracce, le bozze e le approvazioni, le selezioni, le impostazioni, le ricerche, le notifiche e lo storico dei job e delle scritture. **Reset settings** ripristina il pattern dei nomi, le fonti attive e il lato massimo delle cover scaricate. Audio, bozze, storico e undo restano disponibili.
 
 Se un upload è salvato ma l'indice non è stato aggiornato, **Upload** mostra l'esito per quel file. In **Inbox**, usa **Scan folders** per rilevarlo. All'avvio Willem rimuove i propri file temporanei rimasti da trasferimenti interrotti.
 

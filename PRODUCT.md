@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-Scelta confermata: servizio Go unico con SQLite e UI Svelte compilata in asset statici incorporati. Un container applicativo avviato mediante Docker Compose. Nessun server Node richiesto in produzione. Versioni e strumenti di compilazione da fissare nel piano.
+Scelta confermata: servizio Go unico con SQLite e UI Svelte compilata in asset statici incorporati. Un container applicativo avviato mediante Docker Compose. Nessun server Node richiesto in produzione. Le versioni di compilazione sono fissate nel Dockerfile, in `go.mod` e nel lockfile del frontend.
 
 ## Users
 
@@ -24,26 +24,26 @@ Motore di tagging con porting fedele in Go della logica di similarità di beets,
 
 ## Operating Context
 
-- Mini PC Linux, con priorità al contenimento della RAM; budget numerico ancora non specificato.
+- Mini PC Linux con obiettivi di 256 MiB di RAM a riposo e 512 MiB al picco con una lavorazione alla volta. Le misure e le condizioni di rilascio sono nella [guida operativa](docs/operations.md).
 - Cartella di ingresso potenzialmente organizzata in sottocartelle; destinazione finale piatta.
 - Raccolta mista: album, singoli, compilation, bootleg e file con tag mancanti o errati.
-- Formati popolari, esplicitamente MP3, FLAC e M4A; matrice estesa da verificare prima di promettere supporto in scrittura.
+- La scrittura di tag e cover è verificata per MP3, FLAC e M4A. Gli altri formati sono descritti nella [matrice audio](docs/audio-formats.md).
 - Monitoraggio esterno con Grafana e Loki, tramite log ricchi e strutturati.
 
 ## Capabilities and Constraints
 
-- Elenco dei file, selezione multipla e aggiornamenti bulk.
+- Elenco dei file, selezione multipla e aggiornamenti bulk. La vista delle tracce selezionate rispetta i filtri attivi. Le azioni di gruppo usano l’intera selezione.
 - Miglior candidato proposto, ricerca alternativa e scelta manuale.
-- Fonti richieste: MusicBrainz, Spotify, Deezer e Discogs. Disponibilità effettiva delle integrazioni da validare; l'utente dispone di Spotify Premium.
+- MusicBrainz, Spotify, Deezer e Discogs sono le fonti richieste. Le verifiche e le condizioni d'uso sono documentate nella [matrice delle fonti](docs/provider-capabilities.md).
 - Riconoscimento tramite impronta acustica.
-- Modifica manuale dei tag, anche dopo aver selezionato un match; esempio: titolo personalizzato di un bootleg partendo dalla traccia originale.
-- Copertine salvate esclusivamente dentro il file audio, senza immagini laterali nella libreria.
+- I tag restano modificabili dopo la scelta del match, per esempio per personalizzare il titolo di un bootleg. Applicare o riapplicare un match ripristina i tag e la cover della proposta previa conferma se ci sono modifiche manuali.
+- Copertine incorporate nel file audio, senza immagini laterali nella libreria. La bozza può usare la cover del file, quella del match o un’immagine aggiunta manualmente.
 - Rinomina secondo un formato scelto dall'utente e spostamento nella directory finale piatta.
 - Autenticazione obbligatoria.
 - Undo persistente senza copie complete nello storico, con tetto di 5 GB ed eliminazione automatica delle operazioni più vecchie approvata dall'utente.
 - UI semplice, gradevole e responsive, con funzionalità utilizzabili dal telefono.
 - Lingua della UI: inglese, inclusi etichette, pulsanti, messaggi e testi del prototipo.
-- Modalità light e dark, disponibili già nel task 1 del prototipo.
+- Modalità light e dark in produzione e nel prototipo.
 - Prima specifiche, poi prototipo funzionante con comportamento simulato per rivedere le specifiche, infine implementazione finale.
 
 ## Brand Commitments
@@ -52,7 +52,7 @@ Nome del progetto: willem. Stile molto semplice. UI/UX da progettare con la skil
 
 ## Evidence on Hand
 
-Requisiti raccolti nella conversazione. Nessuna traccia reale, credenziale, copertina o campione della libreria fornito. Il prototipo deve dichiarare i dati sintetici e le operazioni simulate.
+Il prototipo dichiara dati sintetici e operazioni simulate. I risultati del collaudo locale, inclusi i campioni per la verifica dei formati, sono nel [resoconto del primo rilascio](docs/releases/first-production-check.md).
 
 ## Product Principles
 
