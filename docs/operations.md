@@ -32,7 +32,7 @@ Compose pubblica il servizio HTTP su `127.0.0.1:1846` per impostazione predefini
 
 ## Dati e ripristino delle impostazioni
 
-`willem.db` conserva l'indice dei file e dei tag, le date e le revisioni delle tracce, le bozze e le approvazioni, le selezioni, le impostazioni, le ricerche, le notifiche e lo storico dei job e delle scritture. **Reset settings** ripristina il pattern dei nomi, le fonti attive e il lato massimo delle cover scaricate. Audio, bozze, storico e undo restano disponibili.
+`willem.db` conserva l'indice dei file e dei tag, le date e le revisioni delle tracce, le bozze e le approvazioni, le selezioni, le impostazioni, le ricerche, le notifiche e lo storico dei job e delle scritture. La chiamata di compatibilità `POST /api/settings/reset` ripristina le sole preferenze applicative. Il comando **Reset Willem…** in Settings cancella anche bozze, selezioni, ricerche, notifiche, storico e Undo. Mantiene il file audio, il suo percorso e i metadati già scritti. Mantiene anche la configurazione di installazione. Il reset richiede `RESET` e parte solo quando gli altri lavori possono essere chiusi in sicurezza. Se la pulizia si interrompe, Willem riprende lo stesso reset dopo il riavvio, oppure con **Retry reset**. La nuova scansione viene accodata nello stesso reset e parte dopo la pulizia. Altri browser devono rientrare.
 
 Se un upload è salvato ma l'indice non è stato aggiornato, **Upload** mostra l'esito per quel file. In **Inbox**, usa **Scan folders** per rilevarlo. All'avvio Willem rimuove i propri file temporanei rimasti da trasferimenti interrotti.
 

@@ -19,6 +19,7 @@ import (
 	"willem/internal/jobs"
 	"willem/internal/library"
 	"willem/internal/providers"
+	"willem/internal/reset"
 	"willem/internal/store"
 	"willem/internal/web"
 )
@@ -72,7 +73,9 @@ func run() error {
 	if err := library.CleanupUploads(roots.Inbox); err != nil {
 		slog.Warn("could not clean interrupted Inbox uploads", "event", "upload_cleanup", "error", err)
 	}
-	if scratch := os.Getenv("TMPDIR"); scratch == filepath.Join(roots.Data, "tmp") {
+	scratch := filepath.Join(roots.Data, "tmp")
+	managedScratch := os.Getenv("TMPDIR") == scratch
+	if managedScratch {
 		if err := os.MkdirAll(scratch, 0o700); err != nil {
 			return err
 		}
@@ -128,7 +131,14 @@ func run() error {
 		}
 	}
 	search := jobs.NewSearch(ctx, index, providers.Configured(os.Getenv), identify)
+	resetManager, err := reset.New(ctx, index, jobManager, gate, func() error {
+		return reset.CleanArtifacts(roots.Data, managedScratch)
+	})
+	if err != nil {
+		return err
+	}
 	handler, err := web.New(web.Config{
+		Reset:                 resetManager,
 		Origin:                os.Getenv("WILLEM_ORIGIN"),
 		PasswordHash:          os.Getenv("WILLEM_PASSWORD_HASH"),
 		AllowInsecureLoopback: local || os.Getenv("WILLEM_PUBLISHED_LOOPBACK") == "1",
@@ -153,14 +163,30 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if recoverErr := engine.Recover(ctx); recoverErr != nil {
-		slog.Warn("file operation recovery requires attention", "event", "startup_recovery", "outcome", "paused")
+	resetState, err := resetManager.State(ctx)
+	if err != nil {
+		_ = listener.Close()
+		return err
 	}
-	if _, scanErr := jobManager.StartInitialScan(ctx); scanErr != nil {
-		slog.Warn("could not queue initial library scan", "event", "scan_start", "outcome", "failed")
+	if !resetState.Pending() {
+		if recoverErr := engine.Recover(ctx); recoverErr != nil {
+			slog.Warn("file operation recovery requires attention", "event", "startup_recovery", "outcome", "paused")
+		}
 	}
-	if resumeErr := search.Resume(ctx); resumeErr != nil {
-		slog.Warn("could not resume metadata search", "event", "search_resume", "outcome", "failed")
+	resetHandled, err := resetManager.Recover(ctx)
+	if err != nil {
+		_ = listener.Close()
+		return err
+	}
+	if !resetHandled {
+		if _, scanErr := jobManager.StartInitialScan(ctx); scanErr != nil {
+			slog.Warn("could not queue initial library scan", "event", "scan_start", "outcome", "failed")
+		}
+	}
+	if !resetState.Pending() {
+		if resumeErr := search.Resume(ctx); resumeErr != nil {
+			slog.Warn("could not resume metadata search", "event", "search_resume", "outcome", "failed")
+		}
 	}
 	var maintenanceDone = make(chan struct{})
 	go func() {
@@ -168,8 +194,10 @@ func run() error {
 		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()
 		for ctx.Err() == nil {
-			if err := index.PruneSearchCache(ctx, time.Now().Add(-24*time.Hour)); err != nil && ctx.Err() == nil {
-				slog.Warn("search cache cleanup failed", "event", "cache_cleanup", "outcome", "failed")
+			if !resetManager.Pending() {
+				if err := index.PruneSearchCache(ctx, time.Now().Add(-24*time.Hour)); err != nil && ctx.Err() == nil {
+					slog.Warn("search cache cleanup failed", "event", "cache_cleanup", "outcome", "failed")
+				}
 			}
 			select {
 			case <-ctx.Done():
@@ -189,6 +217,7 @@ func run() error {
 		stop()
 	}
 	<-maintenanceDone
+	resetManager.Wait()
 	jobManager.Wait()
 	search.Wait()
 	worker.Wait()

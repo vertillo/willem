@@ -19,6 +19,7 @@ import (
 	"willem/internal/audio"
 	"willem/internal/jobs"
 	"willem/internal/library"
+	"willem/internal/reset"
 )
 
 //go:embed all:dist
@@ -27,6 +28,7 @@ var assets embed.FS
 const sessionLifetime = 24 * time.Hour
 
 type Config struct {
+	Reset                 *reset.Manager
 	History               HistoryStore
 	ChangeIndex           ChangeIndex
 	ChangeWorker          ChangeWorker
@@ -51,6 +53,7 @@ type session struct {
 }
 
 type server struct {
+	workspace    sync.RWMutex
 	config       Config
 	password     passwordHash
 	secure       bool
@@ -105,10 +108,9 @@ func New(cfg Config) (http.Handler, error) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("POST /api/session", s.signIn)
-	mux.HandleFunc("GET /api/session", s.requireSession(false, func(w http.ResponseWriter, _ *http.Request, state session) {
-		writeJSON(w, http.StatusOK, map[string]any{"authenticated": true, "csrfToken": state.csrf})
-	}))
+	mux.HandleFunc("GET /api/session", s.requireSession(false, s.writeSession))
 	mux.HandleFunc("DELETE /api/session", s.requireSession(true, s.signOut))
+	s.resetRoutes(mux)
 	s.workflowRoutes(mux)
 	s.jobRoutes(mux)
 	s.notificationRoutes(mux)
@@ -143,7 +145,7 @@ func New(cfg Config) (http.Handler, error) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		w.Header().Set("Referrer-Policy", "same-origin")
-		mux.ServeHTTP(w, r)
+		s.workspaceRequest(w, r, mux)
 	}), nil
 }
 
@@ -209,7 +211,7 @@ func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
 	s.sessions[token] = state
 	s.mu.Unlock()
 	s.setCookie(w, token, int(sessionLifetime.Seconds()))
-	writeJSON(w, http.StatusOK, map[string]any{"authenticated": true, "csrfToken": state.csrf})
+	s.writeSession(w, r, state)
 }
 
 func (s *server) requireSession(mutation bool, next func(http.ResponseWriter, *http.Request, session)) http.HandlerFunc {
