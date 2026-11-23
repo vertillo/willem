@@ -184,7 +184,7 @@
     }
     api.settings().then(value => settings = value).catch(report);
     api.activeJobs().then(items => {
-      if (!job) job = items.find(item => item.kind === 'scan' || item.kind === 'changes') || null;
+      if (!job) job = items.find(item => item.kind === 'scan') || items.find(item => item.kind === 'changes') || null;
       if (!searchStarting && !searchJob) searchJob = items.find(item => item.kind === 'search') || null;
     }).catch(report);
     window.addEventListener('popstate', resolveHistory);
@@ -884,7 +884,7 @@
       {#if job && ['running', 'queued', 'paused'].includes(job.status)}
         <p class="message" role="status">{job.kind==='scan'?'Library scan':'File operation'} {job.status}{#if job.message} · {job.message}{/if}
           <button onclick={cancel}>{job.kind==='scan'?'Cancel scan':'Stop before next file'}</button>
-          {#if job.kind === 'changes' && view === 'list'}<button onclick={() => navigate(page, 'history')}>View details</button>{/if}
+          {#if (job.kind === 'changes' && view === 'list') || (job.kind === 'scan' && job.status === 'paused' && job.message?.startsWith('Waiting for'))}<button onclick={() => navigate(page, 'history')}>View details</button>{/if}
         </p>
       {/if}
       {#if searchJob && ['running', 'queued', 'paused'].includes(searchJob.status) && !editor}

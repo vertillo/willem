@@ -142,7 +142,7 @@ func TestApplyCandidateRestoresMatch(t *testing.T) {
 	if err = db.CompleteSearchTrack(t.Context(), job.ID, "track", 1, []matching.RankedCandidate{item}, nil); err != nil {
 		t.Fatal(err)
 	}
-	removed := ""
+	replacement := "manual-cover"
 	for _, choice := range []string{"different match", "same match"} {
 		after, err := db.PickCandidate(t.Context(), "track", job.ID, item.Candidate.Key(), 1, draft.Version)
 		if err != nil || len(after.Set) != 0 || len(after.Clear) != 0 || after.KeepOriginalCover ||
@@ -151,7 +151,7 @@ func TestApplyCandidateRestoresMatch(t *testing.T) {
 			t.Fatalf("%s did not reset the draft: %+v, %v", choice, after, err)
 		}
 		if choice == "different match" {
-			draft, err = db.PatchDraft(t.Context(), "track", library.DraftPatch{TrackRevision: 1, Version: after.Version, Set: library.Tags{"title": {"Changed Again"}}, Clear: []string{"album"}, CoverID: &removed})
+			draft, err = db.PatchDraft(t.Context(), "track", library.DraftPatch{TrackRevision: 1, Version: after.Version, Set: library.Tags{"title": {"Changed Again"}}, Clear: []string{"album"}, CoverID: &replacement})
 			if err != nil {
 				t.Fatal(err)
 			}
