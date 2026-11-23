@@ -198,7 +198,6 @@
       }}/>
       <div class="cover-actions">
         <button class="text-button" disabled={!onCover || coverSaving} onclick={readClipboard}>Paste image</button>
-        <button class="text-button" disabled={!onCover || coverSaving} onclick={() => saveImage(() => null)}>Remove cover</button>
       </div>
       {#if coverSaving}<p class="small" role="status">Saving cover…</p>{/if}
       {#if uploadError}<p class="error" role="alert">{uploadError}</p>{/if}

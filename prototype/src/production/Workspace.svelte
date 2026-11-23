@@ -823,8 +823,8 @@
   }
 
   function coverDraft(file, ids) {
-    if (!ids.includes(editor?.id)) return;
-    return saveCover(async () => file ? (await api.uploadCover(file)).coverId : '', bulk ? editor?.scopeId : null);
+    if (!file || !ids.includes(editor?.id)) return;
+    return saveCover(async () => (await api.uploadCover(file)).coverId, bulk ? editor?.scopeId : null);
   }
 
   async function saveSettings(data) {

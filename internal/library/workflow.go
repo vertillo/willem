@@ -206,7 +206,7 @@ func (p DraftPatch) Valid() bool {
 			return false
 		}
 	}
-	return p.CoverID == nil || (!p.KeepOriginalCover && len(*p.CoverID) <= 128)
+	return p.CoverID == nil || (!p.KeepOriginalCover && len(*p.CoverID) > 0 && len(*p.CoverID) <= 128)
 }
 
 func (d *Draft) Apply(p DraftPatch) {

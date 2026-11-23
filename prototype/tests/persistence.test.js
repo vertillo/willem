@@ -114,3 +114,14 @@ test('retired demo formats migrate without breaking saved drafts, resume or undo
 test('new demo tracks use only MP3, FLAC, M4A and WAV', () => {
   assert.deepEqual(new Set(createDemoState().tracks.map(track => track.format)), new Set(['MP3', 'FLAC', 'M4A', 'WAV']));
 });
+
+test('keeps embedded artwork when a saved draft formerly removed it', () => {
+  const storage = memoryStorage();
+  const current = state();
+  const track = current.tracks.find(item => item.cover);
+  current.drafts[track.id] = { ...createDraft(track), cover: null, approvedRevision: track.revision };
+  assert.equal(saveDemo(storage, current).ok, true);
+  const restored = loadDemo(storage).drafts[track.id];
+  assert.deepEqual(restored.cover, track.cover);
+  assert.equal(restored.approvedRevision, undefined);
+});

@@ -114,12 +114,20 @@ func (s *server) workflowRoutes(mux *http.ServeMux) {
 		if !decode(w, r, &input) {
 			return
 		}
+		if input.CoverID != nil && *input.CoverID == "" {
+			writeError(w, http.StatusBadRequest, "COVER_REMOVAL_UNAVAILABLE", "Keep the current cover or upload a replacement.")
+			return
+		}
 		data, err := db.PatchDraft(r.Context(), r.PathValue("id"), input)
 		result(w, data, err)
 	})
 	s.workflow(mux, "PATCH /api/scopes/{id}/drafts", true, func(w http.ResponseWriter, r *http.Request, db LibraryStore) {
 		var input library.DraftPatch
 		if !decode(w, r, &input) {
+			return
+		}
+		if input.CoverID != nil && *input.CoverID == "" {
+			writeError(w, http.StatusBadRequest, "COVER_REMOVAL_UNAVAILABLE", "Keep the current cover or upload a replacement.")
 			return
 		}
 		data, err := db.PatchScopeDrafts(r.Context(), r.PathValue("id"), input)

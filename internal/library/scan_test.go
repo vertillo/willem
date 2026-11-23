@@ -206,3 +206,10 @@ func TestScanOneRootRecoversUnknownDuration(t *testing.T) {
 		t.Fatalf("other root was changed: %v %v", ok, err)
 	}
 }
+
+func TestDraftPatchRejectsEmptyCoverReplacement(t *testing.T) {
+	empty := ""
+	if (library.DraftPatch{CoverID: &empty}).Valid() {
+		t.Fatal("explicit removal must be rejected")
+	}
+}

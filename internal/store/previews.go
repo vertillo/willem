@@ -105,9 +105,13 @@ func (s *Store) Preview(ctx context.Context, id string, offset, limit int) (chan
 		return preview, err
 	}
 	defer tx.Rollback()
-	preview.Operation, preview.Version, _, err = previewVersion(ctx, tx, id)
+	var previewGeneration int64
+	preview.Operation, preview.Version, previewGeneration, err = previewVersion(ctx, tx, id)
 	if err != nil {
 		return preview, err
+	}
+	if previewGeneration < 0 {
+		return preview, library.ErrStale
 	}
 	err = tx.QueryRowContext(ctx, `SELECT count(*),
 		COALESCE(sum(status='ready' AND NOT `+previewCollisions+`),0),

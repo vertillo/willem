@@ -170,3 +170,35 @@ func TestWorkspaceDeepLinksServeApp(t *testing.T) {
 		t.Errorf("anonymous API returned %d", rec.Code)
 	}
 }
+
+func TestCoverRemovalRequestIsRejected(t *testing.T) {
+	hash, err := HashPassword("cover password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(filepath.Join(t.TempDir(), "cover.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	handler, err := New(Config{Origin: testOrigin, PasswordHash: hash, Library: db})
+	if err != nil {
+		t.Fatal(err)
+	}
+	login := sessionRequest(handler, "POST", testOrigin, "", "cover password", nil)
+	var state struct{ CSRFToken string }
+	if err := json.Unmarshal(login.Body.Bytes(), &state); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/drafts/track", "/api/scopes/scope/drafts"} {
+		req := httptest.NewRequest("PATCH", testOrigin+path, strings.NewReader(`{"coverId":""}`))
+		req.Header.Set("Origin", testOrigin)
+		req.Header.Set("X-CSRF-Token", state.CSRFToken)
+		req.AddCookie(login.Result().Cookies()[0])
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != 400 || !strings.Contains(res.Body.String(), "COVER_REMOVAL_UNAVAILABLE") {
+			t.Fatalf("%s: %d %s", path, res.Code, res.Body.String())
+		}
+	}
+}

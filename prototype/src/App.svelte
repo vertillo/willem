@@ -317,7 +317,7 @@
     editorTab = 'matches';
     beginSearch([id]);
   }
-  async function changeCover(file,ids){if(file===undefined)return;const cover=file===null?null:await readCover(file);ensureDrafts(ids);for(const id of ids)state.drafts[id]=updateDraft(state.drafts[id],{field:'cover',value:cover});}
+  async function changeCover(file,ids){if(!file)return;const cover=await readCover(file);ensureDrafts(ids);for(const id of ids)state.drafts[id]=updateDraft(state.drafts[id],{field:'cover',value:cover});}
   function filename(id,value){ensureDrafts([id]);const draft={...state.drafts[id]};if(value==='')delete draft.filenameOverride;else draft.filenameOverride=value;state.drafts[id]=draft;}
   function checkpoint(next){
     const result=saveDemo(storage,next);
