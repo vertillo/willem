@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAPI } from '../src/production/api.js';
 import { effectiveTrack } from '../src/lib/editing.js';
-import { createWorkspace, presentDraft, presentPreviewItem, workspaceRoute, workspaceURL } from '../src/production/workspace.js';
+import { createWorkspace, syncResetPreferences, presentDraft, presentPreviewItem, workspaceRoute, workspaceURL } from '../src/production/workspace.js';
 
 test('reads only the requested window and restores the scroll anchor', async () => {
   const calls = [];
@@ -306,4 +306,40 @@ test('a selected proposal presents a recording version only when available', () 
   assert.equal(presentDraft(base).candidate.version, undefined);
   const versioned = { ...base, candidateTags: { ...base.candidateTags, disambiguation: ['Live at the BBC'] } };
   assert.equal(presentDraft(versioned).candidate.version, 'Live at the BBC');
+});
+
+test('reset invalidates preferences and stale scopes independently in each tab', () => {
+  const storage = entries => {
+    const values = new Map(entries);
+    return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
+  };
+  const preferences = storage([['willem-theme', 'dark'], ['willem.table-order', 'custom'], ['other-app', 'keep']]);
+  const first = storage([['willem.collection-scopes', 'old-scope']]);
+  const second = storage([['willem.collection-scopes', 'other-tab-scope']]);
+  assert.equal(syncResetPreferences(0, preferences, first), false);
+  assert.equal(preferences.getItem('willem-theme'), 'dark');
+  assert.equal(syncResetPreferences(1, preferences, first), true);
+  assert.equal(preferences.getItem('willem.table-order'), null);
+  assert.equal(first.getItem('willem.collection-scopes'), null);
+  assert.equal(syncResetPreferences(1, preferences, second), true);
+  assert.equal(second.getItem('willem.collection-scopes'), null);
+  assert.equal(preferences.getItem('other-app'), 'keep');
+  assert.equal(syncResetPreferences(1, preferences, second), false);
+});
+
+test('reset API uses an explicit confirmation, generation and current CSRF token', async t => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    calls.push([path, options]);
+    return new Response(JSON.stringify({ generation: 1, phase: 'cleaning' }), { status: 200 });
+  });
+  const api = createAPI(() => 'fresh-token');
+  await api.resetWorkspace('RESET', 0);
+  await api.resetState();
+  assert.equal(calls[0][0], '/api/reset');
+  assert.equal(calls[0][1].method, 'POST');
+  assert.equal(calls[0][1].headers['X-CSRF-Token'], 'fresh-token');
+  assert.deepEqual(JSON.parse(calls[0][1].body), { confirmation: 'RESET', generation: 0 });
+  assert.equal(calls[1][0], '/api/reset');
+  assert.equal(calls[1][1].method, 'GET');
 });

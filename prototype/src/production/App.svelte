@@ -1,24 +1,107 @@
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import Workspace from './Workspace.svelte';
   import Icon from '../components/Icon.svelte';
+  import { createAPI } from './api.js';
+  import { syncResetPreferences } from './workspace.js';
 
   let theme = $state('light');
   let session = $state(null);
   let password = $state('');
   let error = $state('');
   let busy = $state(true);
+  let resetStatus = $state(null);
+  let resetError = $state('');
+  let checkingReset = false;
+  let resetStarting = $state(false);
+  const api = createAPI(() => session?.csrfToken);
+  const stayingInReset = $derived(resetStatus && ['cleaning', 'cleanup_failed', 'checking'].includes(resetStatus.phase));
+  const systemTheme = () => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+
+  async function readSession() {
+    const response = await fetch('/api/session');
+    if (response.status === 401) return null;
+    if (!response.ok) throw new Error('The service is temporarily unavailable.');
+    return response.json();
+  }
+
+  async function acceptSession(next) {
+    if (!next) {
+      session = null;
+      resetStatus = null;
+      return;
+    }
+    const generation = next.resetGeneration ?? 0;
+    const changed = syncResetPreferences(generation);
+    if (changed || (session && session.resetGeneration !== generation)) {
+      theme = systemTheme();
+      history.replaceState(null, '', '/inbox');
+    }
+    if (generation > 0) {
+      try {
+        resetStatus = await api.resetState();
+        resetError = '';
+      } catch {
+        resetStatus = { phase: 'checking' };
+        resetError = 'The reset status could not be loaded. Try again.';
+      }
+    } else resetStatus = null;
+    session = next;
+  }
+
+  async function checkReset() {
+    if (checkingReset) return;
+    checkingReset = true;
+    try {
+      await acceptSession(await readSession());
+    } catch {
+      resetStatus = { phase: 'checking' };
+      resetError = 'The reset status could not be loaded. Try again.';
+    } finally { checkingReset = false; }
+  }
+
+  async function startReset(confirmation) {
+    if (resetStarting) return;
+    resetStarting = true;
+    const generation = session.resetGeneration ?? 0;
+    try {
+      try {
+        resetStatus = await api.resetWorkspace(confirmation, generation);
+      } catch (err) {
+        if (err.status && err.status < 500) throw err;
+        const next = await readSession().catch(() => null);
+        if (!next || (next.resetGeneration === generation && !stayingInReset)) throw err;
+        await acceptSession(next);
+        return;
+      }
+      await checkReset();
+      if (stayingInReset) {
+        await tick();
+        document.querySelector('#reset-status-title')?.focus();
+      }
+    } finally { resetStarting = false; }
+  }
+
+  async function retryReset() {
+    resetError = '';
+    try { await startReset('RESET'); }
+    catch (err) { resetError = err.message; }
+  }
+
+  $effect(() => {
+    if (resetStatus?.phase !== 'cleaning') return;
+    const timer = setInterval(checkReset, 1000);
+    return () => clearInterval(timer);
+  });
 
   onMount(async () => {
     let savedTheme;
     try { savedTheme = localStorage.getItem('willem-theme'); } catch {}
     theme = savedTheme === 'light' || savedTheme === 'dark'
       ? savedTheme
-      : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      : systemTheme();
     try {
-      const response = await fetch('/api/session');
-      if (response.ok) session = await response.json();
-      else if (response.status !== 401) error = 'The service is temporarily unavailable.';
+      await acceptSession(await readSession());
     } catch {
       error = 'The service is temporarily unavailable.';
     } finally {
@@ -51,7 +134,7 @@
         error = data.message || 'Could not sign in. Try again.';
         return;
       }
-      session = data;
+      await acceptSession(data);
       password = '';
     } catch {
       error = 'The service is temporarily unavailable.';
@@ -78,8 +161,25 @@
 <svelte:head><title>{session ? 'Inbox' : 'Sign in'} · willem</title></svelte:head>
 <a class="skip-link" href="#main">Skip to content</a>
 
-{#if session}
-  <Workspace {session} {theme} onTheme={toggleTheme} onLock={signOut} onExpired={() => session = null} error={error}/>
+{#if session && stayingInReset}
+  <main id="main" class="workspace reset-status">
+    <section class="surface" aria-labelledby="reset-status-title">
+      <h1 id="reset-status-title" tabindex="-1">{resetStatus.phase === 'cleanup_failed' ? 'Willem could not finish resetting' : 'Resetting Willem'}</h1>
+      {#if resetStatus.phase === 'cleaning'}
+        <p role="status">Clearing saved state. The library scan will start when the reset is complete.</p>
+      {:else if resetStatus.phase === 'cleanup_failed'}
+        <p>Saved state is cleared. Finish cleanup to reopen the workspace.</p>
+        <button class="primary" disabled={resetStarting} onclick={retryReset}>Retry reset</button>
+      {:else}
+        <button class="primary" onclick={checkReset}>Check reset status</button>
+      {/if}
+      {#if resetError}<p class="error" role="alert">{resetError}</p>{/if}
+    </section>
+  </main>
+{:else if session}
+  {#key session.resetGeneration}
+    <Workspace {session} {theme} onTheme={toggleTheme} onLock={signOut} onReset={startReset} onExpired={() => session = null} error={error}/>
+  {/key}
 {:else}
 <main id="main" class="login-page">
   <div class="login-brand"><Icon name="audio" size={32} /><span>willem</span></div>

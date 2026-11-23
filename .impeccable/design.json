@@ -96,6 +96,6 @@
   ],
   "narrative": {
     "northStar": "Review changes before applying them",
-    "overview": "On Air Acid Mint pairs lime actions and mint selection with neutral surfaces. Inbox holds incoming tracks and Music library holds finalized tracks. The editor sits beside the list on desktop and occupies the workspace on phones. Review uses a wider surface for comparing metadata, artwork and paths."
+    "overview": "On Air Acid Mint pairs lime actions and mint selection with neutral surfaces. Inbox holds incoming tracks and Music library holds finalized tracks. The editor sits beside the list on desktop and occupies the workspace on phones. Review uses a wider surface for comparing metadata, artwork and paths. Settings separates full reset from save and asks for typed confirmation."
   }
 }

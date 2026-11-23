@@ -11,6 +11,29 @@
     enabled = [...settings.providers];
     maxPixels = settings.downloadedCoverMaxPixels;
   });
+  let resetDialog = $state(), resetButton = $state();
+  let confirmation = $state('');
+  let resetting = $state(false);
+  let resetError = $state('');
+
+  function openReset() {
+    confirmation = '';
+    resetError = '';
+    resetDialog.showModal();
+  }
+
+  async function confirmReset(event) {
+    event.preventDefault();
+    if (resetting || confirmation !== 'RESET') return;
+    resetting = true;
+    resetError = '';
+    try {
+      await onReset(confirmation);
+      resetDialog?.close();
+    } catch (err) { resetError = err.message; }
+    finally { resetting = false; }
+  }
+
   let validation=$derived(validatePattern(pattern));
   const scenarios=['normal','no match','provider unavailable','load error','partial failure','name conflict','near undo quota','expired undo','external change'];
 </script>
@@ -24,11 +47,35 @@
     </div>{/if}
     <div class="cover-actions">
       <button class="primary" disabled={!validation.ok}>Save settings</button>
-      {#if production}<button type="button" onclick={() => {
-        if (window.confirm('Restore default settings? Your files, drafts and history will be kept.')) onReset();
-      }}>Reset settings</button>{/if}
     </div>
   </form>
+  {#if production}
+    <section class="settings-section">
+      <h2>Reset Willem</h2>
+      <p class="muted">Erase preferences, drafts, history and undo records. Willem will rebuild its index from your audio files.</p>
+      <button class="reset-action" type="button" bind:this={resetButton} onclick={openReset}>Reset Willem…</button>
+    </section>
+    <dialog class="reset-dialog" bind:this={resetDialog} aria-labelledby="reset-willem-title"
+      oncancel={event => { if (resetting) event.preventDefault(); }} onclose={() => resetButton?.focus()}>
+      <h2 id="reset-willem-title">Reset Willem?</h2>
+      <p>Willem will clear its saved state and scan your folders again.</p>
+      <ul>
+        <li>Preferences, column layout and selections</li>
+        <li>Drafts, reviews and notifications</li>
+        <li>Operation history and undo records</li>
+      </ul>
+      <p><strong>Your audio files, their locations and previously written tags and covers stay as they are.</strong></p>
+      <form onsubmit={confirmReset}>
+        <label for="reset-confirmation">Type RESET to confirm.</label>
+        <input id="reset-confirmation" type="text" bind:value={confirmation} autocomplete="off" spellcheck="false" disabled={resetting}>
+        {#if resetError}<p class="error" role="alert">{resetError}</p>{/if}
+        <div class="cover-actions">
+          <button type="button" disabled={resetting} onclick={() => resetDialog.close()}>Cancel</button>
+          <button class="reset-confirm" type="submit" disabled={confirmation !== 'RESET' || resetting}>{resetting ? 'Resetting…' : 'Reset Willem'}</button>
+        </div>
+      </form>
+    </dialog>
+  {/if}
   {#if !production}
   <section class="settings-section scenarios"><h2>Demo scenarios</h2><p class="small">Explore edge cases using synthetic data. These are prototype controls, not production settings.</p><label for="demo-scenario">Scenario</label><select id="demo-scenario" value={scenario} onchange={e=>onScenario(e.currentTarget.value)}>{#each scenarios as option}<option>{option}</option>{/each}</select><p class="small">Choose a scenario, then return to Inbox. Drafts remain until you reset.</p><button onclick={onReset}>Reset demo</button></section>
   {/if}

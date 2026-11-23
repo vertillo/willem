@@ -13,7 +13,7 @@
   import { createAPI } from './api.js';
   import { createPages, createWorkspace, workspaceRoute, workspaceURL, presentTrack, presentDraft, presentPreviewItem } from './workspace.js';
 
-  let { session, theme, onTheme, onLock, onExpired, error: sessionError = '' } = $props();
+  let { session, theme, onTheme, onLock, onReset, onExpired, error: sessionError = '' } = $props();
   const api = createAPI(() => session.csrfToken);
   const selectionKey = 'willem.collection-scopes';
   function rememberedSelections() {
@@ -130,14 +130,18 @@
 
 
   function recordRoute(context = {}, method = 'pushState') {
-    const entry = { page, view, ...context };
+    const entry = { page, view, ...context, resetGeneration: session.resetGeneration ?? 0 };
     history[method]({ willem: entry }, '', workspaceURL(page, view, entry));
   }
 
   async function resolveHistory() {
     const request = ++editorRequest;
     if (!await flush() || request !== editorRequest) return;
-    const stored = history.state?.willem;
+    let stored = history.state?.willem;
+    if (stored && (stored.resetGeneration ?? 0) !== (session.resetGeneration ?? 0)) {
+      history.replaceState(null, '', '/inbox');
+      stored = null;
+    }
     const path = window.location.pathname;
     const context = stored && workspaceURL(stored.page, stored.view, stored) === path ? stored : {};
     const entry = { ...context, ...workspaceRoute(path, context.page) };
@@ -831,10 +835,6 @@
     try { settings = await api.saveSettings(data); revision++; showToast('Settings saved.'); } catch (err) { report(err); }
   }
 
-  async function resetSettings() {
-    try { settings = await api.resetSettings(); revision++; showToast('Default settings restored.'); } catch (err) { report(err); }
-  }
-
   async function scan() {
     try { job = await api.scan(page); } catch (err) { report(err); }
   }
@@ -905,7 +905,7 @@
       {:else if view === 'upload'}
         <Upload onUpload={api.uploadTrack} {onExpired} onOpenInbox={() => navigate('inbox')}/>
       {:else if view === 'settings' && settings}
-        <Settings {settings} production onSave={saveSettings} onReset={resetSettings}/>
+        <Settings {settings} production onSave={saveSettings} {onReset}/>
       {:else if view === 'notifications'}
         <Notifications data={notificationPage} loading={notificationsLoading} error={notificationError}
           onPage={loadNotifications} onRefresh={() => loadNotifications()} onHistory={() => navigate(page, 'history')}/>

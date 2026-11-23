@@ -1,5 +1,6 @@
 """Exercise local and reverse-proxy modes with isolated audio and SQLite."""
 import base64
+import hashlib
 import json
 import shutil
 import sqlite3
@@ -207,9 +208,80 @@ wait_for(lambda: call("/api/history")["batches"][0]["undoStatus"] == "undone")
 assert (Path(os.environ["INBOX_DIR"]) / "original.flac").read_bytes() == Path("internal/audio/testdata/original.flac").read_bytes()
 assert not list(Path(os.environ["MUSIC_LIBRARY_DIR"]).glob("*.flac"))
 assert call("/api/drafts/" + track["id"])["coverId"] == cover_id
+# Move again so a complete reset wipes an available Undo while leaving the move on disk.
+scope = call("/api/scopes", "POST", {"query": {"view": "inbox"}, "ids": [track["id"]]})
+preview = call("/api/previews", "POST", {"scopeId": scope["id"], "operation": "move"})
+call("/api/previews/" + preview["id"] + "/approve", "POST", {"trackId": track["id"]})
+current = call("/api/previews/" + preview["id"])
+job = call("/api/previews/" + preview["id"] + "/confirm", "POST", {"version": current["version"]})
+wait_for(completed)
+assert call("/api/history")["batches"][0]["undoAvailable"]
+current_track = call("/api/tracks/" + track["id"])
+current_draft = call("/api/drafts/" + track["id"])
+call("/api/drafts/" + track["id"], "PATCH", {
+    "trackRevision": current_track["revision"], "version": current_draft["version"], "set": {"title": ["Unwritten draft"]},
+})
+call("/api/settings", "PUT", {**settings, "pattern": "{title}"})
+def audio_digest():
+    return {
+        (name, str(file.relative_to(os.environ[name]))): hashlib.sha256(file.read_bytes()).hexdigest()
+        for name in ("INBOX_DIR", "MUSIC_LIBRARY_DIR")
+        for file in Path(os.environ[name]).rglob("*.flac")
+    }
+
+audio_before = audio_digest()
+state_dir = Path(os.environ["WILLEM_DATA_DIR"])
+sentinel = state_dir / "unmanaged.txt"
+sentinel.write_text("keep")
+initiator = (cookie, csrf)
+cookie = csrf = ""
+login()
+other = cookie
+cookie, csrf = initiator
+request("/api/reset", "POST", {"confirmation": "wrong", "generation": 0}, expected=400)
+# Discard the response body as if the initiating tab lost it after the commit.
+request("/api/reset", "POST", {"confirmation": "RESET", "generation": 0}, expected=202)
+session = call("/api/session")
+assert session["resetGeneration"] == 1 and session["csrfToken"] != csrf
+csrf = session["csrfToken"]
+
+def reset_scanned():
+    current = call("/api/reset")
+    if current["phase"] == "complete" and call("/api/jobs/" + current["scanJobId"])["status"] == "complete":
+        return current
+    return None
+
+reset_state = wait_for(reset_scanned)
+assert call("/api/reset", "POST", {"confirmation": "RESET", "generation": 0}) == reset_state
+assert call("/api/settings") == settings and not call("/api/views")
+assert not call("/api/history")["batches"]
+request("/api/drafts/" + track["id"], expected=404)
+assert call("/api/tracks?view=library")["items"][0]["tags"]["title"] == ["Smoke changed"]
+assert [item["jobId"] for item in call("/api/notifications")["items"]] == [reset_state["scanJobId"]]
+assert audio_digest() == audio_before
+assert sentinel.read_text() == "keep" and not (state_dir / "covers").exists() and not (state_dir / "undo").exists()
+cookie = other
+request("/api/session", expected=401)
+login()
+assert call("/api/session")["resetGeneration"] == 1
+
+# Seed the durable state at the checkpoint between the SQLite commit and cover cleanup.
+subprocess.run(compose + ["stop"], check=True)
+with sqlite3.connect(state_dir / "willem.db") as db:
+    db.execute("UPDATE workspace_reset SET phase='cleaning'")
+    db.execute("DELETE FROM notifications")
+    db.execute("DELETE FROM tracks")
+    db.execute("UPDATE jobs SET status='queued' WHERE id=?", (reset_state["scanJobId"],))
+(state_dir / "covers").mkdir()
+(state_dir / "covers" / "interrupted").write_text("remove")
+subprocess.run(compose + ["up", "-d", "--no-build", "--wait"], check=True)
+login()
+assert wait_for(reset_scanned) == reset_state
+assert not (state_dir / "covers").exists() and audio_digest() == audio_before
+assert [item["jobId"] for item in call("/api/notifications")["items"]] == [reset_state["scanJobId"]]
 request("/api/session", "DELETE", expected=204)
 request("/api/tracks?view=inbox", expected=401)
-print("Verified Compose health, upload and cleanup, move, artwork, settings reset, and undo after restart.")
+print("Verified Compose health, upload, move, artwork, preference reset, undo, and full reset recovery.")
 
 if os.environ.get("WILLEM_TEST_RESTORE") == "1":
     print("Verified restored SQLite state, operation journal, snapshot and original audio on separate mounts.")

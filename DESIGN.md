@@ -99,6 +99,8 @@ Controls use a 12 px radius and workspace panels use 17 px. Primary actions, fil
 
 **Review and history.** Review move shows tracks needing approval, ready tracks and blockers before confirmation. Brief review and settings confirmations use a dismissible toast. Active operations and actionable errors appear in the workspace. Completed file operations appear in History. History reports outcomes per file and exposes undo for the most recent retained operation. Notifications shows the results of scans, searches across multiple tracks and moves, with an unread count in the navigation.
 
+Settings groups full reset below Save settings. Its dialog names the data to be erased, confirms what stays on disk and requires the user to type RESET. Cleanup status occupies the workspace until it can reopen.
+
 Upload uses one file picker, a drop area, one upload button and a result per file. Successful uploads go straight to Inbox, which the user can open from the results.
 
 ## Do’s and Don’ts

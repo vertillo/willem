@@ -1,6 +1,28 @@
 import { defaultFilters, defaultSortDirection } from '../lib/library.js';
 import { createDraft } from '../lib/editing.js';
 
+
+const resetKey = 'willem.reset-generation';
+
+function syncResetStorage(generation, storage, keys) {
+  const previous = storage.getItem(resetKey);
+  const changed = Number(previous ?? 0) !== generation;
+  if (changed) for (const key of keys) storage.removeItem(key);
+  storage.setItem(resetKey, String(generation));
+  return changed;
+}
+
+export function syncResetPreferences(generation, local, tab) {
+  let changed = false;
+  try {
+    changed = syncResetStorage(generation, local ?? globalThis.localStorage,
+      ['willem-theme', 'willem.table-widths', 'willem.table-order']);
+  } catch {}
+  try {
+    return syncResetStorage(generation, tab ?? globalThis.sessionStorage, ['willem.collection-scopes']) || changed;
+  } catch { return changed; }
+}
+
 const reviewPaths = { inbox: 'review-move', library: 'review-changes' };
 
 export function workspaceRoute(path, collection = 'inbox') {

@@ -1,5 +1,9 @@
 # Istruzioni per gli agenti
 
+## Progettazione e revisione UI/UX
+
+Usa la skill Impeccable per progettare, modificare o rivedere la UI/UX di Willem. Parti da `PRODUCT.md`, `DESIGN.md` e dalle schede delle superfici in `.impeccable/surfaces/`. Verifica nel browser le viste interessate in light e dark, su desktop e telefono. Per le modifiche che aggiungono, rimuovono o spostano elementi, descrivi cosa cambia sullo schermo.
+
 ## Sincronizzazione della documentazione
 
 Ogni modifica al comportamento, alla UI, alle API, alla configurazione o alla distribuzione deve aggiornare nello stesso intervento tutta la documentazione corrente che la descrive. Prima della consegna, confronta guide, etichette, esempi, comandi e limiti con l'implementazione. Aggiorna anche i riferimenti incrociati e verifica i file generati. Per il sistema di design, aggiorna insieme `DESIGN.md`, `.impeccable/design.json` e le schede delle superfici interessate. Registra in specifiche e piani correnti le decisioni e le verifiche effettive. Conserva piani, specifiche e resoconti storici come documenti della loro data e indica quale guida corrente consultare quando necessario.

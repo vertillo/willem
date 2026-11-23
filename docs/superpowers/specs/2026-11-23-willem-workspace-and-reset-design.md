@@ -46,3 +46,9 @@ Il messaggio attuale copre tutti gli errori restituiti al job di scansione. Il s
 - Verificare l’ordine personalizzato separato, riapertura, valori vecchi o invalidi, resize, sort e selezione, focus dopo il riordino e su schermi stretti. Controllare pulsanti, toast, esiti in History e Notifications, confronto dei tag e cover in light e dark con desktop e telefono emulato.
 - Su sole copie di dati, preparare una raccolta con bozze, revisioni, selezioni, cover, job, notifiche, cache, preferenze e almeno un Undo. Provare conferma errata, reset concorrente con operazioni, pulizia interrotta e riavvio. Confrontare percorsi e digest dei file audio prima e dopo e verificare l’accesso con la stessa password e due browser.
 - Aggiornare le guide correnti, `DESIGN.md`, `.impeccable/design.json` e la scheda della superficie, con risultati effettivi e collegamenti coerenti. Le specifiche storiche restano consultabili come documenti della loro data.
+
+### Esito dell’implementazione
+
+- I test Go verificano che un job bloccato dal journal attenda senza notifica di fallimento e raggiunga Complete con lo stesso ID. Lo scenario originario sull’installazione segnalata non è stato riprodotto. I log ora includono la categoria del fallimento.
+- Gli smoke test Compose in accesso locale e con origine HTTPS verificano il reset, il riconoscimento della stessa richiesta dopo una risposta scartata e il recupero dopo il riavvio. I percorsi e i digest dei file di prova restano identici, e le vecchie sessioni, bozze, notifiche e operazioni sono rimosse.
+- Chrome ha verificato l’ordine indipendente delle colonne, il focus, il contrasto della scansione, i pulsanti del gruppo, la perdita del banner dopo un vero spostamento su una copia e il dialogo del reset su telefono emulato.

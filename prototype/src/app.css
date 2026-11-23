@@ -304,3 +304,17 @@ summary { cursor: pointer; }
   .production-shell .selection-toolbar { gap: 6px; margin-block: 8px; }
   .track-copy > .inline-track-status.blocked { display: block; font-size: 11px; }
 }
+
+.reset-action { color: var(--error); }
+.reset-dialog {
+  width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px);
+  overflow: auto; padding: 20px; border: var(--stroke); border-radius: 14px;
+  color: var(--text); background: var(--surface);
+}
+.reset-dialog::backdrop { background: #16161db5; }
+.reset-dialog ul { padding-inline-start: 20px; }
+.reset-dialog input { margin-block: 4px 12px; }
+.reset-dialog .cover-actions { justify-content: end; }
+.reset-dialog .reset-confirm:not(:disabled) { background: #98252a; color: white; border-color: #98252a; }
+.reset-dialog .reset-confirm:not(:disabled):hover { background: #781a21; }
+.reset-status .surface { max-width: 650px; margin-inline: auto; }
