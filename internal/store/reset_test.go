@@ -77,3 +77,25 @@ func TestFullResetTransaction(t *testing.T) {
 		t.Fatalf("active scan should block a distinct reset: %v", err)
 	}
 }
+
+func TestPartialUndoBlocksResetAndScan(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "partial.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	_, err = db.db.Exec(`
+		INSERT INTO jobs(id,kind,status,created_at) VALUES('move','changes','complete',0);
+		INSERT INTO batches(job_id,preview_id,operation,completed_at,undo_status) VALUES('move','preview','move',1,'partial');
+		INSERT INTO batch_items(job_id,track_id,content,stage) VALUES('move','one','{}','undone'),('move','two','{}','applied');`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.BeginReset(t.Context(), 0); !errors.Is(err, library.ErrResetBusy) {
+		t.Fatalf("partially undone journal must block reset: %v", err)
+	}
+	pending, err := db.PendingFileOperation(t.Context())
+	if err != nil || !pending {
+		t.Fatalf("partially undone journal must block scan: %v, %v", pending, err)
+	}
+}

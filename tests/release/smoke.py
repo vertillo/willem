@@ -259,7 +259,7 @@ request("/api/drafts/" + track["id"], expected=404)
 assert call("/api/tracks?view=library")["items"][0]["tags"]["title"] == ["Smoke changed"]
 assert [item["jobId"] for item in call("/api/notifications")["items"]] == [reset_state["scanJobId"]]
 assert audio_digest() == audio_before
-assert sentinel.read_text() == "keep" and not (state_dir / "covers").exists() and not (state_dir / "undo").exists()
+assert sentinel.read_text() == "keep" and not list((state_dir / "covers").iterdir()) and not list((state_dir / "undo").iterdir())
 cookie = other
 request("/api/session", expected=401)
 login()
@@ -272,12 +272,11 @@ with sqlite3.connect(state_dir / "willem.db") as db:
     db.execute("DELETE FROM notifications")
     db.execute("DELETE FROM tracks")
     db.execute("UPDATE jobs SET status='queued' WHERE id=?", (reset_state["scanJobId"],))
-(state_dir / "covers").mkdir()
-(state_dir / "covers" / "interrupted").write_text("remove")
+(state_dir / "covers" / ("a" * 64)).write_text("remove")
 subprocess.run(compose + ["up", "-d", "--no-build", "--wait"], check=True)
 login()
 assert wait_for(reset_scanned) == reset_state
-assert not (state_dir / "covers").exists() and audio_digest() == audio_before
+assert not list((state_dir / "covers").iterdir()) and audio_digest() == audio_before
 assert [item["jobId"] for item in call("/api/notifications")["items"]] == [reset_state["scanJobId"]]
 request("/api/session", "DELETE", expected=204)
 request("/api/tracks?view=inbox", expected=401)

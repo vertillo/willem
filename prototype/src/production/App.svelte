@@ -68,7 +68,7 @@
       try {
         resetStatus = await api.resetWorkspace(confirmation, generation);
       } catch (err) {
-        if (err.status && err.status < 500) throw err;
+        if (err.status && err.status < 500 && err.status !== 403) throw err;
         const next = await readSession().catch(() => null);
         if (!next || (next.resetGeneration === generation && !stayingInReset)) throw err;
         await acceptSession(next);

@@ -49,6 +49,11 @@ export function workspaceURL(page, view, { track, previewId } = {}) {
   return '/' + page;
 }
 
+export function workspaceJob(items) {
+  return items.find(job => job.kind === 'scan' && !job.scanRoot) ??
+    items.find(job => job.kind === 'scan') ?? items.find(job => job.kind === 'changes') ?? null;
+}
+
 export function createPages(scopeIds = {}) {
   return Object.fromEntries(['inbox', 'library'].map(view => [view, {
     filters: defaultFilters(view),

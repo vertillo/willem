@@ -8,8 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"willem/internal/jobs"
+	"willem/internal/library"
 	"willem/internal/reset"
 	"willem/internal/store"
 )
@@ -95,5 +97,101 @@ func TestResetRoutes(t *testing.T) {
 	}
 	if res := request("POST", "/api/reset", state.CSRFToken, phrase, first); res.Code != 200 || !strings.Contains(res.Body.String(), `"generation":1`) {
 		t.Fatalf("retry=%d %s", res.Code, res.Body.String())
+	}
+}
+
+type resetDisconnectStore struct {
+	*store.Store
+	afterCommit func()
+}
+
+func (s resetDisconnectStore) BeginReset(ctx context.Context, generation int64) (library.ResetState, error) {
+	state, err := s.Store.BeginReset(ctx, generation)
+	if err == nil {
+		s.afterCommit()
+	}
+	return state, err
+}
+
+func TestCommittedResetContinuesAfterRequestDisconnect(t *testing.T) {
+	service := t.Context()
+	db, err := store.Open(filepath.Join(t.TempDir(), "disconnect.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	requestCtx, disconnect := context.WithCancel(service)
+	defer disconnect()
+	gate := make(chan struct{}, 1)
+	scanner := jobs.New(service, db, func(_ context.Context, _ string, markRunning func() error) error { return markRunning() })
+	committed := make(chan struct{})
+	release := make(chan struct{})
+	manager, err := reset.New(service, resetDisconnectStore{db, func() {
+		close(committed)
+		<-release
+		disconnect()
+	}}, scanner, gate, func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := HashPassword("reset password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := New(Config{Origin: testOrigin, PasswordHash: hash, Reset: manager})
+	if err != nil {
+		t.Fatal(err)
+	}
+	login := sessionRequest(handler, "POST", testOrigin, "", "reset password", nil)
+	var info struct{ CSRFToken string }
+	if err := json.Unmarshal(login.Body.Bytes(), &info); err != nil || login.Code != 200 {
+		t.Fatalf("login=%d %v", login.Code, err)
+	}
+	req := httptest.NewRequestWithContext(requestCtx, "POST", testOrigin+"/api/reset", strings.NewReader(`{"confirmation":"RESET","generation":0}`))
+	req.Header.Set("Origin", testOrigin)
+	req.Header.Set("X-CSRF-Token", info.CSRFToken)
+	req.AddCookie(login.Result().Cookies()[0])
+	completed := make(chan struct{})
+	go func() {
+		handler.ServeHTTP(httptest.NewRecorder(), req)
+		close(completed)
+	}()
+	select {
+	case <-committed:
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("reset did not commit")
+	}
+	sessionResponse := make(chan *httptest.ResponseRecorder, 1)
+	go func() { sessionResponse <- sessionRequest(handler, "GET", "", "", "", login.Result().Cookies()[0]) }()
+	select {
+	case response := <-sessionResponse:
+		close(release)
+		<-completed
+		manager.Wait()
+		scanner.Wait()
+		t.Fatalf("session refresh returned during reset: status %d", response.Code)
+	case <-time.After(40 * time.Millisecond):
+		close(release)
+	}
+	<-completed
+	response := <-sessionResponse
+	var refreshed struct {
+		CSRFToken       string
+		ResetGeneration int64
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &refreshed); err != nil || response.Code != 200 ||
+		refreshed.ResetGeneration != 1 || refreshed.CSRFToken == info.CSRFToken {
+		t.Fatalf("session refresh is stale: status %d, error %v", response.Code, err)
+	}
+	manager.Wait()
+	scanner.Wait()
+	state, err := manager.State(service)
+	if err != nil || state.Phase != library.ResetComplete || state.Generation != 1 {
+		t.Fatalf("reset after disconnect=%+v %v", state, err)
+	}
+	job, err := db.Job(service, state.ScanJobID)
+	if err != nil || job.Status != "complete" {
+		t.Fatalf("reset scan=%+v %v", job, err)
 	}
 }

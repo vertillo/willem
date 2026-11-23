@@ -101,7 +101,9 @@
 
 ## Implementation results
 
-- The prototype suite passes 104 tests. Both frontend builds and the full Go suite pass. The store, reset, web and jobs packages pass Go's race detector.
+- The prototype suite passes 106 tests. Both frontend builds and the full Go suite pass. The store, reset, web and jobs packages pass Go's race detector.
 - Docker Compose smoke tests passed in loopback and proxy-origin modes. The reset preserved the paths and SHA-256 digests of the copied audio, expired a second session and resumed its recorded full scan after restart.
 - Chrome confirmed column order and resizing, keyboard focus, mobile navigation labels, readable light scan controls, the absence of the terminal file-operation banner and a completed reset from Settings on a fixture.
-- The user's specific post-login alert could not be reproduced. A controlled blocked startup scan and genuine read-error outcome are covered by the jobs tests.
+- The user's specific post-login alert could not be reproduced. A controlled blocked startup scan and genuine read-error outcome are covered by the jobs tests. In isolated containers the same nonterminal journal produced a failed scan with the prior index on the old image, and a waiting scan with one completion under the same ID on the new image.
+
+- Final review added coverage for reconnecting after a committed reset, serialized session refresh, partial Undo, shared mounts, and choosing the full startup scan for progress. Cleanup deletes recognized cover and snapshot files and leaves sibling media and subdirectories intact.

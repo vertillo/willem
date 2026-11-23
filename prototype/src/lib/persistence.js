@@ -170,8 +170,9 @@ export function loadDemo(storage,onWarning=()=>{}) {
       const state=saved.version === 2 ? migratePages(saved.state) : saved.state;
       for (const track of state.tracks) {
         const draft = state.drafts[track.id];
-        if (draft?.cover === null) {
+        if (draft?.cover === null && !draft.keepOriginalCover) {
           draft.cover = track.cover;
+          if (track.cover === null) draft.keepOriginalCover = true;
           delete draft.approvedRevision;
         }
       }

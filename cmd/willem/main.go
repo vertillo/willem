@@ -98,15 +98,11 @@ func run() error {
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-		active, err := index.ActiveBatches(ctx)
+		pending, err := index.PendingFileOperation(ctx)
 		if err != nil {
 			return err
 		}
-		undos, err := index.ActiveUndos(ctx)
-		if err != nil {
-			return err
-		}
-		if len(active) > 0 || len(undos) > 0 {
+		if pending {
 			return jobs.ErrScanWaiting
 		}
 		if err := markRunning(); err != nil {
@@ -132,7 +128,7 @@ func run() error {
 	}
 	search := jobs.NewSearch(ctx, index, providers.Configured(os.Getenv), identify)
 	resetManager, err := reset.New(ctx, index, jobManager, gate, func() error {
-		return reset.CleanArtifacts(roots.Data, managedScratch)
+		return reset.CleanArtifacts(roots.Data)
 	})
 	if err != nil {
 		return err

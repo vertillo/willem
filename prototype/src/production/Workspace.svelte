@@ -11,7 +11,7 @@
   import Upload from '../components/Upload.svelte';
   import { confirmCandidate, updateDraft } from '../lib/editing.js';
   import { createAPI } from './api.js';
-  import { createPages, createWorkspace, workspaceRoute, workspaceURL, presentTrack, presentDraft, presentPreviewItem } from './workspace.js';
+  import { createPages, createWorkspace, workspaceJob, workspaceRoute, workspaceURL, presentTrack, presentDraft, presentPreviewItem } from './workspace.js';
 
   let { session, theme, onTheme, onLock, onReset, onExpired, error: sessionError = '' } = $props();
   const api = createAPI(() => session.csrfToken);
@@ -188,7 +188,7 @@
     }
     api.settings().then(value => settings = value).catch(report);
     api.activeJobs().then(items => {
-      if (!job) job = items.find(item => item.kind === 'scan') || items.find(item => item.kind === 'changes') || null;
+      if (!job) job = workspaceJob(items);
       if (!searchStarting && !searchJob) searchJob = items.find(item => item.kind === 'search') || null;
     }).catch(report);
     window.addEventListener('popstate', resolveHistory);
@@ -219,6 +219,9 @@
           void refreshNotificationBadge();
           revision++;
           if (job.kind === 'changes') void refreshWrittenTrack();
+          const finished = job;
+          const active = await api.activeJobs();
+          if (mounted && job === finished) job = workspaceJob(active);
         }
       } catch (err) { report(err); }
     }, 1200);

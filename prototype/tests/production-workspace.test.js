@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAPI } from '../src/production/api.js';
 import { effectiveTrack } from '../src/lib/editing.js';
-import { createWorkspace, syncResetPreferences, presentDraft, presentPreviewItem, workspaceRoute, workspaceURL } from '../src/production/workspace.js';
+import { createWorkspace, workspaceJob, syncResetPreferences, presentDraft, presentPreviewItem, workspaceRoute, workspaceURL } from '../src/production/workspace.js';
 
 test('reads only the requested window and restores the scroll anchor', async () => {
   const calls = [];
@@ -342,4 +342,14 @@ test('reset API uses an explicit confirmation, generation and current CSRF token
   assert.deepEqual(JSON.parse(calls[0][1].body), { confirmation: 'RESET', generation: 0 });
   assert.equal(calls[1][0], '/api/reset');
   assert.equal(calls[1][1].method, 'GET');
+});
+
+test('tracks a queued full startup scan before a preceding scoped scan', () => {
+  const scoped = { id: 'scoped', kind: 'scan', scanRoot: 'inbox', status: 'running' };
+  const full = { id: 'full', kind: 'scan', status: 'queued' };
+  const write = { id: 'write', kind: 'changes', status: 'paused' };
+  assert.equal(workspaceJob([scoped, write, full]), full);
+  assert.equal(workspaceJob([scoped, write]), scoped);
+  assert.equal(workspaceJob([write]), write);
+  assert.equal(workspaceJob([{kind: 'search'}]), null);
 });

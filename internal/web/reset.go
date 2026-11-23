@@ -29,7 +29,13 @@ func (s *server) resetRoutes(mux *http.ServeMux) {
 }
 
 func (s *server) workspaceRequest(w http.ResponseWriter, r *http.Request, next http.Handler) {
-	if s.config.Reset == nil || !strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api/reset" || r.URL.Path == "/api/session" {
+	if s.config.Reset == nil || !strings.HasPrefix(r.URL.Path, "/api/") || (r.URL.Path == "/api/reset" && r.Method == http.MethodPost) {
+		next.ServeHTTP(w, r)
+		return
+	}
+	if r.URL.Path == "/api/session" || r.URL.Path == "/api/reset" {
+		s.workspace.RLock()
+		defer s.workspace.RUnlock()
 		next.ServeHTTP(w, r)
 		return
 	}
@@ -80,7 +86,7 @@ func (s *server) beginReset(w http.ResponseWriter, r *http.Request, state sessio
 		s.mu.Unlock()
 	}
 	if current.Pending() {
-		if err = s.config.Reset.Resume(r.Context()); err != nil {
+		if err = s.config.Reset.Resume(); err != nil {
 			result(w, nil, err)
 			return
 		}

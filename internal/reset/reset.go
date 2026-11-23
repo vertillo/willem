@@ -3,8 +3,10 @@ package reset
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"os"
+	"regexp"
 	"sync"
 	"sync/atomic"
 
@@ -82,7 +84,7 @@ func (m *Manager) Recover(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	if state.Pending() {
-		return true, m.Resume(ctx)
+		return true, m.Resume()
 	}
 	if state.ScanJobID == "" {
 		return false, nil
@@ -92,7 +94,8 @@ func (m *Manager) Recover(ctx context.Context) (bool, error) {
 	return active, err
 }
 
-func (m *Manager) Resume(ctx context.Context) error {
+func (m *Manager) Resume() error {
+	ctx := m.ctx
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.running {
@@ -136,24 +139,65 @@ func (m *Manager) Resume(ctx context.Context) error {
 
 func (m *Manager) Wait() { m.wg.Wait() }
 
-func CleanArtifacts(dir string, scratch bool) error {
+var (
+	coverArtifact = regexp.MustCompile(`^([0-9a-f]{64}|[.]upload-[0-9]+)$`)
+	undoArtifact  = regexp.MustCompile(`^[0-9a-f]{32}-[0-9a-f]{32}[.]json$`)
+)
+
+func CleanArtifacts(dir string) error {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	for _, name := range []string{"covers", "undo"} {
-		if err := root.RemoveAll(name); err != nil {
-			return err
-		}
-	}
-	if scratch {
-		if err := root.RemoveAll("tmp"); err != nil {
-			return err
-		}
-		if err := root.Mkdir("tmp", 0700); err != nil && !errors.Is(err, os.ErrExist) {
+	for _, managed := range []struct {
+		name    string
+		pattern *regexp.Regexp
+	}{{"covers", coverArtifact}, {"undo", undoArtifact}} {
+		if err := cleanDirectory(root, managed.name, managed.pattern); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func cleanDirectory(root *os.Root, name string, pattern *regexp.Regexp) error {
+	info, err := root.Lstat(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return nil
+	}
+	directory, err := root.OpenRoot(name)
+	if err != nil {
+		return err
+	}
+	defer directory.Close()
+	handle, err := directory.Open(".")
+	if err != nil {
+		return err
+	}
+	defer handle.Close()
+	// Audio and unrelated files can share the backing mount with a managed directory.
+	for {
+		entries, readErr := handle.ReadDir(128)
+		for _, entry := range entries {
+			if !entry.Type().IsRegular() || !pattern.MatchString(entry.Name()) {
+				continue
+			}
+			if err := directory.Remove(entry.Name()); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+		if errors.Is(readErr, io.EOF) {
+			return nil
+		}
+		if readErr != nil {
+			return readErr
+		}
+	}
 }

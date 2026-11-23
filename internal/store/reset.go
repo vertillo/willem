@@ -37,13 +37,16 @@ func (s *Store) BeginReset(ctx context.Context, expectedGeneration int64) (libra
 		return state, nil
 	}
 
+	pending, err := pendingFileOperation(ctx, tx)
+	if err != nil {
+		return state, err
+	}
+	if pending {
+		return state, library.ResetBusyError{Operation: "file operation"}
+	}
+
 	var operation string
-	err = tx.QueryRowContext(ctx, `SELECT 'file operation' FROM batches
-		WHERE completed_at IS NULL OR undo_status='running' OR EXISTS (
-			SELECT 1 FROM batch_items WHERE job_id=batches.job_id AND stage IN ('staged','published','undo-staged','undo-published')
-		)
-		UNION ALL
-		SELECT CASE kind WHEN 'scan' THEN 'library scan' WHEN 'search' THEN 'match search' ELSE 'file operation' END
+	err = tx.QueryRowContext(ctx, `SELECT CASE kind WHEN 'scan' THEN 'library scan' WHEN 'search' THEN 'match search' ELSE 'file operation' END
 		FROM jobs WHERE status IN ('queued','running','paused') LIMIT 1`).Scan(&operation)
 	if err == nil {
 		return state, library.ResetBusyError{Operation: operation}

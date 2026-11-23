@@ -125,3 +125,15 @@ test('keeps embedded artwork when a saved draft formerly removed it', () => {
   assert.deepEqual(restored.cover, track.cover);
   assert.equal(restored.approvedRevision, undefined);
 });
+
+test('old coverless drafts retain new approvals after normalization', () => {
+  const storage = memoryStorage();
+  const current = createDemoState();
+  const track = current.tracks.find(item => !item.cover);
+  current.drafts[track.id] = { ...createDraft(track), cover: null };
+  assert.equal(saveDemo(storage, current).ok, true);
+  const normalized = loadDemo(storage);
+  normalized.drafts[track.id].approvedRevision = track.revision;
+  assert.equal(saveDemo(storage, normalized).ok, true);
+  assert.equal(loadDemo(storage).drafts[track.id].approvedRevision, track.revision);
+});

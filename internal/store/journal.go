@@ -218,3 +218,17 @@ func (s *Store) ActiveBatches(ctx context.Context) ([]string, error) {
 	}
 	return result, rows.Err()
 }
+
+func pendingFileOperation(ctx context.Context, db queryRower) (bool, error) {
+	var pending bool
+	err := db.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM batches WHERE completed_at IS NULL OR undo_status IN ('running','partial')
+			OR EXISTS (SELECT 1 FROM batch_items WHERE job_id=batches.job_id
+				AND stage IN ('staged','published','undo-staged','undo-published'))
+	)`).Scan(&pending)
+	return pending, err
+}
+
+func (s *Store) PendingFileOperation(ctx context.Context) (bool, error) {
+	return pendingFileOperation(ctx, s.db)
+}

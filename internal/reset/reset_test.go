@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -24,7 +25,7 @@ func TestResetCleanupRecovery(t *testing.T) {
 	}
 	audio := filepath.Join(audioDir, "track.flac")
 	sentinel := filepath.Join(stateDir, "keep")
-	for _, path := range []string{audio, sentinel, filepath.Join(stateDir, "undo", "snapshot")} {
+	for _, path := range []string{audio, sentinel, filepath.Join(stateDir, "undo", strings.Repeat("a", 32)+"-"+strings.Repeat("b", 32)+".json")} {
 		if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -55,7 +56,7 @@ func TestResetCleanupRecovery(t *testing.T) {
 	if err != nil || !created {
 		t.Fatalf("reset=%+v created=%v err=%v", started, created, err)
 	}
-	if err := first.Resume(t.Context()); err != nil {
+	if err := first.Resume(); err != nil {
 		t.Fatal(err)
 	}
 	first.Wait()
@@ -72,7 +73,7 @@ func TestResetCleanupRecovery(t *testing.T) {
 	}
 	defer db.Close()
 	scanner := makeScanner(db)
-	reopened, err := reset.New(t.Context(), db, scanner, make(chan struct{}, 1), func() error { return reset.CleanArtifacts(stateDir, false) })
+	reopened, err := reset.New(t.Context(), db, scanner, make(chan struct{}, 1), func() error { return reset.CleanArtifacts(stateDir) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +91,37 @@ func TestResetCleanupRecovery(t *testing.T) {
 			t.Fatalf("preserved path %s: %s %v", path, data, err)
 		}
 	}
-	if _, err := os.Lstat(filepath.Join(stateDir, "covers")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("cleanup left cover entry: %v", err)
+	if info, err := os.Lstat(filepath.Join(stateDir, "covers")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("cleanup changed the cover alias: %v", err)
+	}
+	if entries, err := os.ReadDir(filepath.Join(stateDir, "undo")); err != nil || len(entries) != 0 {
+		t.Fatalf("cleanup left old snapshots: %v %v", entries, err)
+	}
+}
+
+func TestCleanupPreservesAliasedAudioAndUnmanagedFiles(t *testing.T) {
+	state := t.TempDir()
+	covers := filepath.Join(state, "covers")
+	nested := filepath.Join(covers, "nested-inbox")
+	if err := os.MkdirAll(nested, 0700); err != nil {
+		t.Fatal(err)
+	}
+	managed := filepath.Join(covers, strings.Repeat("a", 64))
+	audio := []string{filepath.Join(covers, "track.flac"), filepath.Join(nested, "another.mp3"), filepath.Join(covers, "notes.txt")}
+	for _, path := range append(audio, managed) {
+		if err := os.WriteFile(path, []byte("fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := reset.CleanArtifacts(state); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(managed); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("managed cover remained: %v", err)
+	}
+	for _, path := range audio {
+		if data, err := os.ReadFile(path); err != nil || string(data) != "fixture" {
+			t.Fatalf("lost unmanaged file %s: %v", path, err)
+		}
 	}
 }
