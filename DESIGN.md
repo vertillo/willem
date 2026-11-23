@@ -81,7 +81,7 @@ Use the display stack for headings and the wordmark. The main heading scales fro
 
 ## Layout
 
-Desktop uses a navigation rail and a 350 px editor column at the standard desktop width. The library has continuous scrolling and a fixed-height track viewport. Rows are 64 px on desktop and 80 px on phones. At 760 px and below, navigation moves above the content and the editor replaces the list until closed.
+Desktop uses a navigation rail and a 350 px editor column at the standard desktop width. The library has continuous scrolling and a fixed-height track viewport. Rows are 64 px on desktop and 80 px on phones. At 760 px and below, navigation moves above the content with labeled destinations. Production places the theme and sign-out controls on the wordmark row. The editor replaces the list until closed.
 
 ## Elevation & Depth
 
@@ -97,7 +97,7 @@ Controls use a 12 px radius and workspace panels use 17 px. Primary actions, fil
 
 **Editor and artwork.** Matches and Edit tags are separate sections. The cover comparison labels the embedded image In file and the draft image Proposed. Use current cover sits below the embedded image when available. The artwork popup shows a neutral loading placeholder. It keeps loading while trying a thumbnail fallback, then displays the image or an error. The dialog closes via Close, Escape or the backdrop and returns focus to the trigger when available.
 
-**Review and history.** Review move shows tracks needing approval, ready tracks and blockers before confirmation. The source collection shows the result and links to History. History reports outcomes per file and exposes undo for the most recent retained operation. Notifications shows the results of scans, searches across multiple tracks and moves, with an unread count in the navigation.
+**Review and history.** Review move shows tracks needing approval, ready tracks and blockers before confirmation. Brief review and settings confirmations use a dismissible toast. Active operations and actionable errors appear in the workspace. Completed file operations appear in History. History reports outcomes per file and exposes undo for the most recent retained operation. Notifications shows the results of scans, searches across multiple tracks and moves, with an unread count in the navigation.
 
 Upload uses one file picker, a drop area, one upload button and a result per file. Successful uploads go straight to Inbox, which the user can open from the results.
 

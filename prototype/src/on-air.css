@@ -201,3 +201,11 @@
   color: var(--link);
   border-color: transparent;
 }
+
+[data-preview-theme^='on-air-'] .library-heading .collection-scan {
+  color: var(--billboard-ink);
+  background: var(--billboard);
+  border-color: var(--billboard-muted);
+}
+[data-preview-theme^='on-air-'] .library-heading .collection-scan:hover:not(:disabled) { background: #354a43; }
+[data-preview-theme^='on-air-'] .library-heading .collection-scan:disabled { color: var(--billboard-muted); }

@@ -251,7 +251,7 @@ summary { cursor: pointer; }
   color: var(--accent-text);
 }
 .notification-nav.active .notification-badge { background: var(--accent-text); color: var(--accent); }
-.settings-toast {
+.workspace-toast {
   position: fixed;
   inset: auto 20px 20px auto;
   z-index: 5;
@@ -288,3 +288,19 @@ summary { cursor: pointer; }
 .column-panel li { border-top: 1px solid var(--line); padding-block: 3px; }
 .column-panel li > div { display: flex; gap: 5px; }
 .column-panel li button { min-height: 32px; padding: 4px 8px; }
+
+.brand-actions { display: none; }
+@media (max-width: 760px) {
+  .production-shell .workspace-brand { display: flex; width: 100%; justify-content: space-between; align-items: center; }
+  .production-shell .brand-actions { display: flex; gap: 6px; }
+  .production-shell .topbar { display: none; }
+  .production-shell .sidebar nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); width: 100%; gap: 2px; }
+  .production-shell .sidebar nav button { flex-direction: column; justify-content: center; font-size: 10px; gap: 2px; padding: 2px; min-width: 0; }
+  .production-shell .sidebar nav button svg { width: 17px; height: 17px; }
+  .production-shell .sidebar nav button span:not(.notification-badge) { display: inline; }
+  .production-shell .sidebar nav :is([aria-label="Music library"], .notification-nav) span:not(.short-label, .notification-badge) { display: none; }
+  .production-shell .workspace { padding-top: 12px; }
+  .production-shell .library-heading { gap: 9px; padding: 10px; }
+  .production-shell .selection-toolbar { gap: 6px; margin-block: 8px; }
+  .track-copy > .inline-track-status.blocked { display: block; font-size: 11px; }
+}

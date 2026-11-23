@@ -379,7 +379,9 @@
             <td class="check-col"><label class="check-target"><input id={'track-select-'+track.id} type="checkbox" aria-label={'Select '+trackTitle} checked={selection.ids.includes(track.id)} onchange={()=>toggle(track.id)} disabled={scale || selectionLocked}/></label></td>
             {#each order as column (column)}
               {#if column === 'title'}
-                <td><div class="track-info"><Artwork {track}/><div class="track-copy"><strong class="track-title" title={trackTitle}>{trackTitle}</strong></div></div></td>
+                <td><div class="track-info"><Artwork {track}/><div class="track-copy"><strong class="track-title" title={trackTitle}>{trackTitle}</strong>
+                  {#if inbox && status}<span class={'inline-track-status status '+status} title={reason}>{status === 'blocked' && reason ? reason : labels[status]}</span>{/if}
+                </div></div></td>
               {:else if column === 'format'}
                 <td class="format-col">{track.format || '—'}</td>
               {:else if column === 'duration'}

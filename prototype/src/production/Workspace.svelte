@@ -1,5 +1,6 @@
 <script>
   import { onMount, tick } from 'svelte';
+  import Toast from '../components/Toast.svelte';
   import Icon from '../components/Icon.svelte';
   import Library from '../components/Library.svelte';
   import Editor from '../components/Editor.svelte';
@@ -32,9 +33,7 @@
   let view = $state(initialRoute.view);
   let error = $state('');
   let routeError = $state('');
-  let notice = $state('');
-  let settingsToast = $state('');
-  let toastTimer;
+  let toast = $state(null);
   let notificationPage = $state(null);
   let notificationsLoading = $state(false);
   let notificationError = $state('');
@@ -127,16 +126,8 @@
     return () => { notificationRequest++; };
   });
 
-  function showSettingsToast(message) {
-    clearTimeout(toastTimer);
-    settingsToast = message;
-    toastTimer = setTimeout(dismissSettingsToast, 5000);
-  }
+  function showToast(text) { toast = { text }; }
 
-  function dismissSettingsToast() {
-    clearTimeout(toastTimer);
-    settingsToast = '';
-  }
 
   function recordRoute(context = {}, method = 'pushState') {
     const entry = { page, view, ...context };
@@ -200,7 +191,6 @@
     return () => {
       mounted = false;
       clearInterval(notificationTimer);
-      clearTimeout(toastTimer);
       window.removeEventListener('focus', refreshNotificationBadge);
       document.removeEventListener('visibilitychange', refreshNotificationBadge);
       clearTimeout(filterTimer);
@@ -218,7 +208,10 @@
         if (job !== activeJob) return;
         job = updated;
         if (!['queued', 'running', 'paused'].includes(job.status)) {
-          if (job.kind === 'scan') notice = job.message || 'Scan finished.';
+          if (job.kind === 'scan') {
+            if (job.status === 'failed') error = job.message || 'The library could not be scanned.';
+            else showToast(job.message || 'Scan finished.');
+          }
           void refreshNotificationBadge();
           revision++;
           if (job.kind === 'changes') void refreshWrittenTrack();
@@ -369,7 +362,7 @@
     routeError = '';
     recordRoute();
     await tick();
-    heading?.focus();
+    (heading?.getClientRects().length ? heading : document.querySelector('#main'))?.focus();
   }
 
   $effect(() => {
@@ -512,13 +505,13 @@
 
   async function saveAndNext() {
     if (!await flush()) return;
-    if (!editor?.scopeId) { notice = 'Draft saved.'; return; }
+    if (!editor?.scopeId) { showToast('Draft saved.'); return; }
     try {
       const current = editor;
       const next = await workspace.nextReview(current.scopeId, current.index);
       if (editor !== current) return;
       if (next) await openTrack(next.track.id, null, false, current.scopeId, next.index, current.total, false, tab);
-      else notice = 'No more selected tracks to review.';
+      else showToast('No more selected tracks to review.');
     } catch (err) { report(err); }
   }
 
@@ -835,11 +828,11 @@
   }
 
   async function saveSettings(data) {
-    try { settings = await api.saveSettings(data); revision++; showSettingsToast('Settings saved.'); } catch (err) { report(err); }
+    try { settings = await api.saveSettings(data); revision++; showToast('Settings saved.'); } catch (err) { report(err); }
   }
 
   async function resetSettings() {
-    try { settings = await api.resetSettings(); revision++; showSettingsToast('Default settings restored.'); } catch (err) { report(err); }
+    try { settings = await api.resetSettings(); revision++; showToast('Default settings restored.'); } catch (err) { report(err); }
   }
 
   async function scan() {
@@ -858,35 +851,39 @@
     view === 'preview' ? (page === 'inbox' ? 'Review move' : 'Review changes') : page === 'inbox' ? 'Inbox' : 'Music library'} · willem</title>
 </svelte:head>
 
-<div class="app-shell">
+<div class="app-shell production-shell">
   <aside class="sidebar">
-    <a class="brand" href="/" aria-label="willem home"><Icon name="audio" size={27}/><span>willem</span></a>
+    <div class="workspace-brand">
+      <a class="brand" href="/" aria-label="willem home"><Icon name="audio" size={27}/><span>willem</span></a>
+      <div class="brand-actions">
+        <button class="icon-button" aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'} onclick={onTheme}><Icon name={theme === 'light' ? 'moon' : 'sun'}/></button>
+        <button class="icon-button" aria-label="Sign out" onclick={lock}><Icon name="logout"/></button>
+      </div>
+    </div>
     <nav aria-label="Main navigation">
-      <button class="collection-nav" class:active={page === 'inbox' && view === 'list'} aria-label="Inbox" onclick={() => navigate('inbox')}><Icon name="inbox"/><span>Inbox</span></button>
-      <button class="collection-nav" class:active={page === 'library' && view === 'list'} aria-label="Music library" onclick={() => navigate('library')}><Icon name="folder"/><span>Music library</span><span class="short-label" aria-hidden="true">Library</span></button>
-      <button class="collection-nav" class:active={view === 'upload'} aria-label="Upload" onclick={() => navigate(page, 'upload')}><Icon name="upload"/><span>Upload</span></button>
-      <button class:active={view === 'history'} aria-label="History" onclick={() => navigate(page, 'history')}><Icon name="reset"/>History</button>
-      <button class="notification-nav" class:active={view === 'notifications'}
+      <button class="collection-nav" class:active={page === 'inbox' && ['list', 'preview'].includes(view)} aria-current={page === 'inbox' && ['list', 'preview'].includes(view) ? 'page' : undefined} aria-label="Inbox" onclick={() => navigate('inbox')}><Icon name="inbox"/><span>Inbox</span></button>
+      <button class="collection-nav" class:active={page === 'library' && ['list', 'preview'].includes(view)} aria-current={page === 'library' && ['list', 'preview'].includes(view) ? 'page' : undefined} aria-label="Music library" onclick={() => navigate('library')}><Icon name="folder"/><span>Music library</span><span class="short-label" aria-hidden="true">Library</span></button>
+      <button class="collection-nav" class:active={view === 'upload'} aria-current={view === 'upload' ? 'page' : undefined} aria-label="Upload" onclick={() => navigate(page, 'upload')}><Icon name="upload"/><span>Upload</span></button>
+      <button class:active={view === 'history'} aria-current={view === 'history' ? 'page' : undefined} aria-label="History" onclick={() => navigate(page, 'history')}><Icon name="reset"/><span>History</span></button>
+      <button class="notification-nav" class:active={view === 'notifications'} aria-current={view === 'notifications' ? 'page' : undefined}
         aria-label={unreadNotifications ? 'Notifications, ' + unreadNotifications + ' unread' : 'Notifications'}
         onclick={() => navigate(page, 'notifications')}>
-        <Icon name="bell"/>Notifications
+        <Icon name="bell"/><span>Notifications</span><span class="short-label" aria-hidden="true">Alerts</span>
         {#if unreadNotifications}<span class="notification-badge" aria-hidden="true">{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>{/if}
       </button>
-      <button class:active={view === 'settings'} aria-label="Settings" onclick={() => navigate(page, 'settings')}><Icon name="settings"/>Settings</button>
+      <button class:active={view === 'settings'} aria-current={view === 'settings' ? 'page' : undefined} aria-label="Settings" onclick={() => navigate(page, 'settings')}><Icon name="settings"/><span>Settings</span></button>
     </nav>
     <div class="sidebar-bottom"><button onclick={lock}><Icon name="logout" size={17}/>Sign out</button></div>
   </aside>
   <div class="main-column">
     <header class="topbar"><strong tabindex="-1" bind:this={heading}>Your music, in order.</strong><div>
       <button class="icon-button" aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'} onclick={onTheme}><Icon name={theme === 'light' ? 'moon' : 'sun'}/></button>
-      <button class="mobile-lock icon-button" aria-label="Sign out" onclick={lock}><Icon name="logout"/></button>
     </div></header>
-    <main id="main" class="workspace">
+    <main id="main" class="workspace" tabindex="-1">
       {#if error || sessionError}<p class="message error" role="alert">{error || sessionError}<button onclick={() => { error = ''; void flush(); }}>Dismiss</button></p>{/if}
-      {#if notice}<p class="message" role="status">{notice}<button onclick={() => notice = ''}>Dismiss</button></p>{/if}
-      {#if job && (['running', 'queued', 'paused'].includes(job.status) || (job.kind === 'changes' && view === 'list'))}
+      {#if job && ['running', 'queued', 'paused'].includes(job.status)}
         <p class="message" role="status">{job.kind==='scan'?'Library scan':'File operation'} {job.status}{#if job.message} · {job.message}{/if}
-          {#if ['running', 'queued', 'paused'].includes(job.status)}<button onclick={cancel}>{job.kind==='scan'?'Cancel scan':'Stop before next file'}</button>{/if}
+          <button onclick={cancel}>{job.kind==='scan'?'Cancel scan':'Stop before next file'}</button>
           {#if job.kind === 'changes' && view === 'list'}<button onclick={() => navigate(page, 'history')}>View details</button>{/if}
         </p>
       {/if}
@@ -947,10 +944,4 @@
   </div>
 </div>
 
-<span class="sr-only" role="status" aria-atomic="true">{settingsToast}</span>
-{#if settingsToast}
-  <div class="settings-toast">
-    <span aria-hidden="true">{settingsToast}</span>
-    <button class="icon-button" aria-label="Dismiss notification" onclick={dismissSettingsToast}><Icon name="close" size={16}/></button>
-  </div>
-{/if}
+<Toast message={toast} onDismiss={() => toast = null}/>

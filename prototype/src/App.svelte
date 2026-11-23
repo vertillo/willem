@@ -1,5 +1,6 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
+  import Toast from './components/Toast.svelte';
   import Icon from './components/Icon.svelte';
   import Library from './components/Library.svelte';
   import Editor from './components/Editor.svelte';
@@ -29,6 +30,7 @@
     if (saved?.pages[page].sort === 'review') saved.pages[page].sort = 'arrival';
   }
   let state = $state(scale ? { ...freshDemo, authenticated: saved?.authenticated ?? false, page: 'library' } : saved ?? freshDemo);
+  let toast = $state(null);
   let password=$state(''),loginError=$state(''),storageError=$state(''),notice=$state(loadWarnings.join(' '));
   let heading=$state(), editorSession=$state(0), listSession=$state(0);
   let reviewOrder = $state(null);
@@ -239,7 +241,7 @@
         editorTab = 'edit';
       } else editTracks([next], { continuing: true });
       focusEditor();
-    } else notice = 'Draft saved. No more selected tracks to review.';
+    } else toast = { text: 'No more selected tracks to review.' };
   }
   function editGroup(kind) {
     if (!activeTrack || !inbox || busy) return;
@@ -491,4 +493,5 @@
     </main><footer class="demo-footer"><Icon name="info" size={16}/><span>Prototype · Synthetic data. No real music files are changed.</span>{#if !scale}<button class="text-button" onclick={reset}>Reset demo</button>{/if}</footer>
     </div>
   </div>
+  <Toast message={toast} onDismiss={() => toast = null}/>
 {/if}

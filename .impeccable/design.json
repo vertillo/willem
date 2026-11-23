@@ -75,7 +75,7 @@
     {
       "name": "Active navigation",
       "kind": "nav",
-      "description": "Lime marks the current collection.",
+      "description": "Lime and aria-current mark the current destination. Mobile navigation retains visible labels.",
       "html": "<nav aria-label=\"Collections\"><button type=\"button\" class=\"ds-nav-current\" aria-current=\"page\">Inbox</button></nav>",
       "css": ".ds-nav-current{font:inherit;font-weight:700;min-height:44px;padding:9px 14px;border:var(--stroke);width:100%;text-align:start;border-radius:var(--control-radius);background:var(--accent);color:var(--accent-text);border-color:var(--accent-ink-light)}.ds-nav-current:focus-visible{outline:2px solid var(--focus);outline-offset:2px}"
     },
