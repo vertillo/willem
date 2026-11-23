@@ -85,7 +85,7 @@ Desktop uses a navigation rail and a 350 px editor column at the standard deskto
 
 ## Elevation & Depth
 
-Panels use borders and surface tint. The track header sticks inside its scroll region. Vertical scrolling continues on the page at the ends of the track list. The desktop editor scrolls its fields independently of the page. On phones the editor scrolls with the workspace. Its action bar stays visible in both layouts.
+Panels use borders and surface tint. Inset examples, match summaries and active operations use surface tint. The track header sticks inside its scroll region. Vertical scrolling continues on the page at the ends of the track list. The desktop editor scrolls its fields independently of the page. On phones the editor scrolls with the workspace. Its action bar stays visible in both layouts.
 
 ## Shapes
 

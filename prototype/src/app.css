@@ -146,9 +146,6 @@ button.artwork:hover img { opacity: .85; }
   font-family: var(--font-label);
 }
 .demo-pill, .track-scroll th { text-transform: uppercase; }
-:is(.editor-scope, .selected-match, .pattern-example, .active-operation) {
-  border-inline-start: 4px solid var(--border);
-}
 summary { cursor: pointer; }
 .cover-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .selected-match { align-items: flex-start; gap: 4px; }

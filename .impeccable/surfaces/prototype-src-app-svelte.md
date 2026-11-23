@@ -24,7 +24,7 @@ THESIS: Open Inbox or Music library, select tracks and review changes before app
 
 OWN-WORLD: On Air Acid Mint. Cool neutral surfaces, lime actions, muted mint selection and disc grooves in collection headings.
 
-STORY: Find a track or review selected tracks, compare match candidates and covers, retain or replace artwork, edit the draft, and review before applying. History shows file results and undo. Settings groups full reset below Save settings and protects it with typed confirmation. Short confirmations use a toast, while active work stays in the workspace.
+STORY: Find a track or review selected tracks, compare match candidates and covers, retain or replace artwork, edit the draft, and review before applying. History shows file results and undo. Inset examples, match summaries and active operations use surface tint. Settings groups full reset below Save settings and protects it with typed confirmation. Short confirmations use a toast, while active work stays in the workspace.
 
 FIRST VIEWPORT: Navigation rail, library heading, filters and persistent group actions above compact artwork rows. The Columns panel reorders data fields per collection and keeps selection and row actions at the edges. The editor opens beside the list on desktop and occupies the workspace on phones.
 
