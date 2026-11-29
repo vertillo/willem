@@ -197,6 +197,8 @@ func lookupFailure(source, trackID string, err error) string {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		status, code = "timed out", "PROVIDER_TIMEOUT"
+	case errors.Is(err, providers.ErrBandcampMetadata):
+		status, code = "metadata missing", "PROVIDER_METADATA_MISSING"
 	case errors.As(err, &response) && response.Status == http.StatusTooManyRequests:
 		status, code = "rate limited", "PROVIDER_RATE_LIMIT"
 	case response.Status == http.StatusNotFound:
@@ -248,7 +250,7 @@ func (s *Search) lookup(ctx context.Context, track library.Track, request Search
 			return nil, status
 		}
 		provider := s.sources[link.Source]
-		if !slices.Contains(names, link.Source) {
+		if link.Source != providers.BandcampSource && !slices.Contains(names, link.Source) {
 			status[link.Source] = "disabled"
 			return nil, status
 		}

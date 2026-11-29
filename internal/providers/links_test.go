@@ -17,6 +17,8 @@ func TestCatalogLinkAcceptsOnlySupportedEntities(t *testing.T) {
 		{"https://musicbrainz.org/recording/3bd76d40-7f0e-36b7-9348-91a33afee20e", "MusicBrainz", "3bd76d40-7f0e-36b7-9348-91a33afee20e", false},
 		{"https://www.discogs.com/it/release/24857960-Badflite-Blue", "Discogs", "24857960", true},
 		{"https://www.discogs.com/release/123-Some-Release", "Discogs", "123", true},
+		{"https://Artist.bandcamp.com/track/a-track?from=search#purchase", "Bandcamp", "https://artist.bandcamp.com/track/a-track", false},
+		{"https://artist.bandcamp.com/album/a-release/", "Bandcamp", "https://artist.bandcamp.com/album/a-release", true},
 	} {
 		link, err := ParseCatalogLink(tc.raw)
 		if err != nil || link.Source != tc.source || link.ID != tc.id || link.Release != tc.release {
@@ -26,6 +28,15 @@ func TestCatalogLinkAcceptsOnlySupportedEntities(t *testing.T) {
 	for _, raw := range []string{"https://127.0.0.1/track/123", "https://www.deezer.com@host.test/track/123", "https://www.deezer.com/track/123%2f456", "https://www.deezer.com:123/track/12", "https://musicbrainz.org/artist/1234", "https://www.discogs.com/it/master/123", "https://www.discogs.com/it/release/a-test"} {
 		if _, err := ParseCatalogLink(raw); err == nil {
 			t.Errorf("accepted %q", raw)
+		}
+	}
+	for _, raw := range []string{
+		"https://bandcamp.com/album/test", "https://artist.bandcamp.com.evil.example/album/test",
+		"https://artist.bandcamp.com:8080/track/test", "https://artist.bandcamp.com/track/test%2fhidden",
+		"https://artist.bandcamp.com/album/..", "http://artist.bandcamp.com/track/test",
+	} {
+		if _, err := ParseCatalogLink(raw); err == nil {
+			t.Errorf("accepted Bandcamp URL %q", raw)
 		}
 	}
 }

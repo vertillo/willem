@@ -33,7 +33,7 @@ func (s *server) searchRoutes(mux *http.ServeMux) {
 		}
 		job, err := s.config.Search.Start(r.Context(), input)
 		if errors.Is(err, providers.ErrCatalogLink) {
-			writeError(w, http.StatusBadRequest, "UNSUPPORTED_LINK", "Paste a direct track or release link from Spotify, Deezer, MusicBrainz or Discogs.")
+			writeError(w, http.StatusBadRequest, "UNSUPPORTED_LINK", "Paste a direct track or release link from Spotify, Deezer, MusicBrainz, Discogs or Bandcamp.")
 			return
 		}
 		if errors.Is(err, jobs.ErrBusy) {

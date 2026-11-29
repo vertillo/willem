@@ -74,8 +74,9 @@ func tags(title, artist, album string) map[string][]string {
 func Configured(getenv func(string) string) map[string]Provider {
 	defaultHTTP := &http.Client{}
 	configured := map[string]Provider{
-		"MusicBrainz": NewMusicBrainz(NewClient(defaultHTTP)),
-		"Deezer":      NewDeezer(NewClient(defaultHTTP)),
+		"MusicBrainz":  NewMusicBrainz(NewClient(defaultHTTP)),
+		"Deezer":       NewDeezer(NewClient(defaultHTTP)),
+		BandcampSource: NewBandcamp(),
 	}
 	if id, secret := getenv("SPOTIFY_CLIENT_ID"), getenv("SPOTIFY_CLIENT_SECRET"); id != "" && secret != "" {
 		configured["Spotify"] = NewSpotify(NewClient(defaultHTTP), id, secret, getenv("WILLEM_SPOTIFY_MARKET"))

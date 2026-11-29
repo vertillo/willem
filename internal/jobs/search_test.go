@@ -236,6 +236,55 @@ func TestDirectLinkDoesNotFallBackWhenProviderIsDisabled(t *testing.T) {
 	}
 }
 
+type bandcampLinkResult struct {
+	providerResult
+	t *testing.T
+}
+
+func (p bandcampLinkResult) Search(context.Context, providers.Query) ([]providers.Candidate, error) {
+	p.t.Error("text search called the direct-only Bandcamp provider")
+	return nil, nil
+}
+
+func (p bandcampLinkResult) Recording(_ context.Context, id string) ([]providers.Candidate, error) {
+	if id == "https://demo.bandcamp.com/track/missing" {
+		return nil, providers.ErrBandcampMetadata
+	}
+	return []providers.Candidate{{
+		Source: providers.BandcampSource, RecordingID: id, Tags: library.Tags{"title": {"Local Title"}},
+	}}, nil
+}
+
+func TestBandcampIsAvailableOnlyForDirectLinks(t *testing.T) {
+	for _, tc := range []struct {
+		name, url, status string
+		wantCandidates    int
+	}{
+		{name: "text search", wantCandidates: 1},
+		{name: "explicit Bandcamp link", url: "https://demo.bandcamp.com/track/local", status: "available", wantCandidates: 1},
+		{name: "missing metadata", url: "https://demo.bandcamp.com/track/missing", status: "metadata missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, db, scope := searchIndex(t)
+			defer db.Close()
+			search := jobs.NewSearch(t.Context(), db, map[string]providers.Provider{
+				providers.BandcampSource: bandcampLinkResult{t: t}, "Deezer": providerResult{},
+			}, nil)
+			job, err := search.Start(t.Context(), jobs.SearchRequest{
+				ScopeID: scope.ID, Generation: scope.Generation, Mode: "single", SourceURL: tc.url,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			search.Wait()
+			results, err := db.SearchResults(t.Context(), job.ID, "track", 0, 10)
+			if err != nil || len(results.Items) != tc.wantCandidates || results.Sources[providers.BandcampSource] != tc.status {
+				t.Fatalf("unexpected results %+v, error %v", results, err)
+			}
+		})
+	}
+}
+
 type deezerAlbumSearch struct {
 	providerResult
 	rows []providers.Candidate

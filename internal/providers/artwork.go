@@ -25,7 +25,7 @@ func allowedArtworkURL(u *url.URL) bool {
 	case "coverartarchive.org", "archive.org", "i.scdn.co", "image-cdn-ak.spotifycdn.com", "cdn-images.dzcdn.net", "e-cdns-images.dzcdn.net", "i.discogs.com", "img.discogs.com":
 		return true
 	default:
-		return strings.HasSuffix(host, ".archive.org")
+		return strings.HasSuffix(host, ".archive.org") || isBandcampArtwork(u)
 	}
 }
 
@@ -35,34 +35,33 @@ func publicAddress(address netip.Addr) bool {
 		!netip.MustParsePrefix("100.64.0.0/10").Contains(address)
 }
 
+func dialPublicIP(ctx context.Context, network, address string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, err
+	}
+	resolved, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+	if err != nil {
+		return nil, err
+	}
+	dialer := net.Dialer{Timeout: 4 * time.Second}
+	for _, ip := range resolved {
+		if publicAddress(ip) {
+			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+			if err == nil {
+				return conn, nil
+			}
+		}
+	}
+	return nil, errors.New("no reachable public address")
+}
+
 func DownloadArtwork(ctx context.Context, rawURL string) ([]byte, error) {
 	target, err := url.Parse(rawURL)
 	if err != nil || !allowedArtworkURL(target) {
 		return nil, ErrArtworkDestination
 	}
-	transport := &http.Transport{
-		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-			host, port, err := net.SplitHostPort(address)
-			if err != nil {
-				return nil, ErrArtworkDestination
-			}
-			resolved, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-			if err != nil {
-				return nil, ErrArtworkDestination
-			}
-			dialer := net.Dialer{Timeout: 4 * time.Second}
-			for _, ip := range resolved {
-				if !publicAddress(ip) {
-					continue
-				}
-				conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
-				if err == nil {
-					return conn, nil
-				}
-			}
-			return nil, ErrArtworkDestination
-		},
-	}
+	transport := &http.Transport{DialContext: dialPublicIP}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, Timeout: 10 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) > 4 || !allowedArtworkURL(req.URL) {

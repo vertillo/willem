@@ -97,6 +97,9 @@ func TestLiveProviders(t *testing.T) {
 		t.Skip("live checks are opt-in")
 	}
 	for name, provider := range Configured(os.Getenv) {
+		if name == BandcampSource {
+			continue
+		}
 		t.Run(name, func(t *testing.T) {
 			items, err := provider.Search(t.Context(), Query{Text: "Daft Punk One More Time"})
 			if err != nil || len(items) == 0 {

@@ -56,6 +56,10 @@ func ParseCatalogLink(raw string) (CatalogLink, error) {
 		if kind == "release" && numericID.MatchString(id) {
 			return CatalogLink{"Discogs", id, true}, nil
 		}
+	default:
+		if link, ok := bandcampCatalogLink(u); ok {
+			return link, nil
+		}
 	}
 	return CatalogLink{}, ErrCatalogLink
 }
