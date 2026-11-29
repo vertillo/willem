@@ -6,10 +6,31 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-24.04
+    if: github.event_name != 'push' || !github.event.deleted
+    runs-on: ${{ github.ref_type == 'tag' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    outputs:
+      release_sha: ${{ steps.version.outputs.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - run: docker build -t willem:local .
+        with:
+          persist-credentials: false
+      - name: Validate release tag
+        if: github.ref_type == 'tag'
+        id: version
+        shell: bash
+        run: |
+          pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          if [[ ! $GITHUB_REF_NAME =~ $pattern ]]; then
+            echo 'Release tags must use MAJOR.MINOR.PATCH.' >&2
+            exit 1
+          fi
+          printf 'sha=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - run: bash tests/release/publish-test.sh
+      - name: Build runtime image
+        run: |
+          docker build -t willem:local \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" .
       - run: bash tests/release/check-image.sh
       - run: bash tests/release/smoke.sh
       - run: WILLEM_TEST_LOCAL=1 bash tests/release/smoke.sh
@@ -27,5 +48,37 @@ jobs:
           docker run --rm -v /tmp/willem.tar:/willem.tar:ro aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --input /willem.tar
       - name: Audit JavaScript dependencies
         run: docker run --rm -v "${PWD}/prototype:/work" -w /work node:22.23.1-alpine@sha256:16e22a550f3863206a3f701448c45f7912c6896a62de43add43bb9c86130c3e2 npm audit --audit-level=high
-      - name: Version the verified image
-        run: docker tag willem:local "willem:${GITHUB_SHA}"
+      - name: Transfer the verified image to the release job
+        if: steps.version.outputs.sha != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: willem-runtime
+          path: /tmp/willem.tar
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  publish:
+    needs: test
+    if: github.ref_type == 'tag' && needs.test.outputs.release_sha != ''
+    runs-on: ubuntu-24.04-arm
+    concurrency:
+      group: willem-release-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: willem-runtime
+          path: ${{ runner.temp }}
+      - name: Publish verified image and release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ github.ref_name }}
+          RELEASE_SHA: ${{ needs.test.outputs.release_sha }}
+        run: bash tests/release/publish.sh "$RUNNER_TEMP/willem.tar"

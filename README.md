@@ -6,7 +6,7 @@ Willem usa un servizio Go, SQLite e l’interfaccia Svelte del prototipo nel tem
 
 ## Avvio di Willem con Docker Compose
 
-Esegui i comandi dalla radice del progetto con Docker e il plugin Compose. Se il prototipo è in esecuzione, fermalo per liberare la porta `1846`.
+Esegui i comandi dalla radice del progetto con Docker e il plugin Compose. Per installare un’immagine di rilascio già verificata, segui le [istruzioni per GHCR](docs/operations.md#installare-un-rilascio-da-ghcr). Se il prototipo è in esecuzione, fermalo per liberare la porta `1846`.
 
 1. Crea `.env` da [`.env.example`](.env.example) se assente. Se esiste già, aggiungi le variabili mancanti e imposta `WILLEM_HOST_PORT=1846`.
 2. Imposta `INBOX_DIR`, `MUSIC_LIBRARY_DIR` e `WILLEM_DATA_DIR` su tre directory distinte già esistenti. L’utente del container, definito da `WILLEM_UID` e `WILLEM_GID`, deve poterci scrivere.

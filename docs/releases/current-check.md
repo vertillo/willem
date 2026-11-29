@@ -1,12 +1,13 @@
 # Stato del rilascio di Willem
 
-Aggiornato il 29 novembre 2026. Per avvio, backup e ripristino segui la [guida operativa](../operations.md).
+Aggiornato il 30 novembre 2026. Per avvio, backup e ripristino segui la [guida operativa](../operations.md).
 
 ## CI e accesso remoto
 
-- [x] CI verde su `main` al commit `fd40a29`. Build, smoke test, ripristino e audit completati. Il workflow assegna all’immagine il tag dello SHA sul runner e la run ha zero artefatti scaricabili. Per costruire il candidato verificato in locale, usa `docker compose build` dal commit indicato. [Run GitHub Actions](https://github.com/vertillo/willem/actions/runs/46293707828)
-- [x] Accesso via Tailscale confermato.
-- [ ] Collaudare il dominio HTTPS tramite Cloudflare Tunnel da una rete esterna con Tailscale disattivato. Verificare `/healthz`, login, salvataggio di una modifica su un file di prova e logout.
+- [x] CI verde su `main` al commit `7fcfcd3`. Build, smoke test, ripristino e audit completati. [Run GitHub Actions](https://github.com/vertillo/willem/actions/runs/46295749912)
+- [x] Accesso via Tailscale e funzionamento dell’app tramite l’origine HTTPS remota confermati.
+- [ ] Completare il collaudo autenticato tramite Cloudflare Tunnel da una rete esterna con Tailscale disattivato. Verificare `/healthz`, login, salvataggio di una modifica su un file di prova e logout.
+- [ ] Pubblicare `0.1.0` dopo la CI verde sul commit da taggare. Verificare che il pacchetto GHCR sia privato, che le note riportino commit e digest e che l’immagine si scarichi per digest. [Installazione del rilascio](../operations.md#installare-un-rilascio-da-ghcr)
 
 ## Collaudo sull’ambiente di destinazione
 

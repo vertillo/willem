@@ -13,7 +13,7 @@ docker compose build
 bash tools/hash-password.sh
 ```
 
-Compose usa `willem:local` per impostazione predefinita. Per avviare un'immagine già costruita, imposta `WILLEM_IMAGE` sul suo tag. Per usare lo stesso tag con lo script dell'hash, esporta la variabile nella shell.
+Compose usa `willem:local` per impostazione predefinita. Per avviare un'immagine già costruita, imposta `WILLEM_IMAGE` sul suo riferimento. Per usare lo stesso riferimento con lo script dell'hash, esporta la variabile nella shell.
 
 Copia l'hash Argon2id in `WILLEM_PASSWORD_HASH='…'`, con gli apici singoli per conservare i caratteri `$`. Per accedere dal computer di Willem, lascia vuoto `WILLEM_ORIGIN` e apri `http://127.0.0.1:1846` o `http://localhost:1846`. Se cambi `WILLEM_HOST_PORT`, usa quella porta nel browser.
 
@@ -21,9 +21,25 @@ Per aggiungere l'accesso remoto, imposta `WILLEM_REMOTE_ORIGIN` sull'origine HTT
 
 Applica la configurazione con `docker compose config --quiet` e `docker compose up -d --no-build --wait`. La sessione HTTPS usa un cookie Secure. Le richieste di scrittura verificano origine e token anti-CSRF. Prova `/healthz`, login, una modifica su una copia e **Sign out** da ciascuna origine configurata.
 
+## Installare un rilascio da GHCR
+
+Le [note di rilascio](https://github.com/vertillo/willem/releases) riportano il commit, la piattaforma `linux/arm64` e il riferimento esatto dell’immagine. Per accedere al pacchetto privato, autentica Docker con un account GitHub che può leggere il pacchetto e usa un token personale classico con permesso `read:packages` come password. [Autenticazione a GHCR](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-with-a-personal-access-token-classic)
+
+```sh
+docker login ghcr.io -u NOME_GITHUB
+```
+
+Copia nelle impostazioni locali il riferimento completo dalle note, nella forma `WILLEM_IMAGE=ghcr.io/vertillo/willem@sha256:…`. Configura i volumi e la password come nel [primo avvio](#primo-avvio). Per generare l’hash con l’immagine scaricata, esporta anche `WILLEM_IMAGE` nella shell prima di eseguire lo script. Per un aggiornamento, esegui prima il [backup](#backup-e-ripristino) e prova la migrazione su una copia.
+
+```sh
+docker compose config --quiet
+docker compose pull willem
+docker compose up -d --no-build --wait
+```
+
 ## Verifica dell’immagine
 
-La CI esegue Trivy sull’immagine runtime e blocca i riscontri di gravità alta o critica. Il Dockerfile richiede almeno la revisione Alpine `3.5.9-r2` di `libcrypto3` e `libssl3`, che corregge CVE-2026-124709.
+I tag Git numerici nel formato `MAJOR.MINOR.PATCH` avviano il workflow di rilascio. Dopo build, smoke test, ripristino e audit, il workflow pubblica su GHCR l’immagine collaudata e genera le note di rilascio. I push ordinari e le pull request eseguono la CI. La CI esegue Trivy sull’immagine runtime e blocca i riscontri di gravità alta o critica. Il Dockerfile richiede almeno la revisione Alpine `3.5.9-r2` di `libcrypto3` e `libssl3`, che corregge CVE-2026-124709.
 
 ## Backup e ripristino
 
@@ -31,7 +47,7 @@ La CI esegue Trivy sull’immagine runtime e blocca i riscontri di gravità alta
 2. Verifica spazio disponibile per stato, audio ed eventuali file temporanei. Usa `docker compose stop` e controlla in `docker compose ps -a` che il servizio sia fermo.
 3. Copia l'intera directory di stato preservando proprietario e permessi. Include `willem.db`, eventuali file SQLite WAL/SHM, `undo/` e `covers/`. Conserva configurazione e versione dell'immagine con accesso ristretto. Esegui il backup separato di Inbox e Music library nello stesso intervallo di arresto. Gli snapshot di undo contengono metadati e copertine.
 4. Su una copia del backup di stato, verifica `sqlite3 willem.db 'PRAGMA integrity_check; PRAGMA foreign_key_check; PRAGMA user_version;'`. Attendi `ok`, nessuna riga di violazione e la revisione dello schema. Confronta conteggi e inventario con il backup audio.
-5. Per aggiornare, testa la nuova immagine e la migrazione con copie del backup. Se costruisci dalla repo, esegui `docker compose build`. Se usi un'immagine già costruita, aggiorna `WILLEM_IMAGE` al suo tag. Avvia con `docker compose up -d --no-build --wait`. Per tornare alla versione precedente, ferma il servizio, conserva una copia dello stato aggiornato e ripristina su directory separate lo stato **e l'audio dello stesso backup**. Imposta nel file di configurazione i tre percorsi ripristinati e il tag precedente. Dopo l'avvio verifica login, indice, bozze e storico. Prova undo su una copia.
+5. Per aggiornare, testa la nuova immagine e la migrazione con copie del backup. Se costruisci dalla repo, esegui `docker compose build`. Se usi un rilascio, aggiorna `WILLEM_IMAGE` al digest dalle note e scaricalo con `docker compose pull willem`. Avvia con `docker compose up -d --no-build --wait`. Per tornare alla versione precedente, ferma il servizio, conserva una copia dello stato aggiornato e ripristina su directory separate lo stato **e l'audio dello stesso backup**. Imposta nel file di configurazione i tre percorsi ripristinati e il riferimento dell’immagine precedente. Dopo l'avvio verifica login, indice, bozze e storico. Prova undo su una copia.
 6. Per ruotare password o chiavi aggiorna `.env` e ricrea il servizio con `docker compose up -d --force-recreate --wait`. I riavvii invalidano le sessioni esistenti.
 
 `bash tests/release/restore.sh` esercita questa procedura su volumi usa e getta e confronta l'audio ripristinato byte per byte.
