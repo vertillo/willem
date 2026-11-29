@@ -1,5 +1,7 @@
 # Willem Production Readiness Implementation Plan
 
+Per il candidato e le verifiche aperte consulta lo [stato del rilascio](../../releases/current-check.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal** — Consegnare una versione di willem distribuibile, monitorabile e ripristinabile sul mini PC.

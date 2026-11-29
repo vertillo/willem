@@ -11,7 +11,7 @@ Esegui i comandi dalla radice del progetto con Docker e il plugin Compose. Se il
 1. Crea `.env` da [`.env.example`](.env.example) se assente. Se esiste già, aggiungi le variabili mancanti e imposta `WILLEM_HOST_PORT=1846`.
 2. Imposta `INBOX_DIR`, `MUSIC_LIBRARY_DIR` e `WILLEM_DATA_DIR` su tre directory distinte già esistenti. L’utente del container, definito da `WILLEM_UID` e `WILLEM_GID`, deve poterci scrivere.
 
-   Per una prova su macOS, esegui `mkdir -p .local/willem/{inbox,music,state}` e usa i percorsi assoluti di queste cartelle al posto dei percorsi di esempio sotto `/srv`. Imposta `WILLEM_UID` e `WILLEM_GID` ai valori restituiti da `id -u` e `id -g`.
+   Su macOS con Docker Desktop puoi creare le directory con `mkdir -p .local/willem/{inbox,music,state}` e usare i loro percorsi assoluti al posto dei percorsi di esempio sotto `/srv`. Imposta `WILLEM_UID` e `WILLEM_GID` ai valori restituiti da `id -u` e `id -g`.
 
 3. Esegui `docker compose build` per costruire Willem dalla repo. Genera l’hash della password con `bash tools/hash-password.sh` e inseriscilo in `WILLEM_PASSWORD_HASH` tra apici singoli.
 4. Lascia vuoto `WILLEM_ORIGIN` per usare l’accesso locale. Per aggiungere l’accesso remoto, imposta `WILLEM_REMOTE_ORIGIN` sull’origine HTTPS esatta (senza slash finale) e configura il proxy perché conservi l’header `Host` e inoltri a `http://127.0.0.1:1846`.
@@ -68,6 +68,7 @@ La suite include fixture di confronto con beets su distanze, raccomandazione e a
 - [Requisiti del prodotto](PRODUCT.md)
 - [Stile e comportamento dell’interfaccia](DESIGN.md)
 - [Installazione, backup e obiettivi di consumo](docs/operations.md)
+- [Stato del rilascio](docs/releases/current-check.md)
 - [Specifiche, piani e resoconti per data](docs/superpowers/)
 
 ## Licenza

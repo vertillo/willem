@@ -1,5 +1,7 @@
 # Collaudo del primo rilascio
 
+Questo resoconto conserva i risultati del primo collaudo locale. Per il candidato, i formati supportati e le verifiche aperte consulta lo [stato del rilascio](current-check.md).
+
 Il ramo `willem-production` contiene il candidato di rilascio. Il collaudo locale usa Docker Desktop, container Linux arm64, directory temporanee e Chrome. Il primo avvio sul mini PC va fatto seguendo la [guida operativa](../operations.md).
 
 | Area | Risultato locale |

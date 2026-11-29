@@ -2,7 +2,7 @@
 
 ## Primo avvio
 
-Su Ubuntu LTS, usa Docker con il plugin Compose. Scegli tre directory locali distinte. Il container scrive nella Inbox, nella Music library e nello stato di Willem. Crea le directory di prova con il proprietario indicato da `WILLEM_UID` e `WILLEM_GID` e verifica i permessi con lo stesso utente prima di collegare una raccolta esistente. Usa come directory di stato una cartella dedicata a Willem.
+Usa Docker con Compose. Le indicazioni per macOS sono nel [README](../README.md). Scegli tre directory locali distinte. Il container scrive nella Inbox, nella Music library e nello stato di Willem. Crea le directory di prova con il proprietario indicato da `WILLEM_UID` e `WILLEM_GID` e verifica i permessi con lo stesso utente prima di collegare una raccolta esistente. Usa come directory di stato una cartella dedicata a Willem. Consulta lo [stato del rilascio](releases/current-check.md) per le verifiche aperte.
 
 Crea `.env` dalla [configurazione di esempio](../.env.example) se il file non esiste. Se hai già configurato le chiavi, aggiungi le variabili mancanti al file esistente. Limita l'accesso con `chmod 600 .env`. Imposta i percorsi assoluti `INBOX_DIR`, `MUSIC_LIBRARY_DIR` e `WILLEM_DATA_DIR`. I campi provider sono facoltativi e sono descritti nel [README](../README.md).
 
@@ -46,7 +46,7 @@ Se un upload è salvato ma l'indice non è stato aggiornato, **Upload** mostra l
 
 `docker compose logs --no-log-prefix willem` mostra i log JSON con `timestamp`, `level` ed `event`. Gli eventi di scrittura, recupero e provider includono identificativi, stato e codice di errore quando disponibili. In Grafana Alloy raccogli il servizio con `discovery.docker` e `loki.source.docker`, inoltra con `loki.write` e filtra per nome servizio. Mantieni ID file e batch come campi JSON del messaggio per limitarne la cardinalità. Cerca `{service="willem"} | json | outcome="failed"` dopo aver impostato l'etichetta `service` nel collector.
 
-Esegui `bash tests/release/measure.sh` con l'immagine candidata. Registra architettura, filesystem, durata e campioni di RAM del cgroup, CPU e I/O. Gli obiettivi sono 256 MiB a riposo e 512 MiB al picco con una lavorazione alla volta. Per il via libera servono misure sul mini PC e il collaudo HTTPS quando l'endpoint è disponibile.
+Per il collaudo sull’ambiente di destinazione, esegui `bash tests/release/measure.sh` con l'immagine candidata. Registra architettura, filesystem, durata e campioni di RAM del cgroup, CPU e I/O. Gli obiettivi sono 256 MiB a riposo e 512 MiB al picco con una lavorazione alla volta.
 
 
 All’avvio Willem riprende una scansione interrotta e aggiorna entrambe le raccolte. Se il journal di un’operazione sui file è ancora aperto, la scansione resta in attesa. Apri **History** per verificare l’operazione. La scansione riparte automaticamente quando il journal torna disponibile. Il successo della scansione automatica all’avvio è registrato nei log. **Notifications** mostra gli esiti delle scansioni manuali, anche dopo un riavvio, e gli errori delle scansioni all’avvio. Un errore effettivo mantiene l’indice precedente. Nei log, cerca `library_scan_waiting` per l’attesa o `library_scan` con `outcome=failed` e `cause` per un fallimento.

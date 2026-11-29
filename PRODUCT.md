@@ -24,7 +24,7 @@ Motore di tagging con porting fedele in Go della logica di similarità di beets,
 
 ## Operating Context
 
-- Mini PC Linux con obiettivi di 256 MiB di RAM a riposo e 512 MiB al picco con una lavorazione alla volta. Le misure e le condizioni di rilascio sono nella [guida operativa](docs/operations.md).
+- Distribuzione con Docker Compose. Gli obiettivi sono 256 MiB di RAM a riposo e 512 MiB al picco con una lavorazione alla volta. Le verifiche sono nello [stato del rilascio](docs/releases/current-check.md).
 - Cartella di ingresso potenzialmente organizzata in sottocartelle; destinazione finale piatta.
 - Raccolta mista: album, singoli, compilation, bootleg e file con tag mancanti o errati.
 - La scrittura di tag e cover è verificata per MP3, FLAC, M4A e RIFF/WAVE. I dettagli di compatibilità sono nella [matrice audio](docs/audio-formats.md).
@@ -52,7 +52,7 @@ Nome del progetto: willem. Stile molto semplice. UI/UX da progettare con la skil
 
 ## Evidence on Hand
 
-Il prototipo dichiara dati sintetici e operazioni simulate. I risultati del collaudo locale, inclusi i campioni per la verifica dei formati, sono nel [resoconto del primo rilascio](docs/releases/first-production-check.md).
+Il prototipo dichiara dati sintetici e operazioni simulate. La [matrice audio](docs/audio-formats.md) descrive il supporto corrente. I risultati e i campioni del primo collaudo locale sono nel [resoconto storico](docs/releases/first-production-check.md).
 
 ## Product Principles
 
