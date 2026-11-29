@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 	"unicode"
-
-	"willem/internal/audio"
 )
 
 var (
@@ -264,7 +262,7 @@ type Settings struct {
 }
 
 var DefaultSettings = Settings{Pattern: "{artist} - {title}", Providers: []string{"MusicBrainz", "Spotify", "Deezer", "Discogs"},
-	DownloadedCoverMaxPixels: audio.MaxArtworkSide}
+	DownloadedCoverMaxPixels: 600}
 
 func ValidPattern(pattern string) bool {
 	if len(pattern) > 240 || strings.TrimSpace(pattern) == "" || strings.ContainsAny(pattern, "/\\\x00") {

@@ -366,11 +366,15 @@ func TestNextPreviewApprovalReturnsAbsolutePosition(t *testing.T) {
 func TestCoverSettingsIgnoreLegacyByteLimit(t *testing.T) {
 	db := workflowStore(t)
 	ctx := t.Context()
+	defaults, err := db.Settings(ctx)
+	if err != nil || defaults.DownloadedCoverMaxPixels != 600 {
+		t.Fatalf("fresh settings: %+v %v", defaults, err)
+	}
 	if _, err := db.db.ExecContext(ctx, `INSERT INTO settings(slot,content) VALUES(1,'{"pattern":"{title}","providers":["Deezer"],"downloadedCoverMaxBytes":1024}')`); err != nil {
 		t.Fatal(err)
 	}
 	settings, err := db.Settings(ctx)
-	if err != nil || settings.Pattern != "{title}" || settings.DownloadedCoverMaxPixels != library.DefaultSettings.DownloadedCoverMaxPixels {
+	if err != nil || settings.Pattern != "{title}" || settings.DownloadedCoverMaxPixels != 600 {
 		t.Fatalf("legacy settings: %+v %v", settings, err)
 	}
 	settings.DownloadedCoverMaxPixels = 1000
