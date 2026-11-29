@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defaultColumnOrder, loadColumnOrder, moveColumn, saveColumnOrder } from '../src/lib/column-order.js';
+import { defaultColumnOrder, insertColumn, loadColumnOrder, moveColumn, saveColumnOrder } from '../src/lib/column-order.js';
 
 test('normalizes and scopes persisted column order', () => {
   let saved = '{invalid';
@@ -19,4 +19,13 @@ test('moves only within data column boundaries', () => {
   assert.deepEqual(moveColumn(original, 'artist', -1), ['artist', 'title']);
   assert.equal(moveColumn(original, 'title', -1), original);
   assert.equal(moveColumn(original, 'artist', 1), original);
+});
+
+test('inserts the moved column at either edge of the target', () => {
+  const original = ['title', 'artist', 'album', 'year'];
+  assert.deepEqual(insertColumn(original, 'title', 'album', true), ['artist', 'album', 'title', 'year']);
+  assert.deepEqual(insertColumn(original, 'year', 'artist', false), ['title', 'year', 'artist', 'album']);
+  assert.equal(insertColumn(original, 'artist', 'album', false), original);
+  assert.equal(insertColumn(original, 'artist', 'artist', true), original);
+  assert.equal(insertColumn(original, 'artist', 'select', true), original);
 });

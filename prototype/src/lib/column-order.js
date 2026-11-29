@@ -41,3 +41,15 @@ export function moveColumn(order, column, delta) {
   [next[index], next[target]] = [next[target], next[index]];
   return next;
 }
+
+export function insertColumn(order, column, target, after) {
+  const from = order.indexOf(column);
+  const anchor = order.indexOf(target);
+  if (from === -1 || anchor === -1 || from === anchor) return order;
+  const to = anchor + Number(after) - Number(from < anchor);
+  if (from === to) return order;
+  const next = [...order];
+  next.splice(from, 1);
+  next.splice(to, 0, column);
+  return next;
+}

@@ -5,7 +5,7 @@
   import Artwork from './Artwork.svelte';
   import Icon from './Icon.svelte';
   import { loadColumnWidths, maximumColumnWidth, minimumColumnWidths, saveColumnWidths } from '../lib/column-widths.js';
-  import { defaultColumnOrder, loadColumnOrder, moveColumn, saveColumnOrder } from '../lib/column-order.js';
+  import { defaultColumnOrder, insertColumn, loadColumnOrder, moveColumn, saveColumnOrder } from '../lib/column-order.js';
   const columns = {
     title: ['Title', 'title-col'], artist: ['Artist', 'artist-col'], album: ['Album', 'album-col'],
     year: ['Year', 'year-col'], genre: ['Genre', 'genre-col'], format: ['Format', 'format-col'],
@@ -18,12 +18,12 @@
   let table = $state();
   let widths = $state(untrack(() => scale ? {} : loadColumnWidths(page)));
   let order = $state(untrack(() => scale ? defaultColumnOrder.library : loadColumnOrder(page)));
-  let columnsOpen = $state(false), columnsButton = $state(), columnsPanel = $state();
   let orderMessage = $state('');
-  const columnPanelID = $props.id();
   let measuredWidths = $state({});
   let horizontalOverflow = $state(false);
   let resize;
+  let draggedColumn = $state(null), dropTarget = $state(null);
+  let drag, dragFrame;
   const minimum = $derived(minimumColumnWidths[page] || minimumColumnWidths.library);
   const resizedWidth = $derived(Object.keys(widths).length
     ? Object.entries(minimum).reduce((sum, [column, width]) => sum + (widths[column] ?? width), 0) : 0);
@@ -53,28 +53,76 @@
     return value ? (inbox ? dateFormatter : dateTimeFormatter).format(new Date(value)) : '—';
   }
 
-  async function toggleColumns() {
-    columnsOpen = !columnsOpen;
-    await tick();
-    if (columnsOpen) columnsPanel?.querySelector('button')?.focus();
-    else columnsButton?.focus();
-  }
-
-  async function reorder(column, delta) {
-    const next = moveColumn(order, column, delta);
-    if (next === order) return;
+  function commitOrder(next, column) {
+    if (next === order) return false;
     order = next;
     saveColumnOrder(page, order);
     orderMessage = columns[column][0] + ' moved to position ' + (order.indexOf(column) + 1) + ' of ' + order.length + '.';
-    await tick();
-    const buttons = [...columnsPanel.querySelectorAll('[data-move-column="' + column + '"]:not(:disabled)')];
-    (buttons.find(button => Number(button.dataset.direction) === delta) || buttons[0])?.focus();
+    return true;
   }
 
-  function restoreOrder() {
-    order = [...defaultColumnOrder[page]];
-    saveColumnOrder(page, order);
-    orderMessage = 'Default column order restored.';
+  async function reorderWithKeyboard(event, column) {
+    if (!event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || drag || resize) return;
+    const delta = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+    if (!delta) return;
+    event.preventDefault();
+    const headerButton = event.currentTarget;
+    if (!commitOrder(moveColumn(order, column, delta), column)) return;
+    await tick();
+    headerButton.focus();
+  }
+
+  function updateColumnDrop() {
+    const { x, y } = drag;
+    const viewport = box.getBoundingClientRect();
+    const header = table.tHead.getBoundingClientRect();
+    const leading = Math.max(viewport.left + 1, table.tHead.querySelector('.check-col').getBoundingClientRect().right);
+    const trailing = Math.min(viewport.left + box.clientWidth - 1, table.tHead.querySelector('.actions-col').getBoundingClientRect().left);
+    const inside = x >= viewport.left && x <= viewport.right && y >= header.top && y <= header.bottom;
+    let target;
+    if (inside && trailing > leading) {
+      const edge = Math.min(32, (trailing - leading) / 4);
+      const delta = x <= leading + edge ? -10 : x >= trailing - edge ? 10 : 0;
+      const scrollLeft = box.scrollLeft;
+      if (delta) box.scrollLeft += delta;
+      const cell = document.elementFromPoint(Math.max(leading + 1, Math.min(x, trailing - 1)), y)?.closest('th[data-column]');
+      if (cell && table.contains(cell) && cell.dataset.column !== draggedColumn) {
+        const bounds = cell.getBoundingClientRect();
+        target = { column: cell.dataset.column, after: x >= bounds.left + bounds.width / 2 };
+      }
+      if (box.scrollLeft !== scrollLeft) dragFrame = requestAnimationFrame(updateColumnDrop);
+    }
+    dropTarget = target;
+  }
+
+  function startColumnDrag(event, column) {
+    if (event.button !== 0 || drag || resize) return;
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
+    event.preventDefault();
+    drag = { handle, pointer: event.pointerId, x: event.clientX, y: event.clientY };
+    draggedColumn = column;
+  }
+
+  function moveColumnDrag(event) {
+    if (drag?.pointer !== event.pointerId) return;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    cancelAnimationFrame(dragFrame);
+    updateColumnDrop();
+  }
+
+  function endColumnDrag(event, commit = false) {
+    if (drag?.pointer !== event.pointerId) return;
+    if (commit && dropTarget) {
+      commitOrder(insertColumn(order, draggedColumn, dropTarget.column, dropTarget.after), draggedColumn);
+    }
+    const { handle, pointer } = drag;
+    drag = null;
+    draggedColumn = null;
+    dropTarget = null;
+    cancelAnimationFrame(dragFrame);
+    if (handle.hasPointerCapture(pointer)) handle.releasePointerCapture(pointer);
   }
 
   function measureColumns() {
@@ -89,7 +137,7 @@
   }
 
   function startResize(event, column) {
-    if (event.button !== 0 || resize) return;
+    if (event.button !== 0 || resize || drag) return;
     const handle = event.currentTarget;
     const layout = { ...measureColumns(), ...widths };
     event.preventDefault();
@@ -264,17 +312,28 @@
     });
     observer.observe(box);
     observer.observe(table);
-    return () => { observer.disconnect(); request++; };
+    return () => { observer.disconnect(); cancelAnimationFrame(dragFrame); request++; };
   });
 </script>
 {#snippet sortable(key, label, column)}
-  <th scope="col" class={column} class:resizable={!scale} data-column={key} style:width={widths[key] ? widths[key] + 'px' : undefined} aria-sort={sort === key ? (direction === 'desc' ? 'descending' : 'ascending') : undefined}>
+  <th scope="col" class={column} class:resizable={!scale} class:dragged-column={draggedColumn === key}
+    class:drop-before={dropTarget?.column === key && !dropTarget.after} class:drop-after={dropTarget?.column === key && dropTarget.after}
+    data-column={key} style:width={widths[key] ? widths[key] + 'px' : undefined} aria-sort={sort === key ? (direction === 'desc' ? 'descending' : 'ascending') : undefined}>
     {#if scale}{label}
     {:else}
-      <button class="column-sort" aria-label={label} onclick={() => onFilters('sort', key)}>
-        <span class="column-label">{label}</span>
-        {#if sort === key}<span class="sort-direction" class:descending={direction === 'desc'}><Icon name="arrow" size={14}/></span>{/if}
-      </button>
+      <div class="column-heading">
+        <span class="column-grip" title={'Drag ' + label + ' to reorder'} aria-hidden="true"
+          onpointerdown={event => startColumnDrag(event, key)} onpointermove={moveColumnDrag}
+          onpointerup={event => endColumnDrag(event, true)} onpointercancel={endColumnDrag} onlostpointercapture={endColumnDrag}>
+          <Icon name="grip" size={16}/>
+        </span>
+        <button class="column-sort" aria-label={label} aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight"
+          title="Shift + Left or Right to move column"
+          onclick={() => onFilters('sort', key)} onkeydown={event => reorderWithKeyboard(event, key)}>
+          <span class="column-label">{label}</span>
+          {#if sort === key}<span class="sort-direction" class:descending={direction === 'desc'}><Icon name="arrow" size={14}/></span>{/if}
+        </button>
+      </div>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (This separator is the keyboard-operable column boundary.) -->
       <div class="column-resize" role="separator" tabindex="0" aria-label={'Resize ' + label}
         aria-orientation="vertical" aria-valuemin={minimum[key]} aria-valuemax={maximumColumnWidth}
@@ -286,9 +345,9 @@
   </th>
 {/snippet}
 <svelte:window onkeydown={event => {
-  if (event.key === 'Escape' && columnsOpen) {
+  if (event.key === 'Escape' && drag) {
     event.preventDefault();
-    void toggleColumns();
+    endColumnDrag({ pointerId: drag.pointer });
   }
 }}/>
 <section class="library" aria-label={title}>
@@ -319,28 +378,6 @@
       <span class="selection-summary" class:sr-only={!selectedCount} aria-live="polite">
         {#if selectedCount}{selectedCount.toLocaleString()} selected{#if hidden}{' · '}{hidden.toLocaleString()} outside current filter{/if}{/if}
       </span>
-    </div>
-    <div class="table-options">
-      {#if total && horizontalOverflow}<p class="table-scroll-hint small">Scroll sideways for more columns.</p>{/if}
-      <div class="column-options">
-        <button type="button" bind:this={columnsButton} aria-expanded={columnsOpen} aria-controls={columnPanelID}
-          onclick={toggleColumns}>Columns</button>
-        <section class="column-panel" id={columnPanelID} aria-label={'Column order for ' + title} bind:this={columnsPanel} hidden={!columnsOpen}>
-          <header><strong>Column order</strong><button class="icon-button" aria-label="Close columns" onclick={toggleColumns}><Icon name="close" size={16}/></button></header>
-          <p class="small">Applies to {title}.</p>
-          <ul>
-            {#each order as column, index (column)}
-              <li><span>{columns[column][0]}</span><div>
-                <button type="button" aria-label={'Move ' + columns[column][0] + ' up'} disabled={index === 0}
-                  data-move-column={column} data-direction="-1" onclick={() => reorder(column, -1)}><Icon name="up" size={16}/></button>
-                <button type="button" aria-label={'Move ' + columns[column][0] + ' down'} disabled={index === order.length - 1}
-                  data-move-column={column} data-direction="1" onclick={() => reorder(column, 1)}><Icon name="down" size={16}/></button>
-              </div></li>
-            {/each}
-          </ul>
-          <button class="text-button" onclick={restoreOrder}>Restore default order</button>
-        </section>
-      </div>
     </div>
     <span class="sr-only" role="status" aria-atomic="true">{orderMessage}</span>
   {/if}

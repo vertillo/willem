@@ -24,3 +24,11 @@ Completare il normale flusso di tagging dei WAV e rendere più semplice sceglier
 - Il WAV fornito è un RIFF/WAVE Extensible stereo a 24 bit e 48 kHz, con blocchi JUNK, fmt, LIST e data. Le prove di scrittura si fanno su una copia. Verificare il round-trip di tag e cover, l'hash dell'audio, la preservazione dei blocchi, l'Undo e i controlli sui file danneggiati.
 - Verificare sul prodotto il trascinamento, ordinamento, ridimensionamento, persistenza, funzionamento da tastiera e chiusura esterna senza sottrarre il focus al controllo usato. Controllare tutte le viste modificate in light e dark su desktop e telefono. Provare anche un risultato Bandcamp, un link irraggiungibile, una scansione automatica e una manuale.
 - Aggiornare insieme le guide correnti, la matrice audio, la matrice delle fonti, `DESIGN.md`, la sidecar e la scheda Impeccable della superficie per i comportamenti effettivamente consegnati.
+
+## Esito delle verifiche
+
+Le suite Go e frontend e la build Docker sono passate. In Chrome, la vista autenticata ha superato le prove di contrasto, filtro e riordino a 1440 e 375 px in entrambi i temi. I test hanno confermato il supporto a tag, cover e Undo su una copia del WAV segnalato, il lookup Bandcamp su traccia e album pubblici, e la notifica per la scansione manuale con successo automatico silenzioso. Bandcamp usa i metadati strutturati delle pagine pubbliche sui sottodomini dell'artista. I dettagli sono nel [piano di implementazione](../plans/2026-11-29-willem-wav-bandcamp-and-table-controls.md).
+
+## Correzioni dopo il collaudo
+
+**Scan folders** usa il fondo chiaro solo nel tema light. In dark riprende il fondo antracite e lo stato hover precedente. Il lookup Bandcamp usa il campo condiviso **Paste track or release link**, senza il collegamento esterno di ricerca. Il testo «Compare version and duration before choosing.» è stato rimosso. Il riordino avviene direttamente nella tabella. Con la tastiera, il nome della colonna si sposta con Shift e freccia sinistra o destra. **Downloaded covers** ha 600 pixel come lato massimo predefinito e conserva i valori già salvati. Le guide correnti sono il [README](../../../README.md) e il [sistema di design](../../../DESIGN.md).

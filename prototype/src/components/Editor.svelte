@@ -14,6 +14,12 @@
   let effective=$derived(effectiveTrack(track,draft));
   let values=$derived(bulk && scopeValues ? scopeValues : bulkValues(bulk?selected.map(t=>effectiveTrack(t,drafts[t.id])):[effective]));
   let candidates=$derived(search?.candidatesById?.[track.id]||[]);
+  let sourceFilter = $state({ trackId: '', sources: [] });
+  let matchSources = $derived([...new Set(candidates.map(candidate => candidate.provider))]);
+  let activeSources = $derived(sourceFilter.trackId === track.id
+    ? sourceFilter.sources.filter(source => matchSources.includes(source)) : []);
+  let visibleCandidates = $derived(activeSources.length
+    ? candidates.filter(candidate => activeSources.includes(candidate.provider)) : candidates);
   let searchTotal=$derived(search?.total ?? search?.ids?.length ?? 0);
   let sourceFailures=$derived(Object.entries(search?.sources || {}).filter(([, status]) =>
     status !== 'available' && (lookup?.sourceUrl || status !== 'not configured')));
@@ -22,6 +28,11 @@
   const mainFields=[['title','Title'],['artist','Artist'],['album','Album'],['year','Year'],['genre','Genre']];
   const advanced=[['albumartist','Album artist'],['date','Release date'],['track','Track number'],['tracktotal','Total tracks'],['disc','Disc number'],['disctotal','Total discs'],['composer','Composer'],['comment','Comment']];
   function duration(seconds) { if (!seconds) return '—'; return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'); }
+  function filterSource(source) {
+    const sources = !source ? [] : activeSources.includes(source)
+      ? activeSources.filter(active => active !== source) : [...activeSources, source];
+    sourceFilter = { trackId: track.id, sources };
+  }
   function change(field,value,clear=false){onChange({ids:bulk?editor.ids:[track.id],field,value,clear});}
   function find(){
     tab='matches';
@@ -122,7 +133,7 @@
   {#if searching}<div class="search-progress" role="status"><p>Finding matches · {search.cursor} of {searchTotal}</p><progress max={Math.max(1, searchTotal)} value={search.cursor}></progress>{#if onCancelSearch}<button class="text-button" onclick={onCancelSearch}>Cancel search</button>{/if}</div>{/if}
   {#if search?.status==='paused'}<p class="message">Search paused after reload. Resume it from History.</p>{/if}
   {#if tab==='matches'}
-    <p class="small">{production ? 'Compare version and duration before choosing.' : 'Simulated suggestions. Compare version and duration before choosing.'}</p>
+    {#if !production}<p class="small">Simulated suggestions.</p>{/if}
     <form class="candidate-search" onsubmit={e=>{e.preventDefault();find();}}><label for="candidate-query">Search another match</label><input id="candidate-query" bind:value={query} placeholder="Title or artist" maxlength="500"/><div class="button-row"><button class="primary" disabled={searching || !onSearch}>Find matches</button><button type="button" disabled={searching || !onSearch} onclick={()=>{tab='matches';onSearch(bulk?editor.ids:[track.id],'',true);}}>{production ? 'Identify by fingerprint' : 'Fingerprint demo'}</button></div></form>
     {#if production}
       <form class="candidate-search source-lookup" onsubmit={event=>{
@@ -145,7 +156,18 @@
       </div>
     {/if}
     {#if !searching&&!lookup?.error&&search?.candidatesById?.[track.id]&&candidates.length===0}<div class="empty compact"><h3>No matches found</h3><p>You can try another search or edit tags manually.</p><button onclick={()=>tab='edit'}>Edit manually</button></div>{/if}
-    <div class="candidates">{#each candidates as candidate}
+    {#if matchSources.length > 1}
+      <div class="match-sources" role="group" aria-label="Match sources">
+        <button type="button" aria-pressed={!activeSources.length} onclick={() => filterSource()}>All sources</button>
+        {#each matchSources as source (source)}
+          <button type="button" aria-pressed={activeSources.includes(source)} onclick={() => filterSource(source)}>
+            <Icon name={source} size={16}/>{source}
+          </button>
+        {/each}
+      </div>
+      <p class="small match-count" role="status">{visibleCandidates.length} {visibleCandidates.length === 1 ? 'match' : 'matches'}</p>
+    {/if}
+    <div class="candidates">{#each visibleCandidates as candidate}
       {@const selectedMatch = draft?.candidate?.id === candidate.id}
       <article class="candidate" class:chosen={selectedMatch}>
         <div class="match-details">
@@ -244,4 +266,9 @@
   .match-actions button { margin: 0; }
   .source-lookup { margin-block: 16px; }
   .source-lookup button { justify-self: start; }
+  .match-sources { display: flex; flex-wrap: wrap; gap: 6px; }
+  .match-sources button { gap: 5px; padding-inline: 10px; border-radius: 100px; font-size: 13px; }
+  .match-sources button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--link); }
+  .match-count { margin-block: 8px 0; }
+  .match-count + .candidates { margin-top: 8px; }
 </style>

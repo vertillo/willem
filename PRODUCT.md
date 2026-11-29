@@ -27,14 +27,14 @@ Motore di tagging con porting fedele in Go della logica di similarità di beets,
 - Mini PC Linux con obiettivi di 256 MiB di RAM a riposo e 512 MiB al picco con una lavorazione alla volta. Le misure e le condizioni di rilascio sono nella [guida operativa](docs/operations.md).
 - Cartella di ingresso potenzialmente organizzata in sottocartelle; destinazione finale piatta.
 - Raccolta mista: album, singoli, compilation, bootleg e file con tag mancanti o errati.
-- La scrittura di tag e cover è verificata per MP3, FLAC e M4A. Gli altri formati sono descritti nella [matrice audio](docs/audio-formats.md).
+- La scrittura di tag e cover è verificata per MP3, FLAC, M4A e RIFF/WAVE. I dettagli di compatibilità sono nella [matrice audio](docs/audio-formats.md).
 - Monitoraggio esterno con Grafana e Loki, tramite log ricchi e strutturati.
 
 ## Capabilities and Constraints
 
 - Elenco dei file, selezione multipla e aggiornamenti bulk. La vista delle tracce selezionate rispetta i filtri attivi. Le azioni di gruppo usano l’intera selezione.
 - Miglior candidato proposto, ricerca alternativa e scelta manuale.
-- MusicBrainz, Spotify, Deezer e Discogs sono le fonti richieste. Le verifiche e le condizioni d'uso sono documentate nella [matrice delle fonti](docs/provider-capabilities.md).
+- La ricerca automatica usa MusicBrainz, Spotify, Deezer e Discogs. Bandcamp è disponibile tramite link a una traccia o a un album. I risultati si possono filtrare per più fonti insieme. Le verifiche sono nella [matrice delle fonti](docs/provider-capabilities.md).
 - Riconoscimento tramite impronta acustica.
 - I tag restano modificabili dopo la scelta del match, per esempio per personalizzare il titolo di un bootleg. Applicare o riapplicare un match ripristina i tag e la cover della proposta previa conferma se ci sono modifiche manuali.
 - Copertine incorporate nel file audio, senza immagini laterali nella libreria. La bozza può usare la cover del file, quella del match o un’immagine aggiunta manualmente.

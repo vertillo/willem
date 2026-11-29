@@ -61,7 +61,7 @@
       "name": "Primary action",
       "kind": "button",
       "refersTo": "primary-button",
-      "description": "Lime emphasizes actions such as Review move. Disabled group controls use neutral colors. The Columns panel reorders and restores data columns per collection.",
+      "description": "Lime emphasizes actions such as Review move. Disabled group controls use neutral colors.",
       "html": "<button type=\"button\" class=\"ds-primary\">Review move</button>",
       "css": ".ds-primary{font:inherit;font-weight:700;min-height:44px;padding:9px 14px;border:var(--stroke);border-radius:100px;background:var(--accent);color:var(--accent-text);font-weight:800}.ds-primary:hover{background:var(--accent-hover)}.ds-primary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}"
     },
@@ -85,6 +85,27 @@
       "description": "A mint pressed state marks the selected-track view.",
       "html": "<button type=\"button\" class=\"ds-selected-only\" aria-pressed=\"true\">Selected only</button>",
       "css": ".ds-selected-only{font:inherit;font-weight:700;min-height:44px;padding:9px 14px;border:var(--stroke);border-radius:var(--control-radius);background:var(--selection);color:var(--text);border-color:var(--link)}.ds-selected-only:focus-visible{outline:2px solid var(--focus);outline-offset:2px}"
+    },
+    {
+      "name": "Scan folders",
+      "kind": "button",
+      "description": "Scan folders uses a light neutral fill with dark ink in light mode and a charcoal fill with light ink and border in dark mode. The disabled control retains a contrasting label and outline.",
+      "html": "<button type=\"button\" class=\"ds-scan-folders\">Scan folders</button>",
+      "css": ".ds-scan-folders{font:inherit;font-weight:700;min-height:44px;padding:9px 14px;border:1px solid var(--billboard-ink);border-radius:var(--control-radius);background:var(--billboard-ink);color:var(--billboard)}.ds-scan-folders:hover:not(:disabled){background:var(--billboard-muted)}[data-theme=dark] .ds-scan-folders{background:var(--billboard);color:var(--billboard-ink);border-color:var(--billboard-muted)}[data-theme=dark] .ds-scan-folders:hover:not(:disabled){background:#354a43}.ds-scan-folders:disabled,[data-theme=dark] .ds-scan-folders:disabled{background:var(--billboard);color:var(--billboard-muted);border-color:var(--billboard-muted)}.ds-scan-folders:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Column heading",
+      "kind": "button",
+      "description": "A grip in each data header supports mouse and touch dragging with a vertical insertion marker. The column name sorts on activation and moves the column when focused with Shift and the Left or Right arrow key.",
+      "html": "<button type=\"button\" class=\"ds-column-heading\" aria-keyshortcuts=\"Shift+ArrowLeft Shift+ArrowRight\">Title</button>",
+      "css": ".ds-column-heading{font:inherit;font-weight:700;min-height:44px;border:0;background:transparent;color:var(--text)}.ds-column-heading:focus-visible{outline:2px solid var(--focus);outline-offset:2px}"
+    },
+    {
+      "name": "Match source filter",
+      "kind": "button",
+      "description": "Providers use icons and names on independent toggle buttons. All sources clears the filter, while the current results retain rank order.",
+      "html": "<button type=\"button\" class=\"ds-match-source\" aria-pressed=\"true\">MusicBrainz</button>",
+      "css": ".ds-match-source{font:inherit;font-weight:700;font-size:13px;min-height:44px;padding:9px 10px;border:var(--stroke);border-radius:100px;background:var(--surface);color:var(--text)}.ds-match-source[aria-pressed=true]{background:var(--accent);color:var(--accent-text);border-color:var(--link)}.ds-match-source:focus-visible{outline:2px solid var(--focus);outline-offset:2px}"
     },
     {
       "name": "Cover loading",

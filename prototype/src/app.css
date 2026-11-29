@@ -174,13 +174,31 @@ summary { cursor: pointer; }
 .track-scroll th[data-column="finalized"] { width: 176px; }
 .track-scroll :is(th, td).check-col { padding: 4px; text-align: center; }
 .track-scroll th .check-target { margin: auto; }
-.track-scroll .resizable { position: relative; padding-inline-end: 16px; }
+.track-scroll .resizable { position: relative; padding-inline: 1px 16px; }
+.column-heading { display: flex; align-items: center; }
+.column-grip {
+  display: inline-grid; place-items: center; flex: none; width: 24px; min-height: 44px;
+  color: var(--muted); cursor: grab; touch-action: none; user-select: none;
+}
+.column-grip:hover, .dragged-column .column-grip { color: var(--text); }
+.dragged-column .column-grip { cursor: grabbing; }
+.track-scroll th.dragged-column { background: var(--selection); }
+.track-scroll th:is(.drop-before, .drop-after)::before {
+  content: ""; position: absolute; z-index: 1; inset-block: 5px; width: 3px;
+  background: var(--link); pointer-events: none;
+}
+.track-scroll th.drop-before::before { inset-inline-start: 0; }
+.track-scroll th.drop-after::before { inset-inline-end: 0; }
 .track-scroll .column-sort {
-  border: 0; background: transparent; padding: 3px; min-height: 44px; width: 100%;
+  position: relative; border: 0; background: transparent; padding: 3px 0; min-height: 44px; width: 100%;
   justify-content: flex-start; text-align: start; min-width: 0;
 }
+.track-scroll .column-sort:has(.sort-direction) { padding-block-end: 10px; }
 .column-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sort-direction { display: inline-flex; flex-shrink: 0; transform: rotate(-90deg); }
+.sort-direction {
+  position: absolute; inset-block-end: 0; inset-inline-start: 0;
+  display: inline-flex; transform: rotate(-90deg);
+}
 .sort-direction.descending { transform: rotate(90deg); }
 .column-resize {
   position: absolute; inset: 0 0 0 auto; width: 16px; cursor: col-resize; touch-action: none;
@@ -201,7 +219,6 @@ summary { cursor: pointer; }
 .selection-toolbar .text-button:disabled { background: transparent; }
 .selection-toolbar .selected-only[aria-pressed="true"] { background: var(--selection); border-color: var(--link); }
 .selection-summary { color: var(--muted); font-size: 13px; }
-.table-scroll-hint.small { margin-block: 8px 0; }
 @container (max-width: 670px) {
   .track-scroll { --action-width: 100px; }
 }
@@ -269,22 +286,6 @@ summary { cursor: pointer; }
   .sidebar:has(.notification-nav) { flex-wrap: wrap; }
   .sidebar:has(.notification-nav) nav { flex: 1 0 100%; justify-content: space-between; }
 }
-
-.table-options { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.table-options .table-scroll-hint { margin: 0; }
-.column-options { position: relative; margin-inline-start: auto; }
-.column-panel {
-  position: absolute; inset: calc(100% + 6px) 0 auto auto; z-index: 4;
-  width: min(280px, calc(100vw - 34px)); max-height: 68dvh; overflow: auto;
-  background: var(--surface); border: var(--stroke); border-radius: 12px; padding: 12px;
-  box-shadow: 0 8px 20px color-mix(in srgb, var(--text) 14%, transparent);
-}
-.column-panel header, .column-panel li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.column-panel p { margin: 0 0 6px; }
-.column-panel ul { list-style: none; margin: 0; padding: 0; }
-.column-panel li { border-top: 1px solid var(--line); padding-block: 3px; }
-.column-panel li > div { display: flex; gap: 5px; }
-.column-panel li button { min-height: 32px; padding: 4px 8px; }
 
 .brand-actions { display: none; }
 @media (max-width: 760px) {
