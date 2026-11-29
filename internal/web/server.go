@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,6 +35,7 @@ type Config struct {
 	ChangeWorker          ChangeWorker
 	Covers                audio.CoverStore
 	Origin                string
+	RemoteOrigin          string
 	PasswordHash          string
 	AllowInsecureLoopback bool
 	Library               LibraryStore
@@ -50,6 +52,7 @@ type Config struct {
 type session struct {
 	expires time.Time
 	csrf    string
+	origin  string
 }
 
 type server struct {
@@ -58,7 +61,7 @@ type server struct {
 	password     passwordHash
 	secure       bool
 	localAlias   string
-	cookieName   string
+	remoteHost   string
 	hashing      chan struct{}
 	mu           sync.Mutex
 	sessions     map[string]session
@@ -67,8 +70,8 @@ type server struct {
 }
 
 func New(cfg Config) (http.Handler, error) {
-	origin, err := url.Parse(cfg.Origin)
-	if err != nil || origin.Hostname() == "" || origin.User != nil || origin.EscapedPath() != "" || origin.RawQuery != "" || origin.ForceQuery || origin.Fragment != "" {
+	origin := parseOrigin(cfg.Origin)
+	if origin == nil {
 		return nil, errors.New("set WILLEM_ORIGIN to the browser origin")
 	}
 	secure := origin.Scheme == "https"
@@ -83,11 +86,7 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.now == nil {
 		cfg.now = time.Now
 	}
-	cookieName := "willem"
-	if secure {
-		cookieName = "__Host-willem"
-	}
-	s := &server{config: cfg, password: password, secure: secure, cookieName: cookieName, hashing: make(chan struct{}, 1), sessions: make(map[string]session)}
+	s := &server{config: cfg, password: password, secure: secure, hashing: make(chan struct{}, 1), sessions: make(map[string]session)}
 	if !secure {
 		var alias string
 		switch host {
@@ -102,6 +101,16 @@ func New(cfg Config) (http.Handler, error) {
 			}
 			s.localAlias = "http://" + alias
 		}
+	}
+	if cfg.RemoteOrigin != "" {
+		remote := parseOrigin(cfg.RemoteOrigin)
+		if secure || remote == nil || remote.Scheme != "https" {
+			return nil, errors.New("set WILLEM_REMOTE_ORIGIN to an HTTPS browser origin alongside a loopback WILLEM_ORIGIN")
+		}
+		if remote.Host == origin.Host || "http://"+remote.Host == s.localAlias {
+			return nil, errors.New("WILLEM_REMOTE_ORIGIN must use a different host or port from the local origin")
+		}
+		s.remoteHost = remote.Host
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -149,16 +158,38 @@ func New(cfg Config) (http.Handler, error) {
 	}), nil
 }
 
-func (s *server) allowedOrigin(r *http.Request) bool {
-	origin := r.Header.Get("Origin")
-	if !s.secure && origin != "http://"+r.Host {
-		return false
+func parseOrigin(value string) *url.URL {
+	origin, err := url.Parse(value)
+	if err != nil || origin.Hostname() == "" || origin.User != nil || origin.EscapedPath() != "" || origin.RawQuery != "" || origin.ForceQuery || strings.Contains(value, "#") {
+		return nil
 	}
-	return origin == s.config.Origin || (s.localAlias != "" && origin == s.localAlias)
+	return origin
+}
+
+func (s *server) requestOrigin(r *http.Request) string {
+	if s.secure {
+		return s.config.Origin
+	}
+	if s.remoteHost != "" && r.Host == s.remoteHost {
+		return s.config.RemoteOrigin
+	}
+	local := "http://" + r.Host
+	if local == s.config.Origin || local == s.localAlias {
+		return local
+	}
+	return ""
+}
+
+func sessionCookieName(origin string) string {
+	if strings.HasPrefix(origin, "https://") {
+		return "__Host-willem"
+	}
+	return "willem"
 }
 
 func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
-	if !s.allowedOrigin(r) {
+	origin := s.requestOrigin(r)
+	if origin == "" || origin != r.Header.Get("Origin") {
 		writeError(w, http.StatusForbidden, "ORIGIN", "This request origin is not allowed.")
 		return
 	}
@@ -192,7 +223,7 @@ func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.failedLogins = 0
-	state := session{expires: now.Add(sessionLifetime), csrf: randomToken()}
+	state := session{expires: now.Add(sessionLifetime), csrf: randomToken(), origin: origin}
 	token := randomToken()
 	s.mu.Lock()
 	for key, existing := range s.sessions {
@@ -200,7 +231,7 @@ func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
 			delete(s.sessions, key)
 		}
 	}
-	if oldCookie, err := r.Cookie(s.cookieName); err == nil {
+	if oldCookie, err := r.Cookie(sessionCookieName(origin)); err == nil && s.sessions[oldCookie.Value].origin == origin {
 		delete(s.sessions, oldCookie.Value)
 	}
 	if len(s.sessions) >= 128 {
@@ -210,14 +241,15 @@ func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
 	}
 	s.sessions[token] = state
 	s.mu.Unlock()
-	s.setCookie(w, token, int(sessionLifetime.Seconds()))
+	setSessionCookie(w, origin, token, int(sessionLifetime.Seconds()))
 	s.writeSession(w, r, state)
 }
 
 func (s *server) requireSession(mutation bool, next func(http.ResponseWriter, *http.Request, session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cookie, err := r.Cookie(s.cookieName)
-		if err != nil {
+		origin := s.requestOrigin(r)
+		cookie, err := r.Cookie(sessionCookieName(origin))
+		if origin == "" || err != nil {
 			writeError(w, http.StatusUnauthorized, "AUTH_REQUIRED", "Sign in to continue.")
 			return
 		}
@@ -228,11 +260,11 @@ func (s *server) requireSession(mutation bool, next func(http.ResponseWriter, *h
 			found = false
 		}
 		s.mu.Unlock()
-		if !found {
+		if !found || state.origin != origin {
 			writeError(w, http.StatusUnauthorized, "AUTH_REQUIRED", "Sign in to continue.")
 			return
 		}
-		if mutation && (!s.allowedOrigin(r) || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-CSRF-Token")), []byte(state.csrf)) != 1) {
+		if mutation && (r.Header.Get("Origin") != origin || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-CSRF-Token")), []byte(state.csrf)) != 1) {
 			writeError(w, http.StatusForbidden, "CSRF", "This request could not be verified.")
 			return
 		}
@@ -240,18 +272,18 @@ func (s *server) requireSession(mutation bool, next func(http.ResponseWriter, *h
 	}
 }
 
-func (s *server) signOut(w http.ResponseWriter, r *http.Request, _ session) {
-	cookie, _ := r.Cookie(s.cookieName)
+func (s *server) signOut(w http.ResponseWriter, r *http.Request, state session) {
+	cookie, _ := r.Cookie(sessionCookieName(state.origin))
 	s.mu.Lock()
 	delete(s.sessions, cookie.Value)
 	s.mu.Unlock()
-	s.setCookie(w, "", -1)
+	setSessionCookie(w, state.origin, "", -1)
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *server) setCookie(w http.ResponseWriter, value string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{Name: s.cookieName, Value: value, Path: "/", MaxAge: maxAge, Secure: s.secure, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+func setSessionCookie(w http.ResponseWriter, origin, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: sessionCookieName(origin), Value: value, Path: "/", MaxAge: maxAge, Secure: strings.HasPrefix(origin, "https://"), HttpOnly: true, SameSite: http.SameSiteLaxMode})
 }
 
 func randomToken() string {

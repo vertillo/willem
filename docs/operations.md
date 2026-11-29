@@ -15,9 +15,11 @@ bash tools/hash-password.sh
 
 Compose usa `willem:local` per impostazione predefinita. Per avviare un'immagine già costruita, imposta `WILLEM_IMAGE` sul suo tag. Per usare lo stesso tag con lo script dell'hash, esporta la variabile nella shell.
 
-Copia l'hash Argon2id in `WILLEM_PASSWORD_HASH='…'`, con gli apici singoli per conservare i caratteri `$`. Per accedere dal computer di Willem, lascia vuoto `WILLEM_ORIGIN` e apri `http://127.0.0.1:1846`. Se cambi `WILLEM_HOST_PORT`, usa quella porta nel browser. Per accedere via proxy, imposta `WILLEM_ORIGIN` sull'origine HTTPS esatta, porta inclusa quando diversa da 443. Avvia con `docker compose config --quiet` e `docker compose up -d --no-build --wait`.
+Copia l'hash Argon2id in `WILLEM_PASSWORD_HASH='…'`, con gli apici singoli per conservare i caratteri `$`. Per accedere dal computer di Willem, lascia vuoto `WILLEM_ORIGIN` e apri `http://127.0.0.1:1846` o `http://localhost:1846`. Se cambi `WILLEM_HOST_PORT`, usa quella porta nel browser.
 
-Compose pubblica il servizio HTTP su `127.0.0.1:1846` per impostazione predefinita. Se usi un ingresso HTTPS, configura il proxy perché inoltri a questa porta e apri l'indirizzo HTTPS anche dal computer di Willem. La sessione HTTPS usa un cookie Secure. In entrambe le modalità le richieste di scrittura verificano origine e token anti-CSRF. Prova `/healthz`, login, una modifica su una copia e **Sign out** dall'origine attiva.
+Per aggiungere l'accesso remoto, imposta `WILLEM_REMOTE_ORIGIN` sull'origine HTTPS esatta, ad esempio `https://willem.example.com`. Includi la porta se diversa da 443. L'origine contiene solo schema, host e porta eventuale. Il proxy deve conservare l'header `Host` del browser e inoltrare a `http://127.0.0.1:1846` o alla porta pubblicata da Compose. Se l'installazione adopera già `WILLEM_ORIGIN` con HTTPS, sposta il valore in `WILLEM_REMOTE_ORIGIN` e lascia vuoto `WILLEM_ORIGIN` per attivare entrambi gli accessi. Per la modalità solo HTTPS, imposta `WILLEM_ORIGIN` e lascia vuoto `WILLEM_REMOTE_ORIGIN`.
+
+Applica la configurazione con `docker compose config --quiet` e `docker compose up -d --no-build --wait`. La sessione HTTPS usa un cookie Secure. Le richieste di scrittura verificano origine e token anti-CSRF. Prova `/healthz`, login, una modifica su una copia e **Sign out** da ciascuna origine configurata.
 
 ## Backup e ripristino
 

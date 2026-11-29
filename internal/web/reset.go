@@ -74,7 +74,7 @@ func (s *server) beginReset(w http.ResponseWriter, r *http.Request, state sessio
 		return
 	}
 	if started {
-		cookie, _ := r.Cookie(s.cookieName)
+		cookie, _ := r.Cookie(sessionCookieName(state.origin))
 		s.mu.Lock()
 		if initiator, ok := s.sessions[cookie.Value]; ok && initiator.csrf == state.csrf {
 			initiator.csrf = randomToken()

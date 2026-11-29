@@ -136,6 +136,7 @@ func run() error {
 	handler, err := web.New(web.Config{
 		Reset:                 resetManager,
 		Origin:                os.Getenv("WILLEM_ORIGIN"),
+		RemoteOrigin:          os.Getenv("WILLEM_REMOTE_ORIGIN"),
 		PasswordHash:          os.Getenv("WILLEM_PASSWORD_HASH"),
 		AllowInsecureLoopback: local || os.Getenv("WILLEM_PUBLISHED_LOOPBACK") == "1",
 		Library:               index,

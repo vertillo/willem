@@ -61,8 +61,12 @@ func TestSessionAndOrigin(t *testing.T) {
 }
 
 func sessionRequest(handler http.Handler, method, origin, csrfToken, password string, cookie *http.Cookie) *httptest.ResponseRecorder {
+	return sessionRequestAt(handler, method, testOrigin, origin, csrfToken, password, cookie)
+}
+
+func sessionRequestAt(handler http.Handler, method, address, origin, csrfToken, password string, cookie *http.Cookie) *httptest.ResponseRecorder {
 	body, _ := json.Marshal(map[string]string{"password": password})
-	req := httptest.NewRequest(method, testOrigin+"/api/session", strings.NewReader(string(body)))
+	req := httptest.NewRequest(method, address+"/api/session", strings.NewReader(string(body)))
 	req.Header.Set("Origin", origin)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-CSRF-Token", csrfToken)
@@ -72,6 +76,55 @@ func sessionRequest(handler http.Handler, method, origin, csrfToken, password st
 	res := httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
 	return res
+}
+
+func TestLocalAndRemoteSessions(t *testing.T) {
+	const local = "http://127.0.0.1:1846"
+	const alias = "http://localhost:1846"
+	const password = "music password"
+	hash, err := HashPassword(password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{Origin: local, RemoteOrigin: testOrigin, AllowInsecureLoopback: true, PasswordHash: hash}
+	handler, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, origin := range []string{local, alias, testOrigin} {
+		t.Run(origin, func(t *testing.T) {
+			login := sessionRequestAt(handler, "POST", origin, origin, "", password, nil)
+			cookies := login.Result().Cookies()
+			if login.Code != 200 || len(cookies) != 1 || cookies[0].Secure != (origin == testOrigin) {
+				t.Fatalf("unexpected login or cookie: %d, %v", login.Code, cookies)
+			}
+			cookie := cookies[0]
+			read := sessionRequestAt(handler, "GET", origin, "", "", "", cookie)
+			var state struct{ CSRFToken string }
+			if read.Code != 200 || json.Unmarshal(read.Body.Bytes(), &state) != nil || state.CSRFToken == "" {
+				t.Fatalf("session read: %d", read.Code)
+			}
+			other := testOrigin
+			if origin == testOrigin {
+				other = local
+			}
+			if res := sessionRequestAt(handler, "DELETE", origin, other, state.CSRFToken, "", cookie); res.Code != 403 {
+				t.Fatalf("cross-origin logout: %d", res.Code)
+			}
+			if res := sessionRequestAt(handler, "DELETE", origin, origin, state.CSRFToken, "", cookie); res.Code != 204 {
+				t.Fatalf("logout: %d", res.Code)
+			}
+		})
+	}
+	if res := sessionRequestAt(handler, "POST", local, testOrigin, "", password, nil); res.Code != 403 {
+		t.Fatalf("remote login on local host: %d", res.Code)
+	}
+	for _, invalid := range []string{"http://willem.example", testOrigin + "/", testOrigin + "?query"} {
+		cfg.RemoteOrigin = invalid
+		if _, err := New(cfg); err == nil {
+			t.Errorf("accepted invalid remote origin %q", invalid)
+		}
+	}
 }
 
 func TestMissingPasswordHash(t *testing.T) {
