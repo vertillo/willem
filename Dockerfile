@@ -32,7 +32,7 @@ RUN mkdir /notices && cp /usr/local/go/LICENSE /usr/local/go/PATENTS /notices/ \
     done
 
 FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
-RUN apk add --no-cache ca-certificates chromaprint=1.5.1-r8 \
+RUN apk add --no-cache ca-certificates chromaprint=1.5.1-r8 'libcrypto3>=3.5.9-r2' 'libssl3>=3.5.9-r2' \
     && addgroup -g 10001 willem \
     && adduser -D -H -u 10001 -G willem willem
 COPY --from=build /out/willem /usr/local/bin/willem

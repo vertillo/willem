@@ -21,6 +21,10 @@ Per aggiungere l'accesso remoto, imposta `WILLEM_REMOTE_ORIGIN` sull'origine HTT
 
 Applica la configurazione con `docker compose config --quiet` e `docker compose up -d --no-build --wait`. La sessione HTTPS usa un cookie Secure. Le richieste di scrittura verificano origine e token anti-CSRF. Prova `/healthz`, login, una modifica su una copia e **Sign out** da ciascuna origine configurata.
 
+## Verifica dell’immagine
+
+La CI esegue Trivy sull’immagine runtime e blocca i riscontri di gravità alta o critica. Il Dockerfile richiede almeno la revisione Alpine `3.5.9-r2` di `libcrypto3` e `libssl3`, che corregge CVE-2026-124709.
+
 ## Backup e ripristino
 
 1. Ferma le nuove lavorazioni. Lascia finire gli upload e gli undo. Per i batch di scrittura, attendi la fine oppure usa **Stop before next file** e attendi uno stato terminale. Se un batch resta sospeso per conflitto, risolvilo o conserva l'intero stato insieme ai due mount audio.
