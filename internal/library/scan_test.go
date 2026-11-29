@@ -100,7 +100,7 @@ func TestScanSkipsSymlinks(t *testing.T) {
 		if err != nil || found != item.exists {
 			t.Fatalf("%s/%s found=%v err=%v", item.root, item.path, found, err)
 		}
-		if found && (track.Format != "WAV" || track.DurationMS != 100 || track.Writable) {
+		if found && (track.Format != "WAV" || track.DurationMS != 100 || !track.Writable) {
 			t.Fatalf("wrong metadata for %s: %+v", item.path, track)
 		}
 	}
@@ -140,6 +140,30 @@ func TestScanIsIncremental(t *testing.T) {
 	}
 	if _, found, err := db.TrackByPath(t.Context(), "inbox", "track.wav"); err != nil || found {
 		t.Fatalf("removed track remains: found=%v err=%v", found, err)
+	}
+}
+
+func TestScanEnablesWAVWritingWithoutInvalidatingDrafts(t *testing.T) {
+	roots, db := testLibrary(t)
+	writeWave(t, filepath.Join(roots.Inbox, "existing.wav"), 800)
+	legacyProbe := func(ctx context.Context, file *os.File) (audio.Metadata, error) {
+		metadata, err := audio.Probe(ctx, file)
+		metadata.Writable = false
+		return metadata, err
+	}
+	if err := library.Scan(t.Context(), roots, db, legacyProbe); err != nil {
+		t.Fatal(err)
+	}
+	before, found, err := db.TrackByPath(t.Context(), "inbox", "existing.wav")
+	if err != nil || !found || before.Writable {
+		t.Fatalf("unexpected pre-upgrade track: %+v %v", before, err)
+	}
+	if err := library.Scan(t.Context(), roots, db, audio.Probe); err != nil {
+		t.Fatal(err)
+	}
+	after, found, err := db.TrackByPath(t.Context(), "inbox", "existing.wav")
+	if err != nil || !found || !after.Writable || after.ID != before.ID || after.Revision != before.Revision {
+		t.Fatalf("capability change invalidated the existing track: %+v %v", after, err)
 	}
 }
 

@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -172,7 +174,8 @@ func scanFile(ctx context.Context, root *os.Root, kind, path string, info fs.Fil
 		return err
 	}
 	stamp := Stamp(info)
-	unchanged := found && track.Stamp == stamp && track.Writable == audio.Writable(track.Format) && track.ProbeError == ""
+	sameStamp := found && track.Stamp == stamp && track.ProbeError == ""
+	unchanged := sameStamp && track.Writable == audio.Writable(track.Format)
 	if unchanged && track.DurationMS > 0 {
 		return writer.Keep(track.ID)
 	}
@@ -222,6 +225,16 @@ func scanFile(ctx context.Context, root *os.Root, kind, path string, info fs.Fil
 			return writer.Keep(track.ID)
 		}
 		track.DurationMS = metadata.DurationMS
+		return writer.Mark(track)
+	}
+	// A new WAV writer can make an indexed file editable without invalidating its draft.
+	if sameStamp && track.Format == "WAV" && probeErr == nil &&
+		maps.EqualFunc(track.Tags, metadata.Tags, slices.Equal[[]string]) && (track.CoverID != "") == metadata.HasCover {
+		if track.Writable == metadata.Writable && metadata.DurationMS <= track.DurationMS {
+			return writer.Keep(track.ID)
+		}
+		track.Writable = metadata.Writable
+		track.DurationMS = max(track.DurationMS, metadata.DurationMS)
 		return writer.Mark(track)
 	}
 	if !found {

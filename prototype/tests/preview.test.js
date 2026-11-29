@@ -20,10 +20,19 @@ test('patterns reject traversal, unknown tokens and path separators',()=>{
 });
 test('missing naming data and unsupported formats are excluded with reasons',()=>{
  const tracks=createDemoLibrary();
+ tracks[6]={...tracks[6],format:'AIFF',path:'/incoming/Unsupported.aiff'};
  const result=preview.buildPreview(tracks,{}, {ids:['track-33','track-07'],pattern});
  assert.deepEqual(result.applicableIds,[]);
  assert.ok(result.items[0].errors.some(e=>e.code==='MISSING_FIELD'));
  assert.ok(result.items[1].errors.some(e=>e.code==='UNSUPPORTED_FORMAT'));
+});
+test('WAV is eligible for editing and retains its extension',()=>{
+ const tracks=createDemoLibrary(),track=tracks[6];
+ const draft=updateDraft(createDraft(track),{field:'title',value:'New WAVE title'});
+ const result=preview.buildPreview(tracks,{[track.id]:draft}, {ids:[track.id],pattern});
+ assert.deepEqual(result.applicableIds,[track.id]);
+ assert.equal(result.items[0].after.tags.title,'New WAVE title');
+ assert.ok(result.items[0].after.path.endsWith('.wav'));
 });
 test('existing destinations and duplicate proposed names block all involved items',()=>{
  const tracks=createDemoLibrary(),one=tracks[0],two=tracks[1];

@@ -16,7 +16,7 @@ import (
 )
 
 func TestReviewCoverIDMatchesAfterMove(t *testing.T) {
-	for _, format := range []string{"mp3", "flac", "m4a"} {
+	for _, format := range []string{"mp3", "flac", "m4a", "wav"} {
 		t.Run(format, func(t *testing.T) { reviewCoverMove(t, format, false, false) })
 	}
 	t.Run("tampered", func(t *testing.T) { reviewCoverMove(t, "flac", true, false) })

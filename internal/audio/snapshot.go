@@ -32,7 +32,7 @@ type Snapshot struct {
 }
 
 func Writable(format string) bool {
-	return format == "MP3" || format == "FLAC" || format == "M4A"
+	return format == "MP3" || format == "FLAC" || format == "M4A" || format == "WAV"
 }
 
 func ReadSnapshot(ctx context.Context, file *os.File) (Snapshot, error) {
@@ -171,6 +171,12 @@ func layout(file *os.File, format string) ([]segment, error) {
 		return nil, ErrPayloadChanged
 	case "M4A":
 		return mp4Layout(file, size)
+	case "WAV":
+		chunks, err := readWAVChunks(file, size)
+		if err != nil {
+			return nil, err
+		}
+		return wavLayout(chunks), nil
 	default:
 		return nil, ErrReadOnly
 	}

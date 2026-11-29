@@ -1,4 +1,5 @@
 import { effectiveTrack, matchNeedsReview } from './editing.js';
+import { audioFormats } from './library.js';
 const tokens=['artist','title','albumartist','album','year','track','disc'];
 const unsafe=/[/\\\u0000-\u001f]/;
 export function validatePattern(pattern) {
@@ -49,7 +50,7 @@ function planItem(track, draft, { pattern, operation, finalizedAt }) {
     after.status = 'processed';
     if (operation === 'move' && finalizedAt) after.finalizedAt = finalizedAt;
   }
-  if (!['MP3','FLAC','M4A'].includes(track.format))
+  if (!audioFormats.includes(track.format))
     error('UNSUPPORTED_FORMAT', track.format + ' writing is not verified in this demo. This file will be excluded.');
   for (const field of ['track','tracktotal','disc','disctotal'])
     if (after.tags[field] !== '' && !/^[1-9]\d*$/.test(String(after.tags[field])))

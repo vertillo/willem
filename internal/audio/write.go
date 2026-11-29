@@ -11,6 +11,8 @@ import (
 	"github.com/tommyo123/mtag/id3v2"
 )
 
+const wavClearedYear = "WILLEM_YEAR_CLEARED"
+
 type Edit struct {
 	Set     map[string][]string `json:"set"`
 	Clear   []string            `json:"clear"`
@@ -20,6 +22,9 @@ type Edit struct {
 
 func Rewrite(ctx context.Context, source, temp *os.File, edit Edit) error {
 	format := FormatForPath(source.Name())
+	if format == "WAV" {
+		return rewriteWAV(ctx, source, temp, edit)
+	}
 	segments, err := layout(source, format)
 	if err != nil {
 		return err
@@ -43,6 +48,16 @@ func Rewrite(ctx context.Context, source, temp *os.File, edit Edit) error {
 		return err
 	}
 	defer parsed.Close()
+	if err = applyEdit(parsed, edit); err != nil {
+		return err
+	}
+	if err = parsed.SaveContext(ctx); err != nil {
+		return err
+	}
+	return verifyPayload(ctx, temp, format, before)
+}
+
+func applyEdit(parsed *mtag.File, edit Edit) error {
 	values := make(map[string][]string, len(edit.Set)+len(edit.Clear))
 	for field, value := range edit.Set {
 		values[field] = value
@@ -50,7 +65,7 @@ func Rewrite(ctx context.Context, source, temp *os.File, edit Edit) error {
 	for _, field := range edit.Clear {
 		values[field] = nil
 	}
-	if err = applyFields(parsed, values); err != nil {
+	if err := applyFields(parsed, values); err != nil {
 		return err
 	}
 	if edit.Cover != nil {
@@ -77,9 +92,10 @@ func Rewrite(ctx context.Context, source, temp *os.File, edit Edit) error {
 			parsed.AddImage(picture)
 		}
 	}
-	if err = parsed.SaveContext(ctx); err != nil {
-		return err
-	}
+	return nil
+}
+
+func verifyPayload(ctx context.Context, temp *os.File, format string, before [32]byte) error {
 	updated, err := layout(temp, format)
 	if err != nil {
 		return err
@@ -107,7 +123,7 @@ func applyFields(file *mtag.File, fields map[string][]string) error {
 		case "artist":
 			file.SetArtist(strings.Join(set, "; "))
 			switch file.Container() {
-			case mtag.ContainerMP3:
+			case mtag.ContainerMP3, mtag.ContainerWAV:
 				if tag := file.ID3v2(); tag != nil {
 					tag.SetText(id3v2.FrameArtist, set...)
 				}
@@ -129,7 +145,7 @@ func applyFields(file *mtag.File, fields map[string][]string) error {
 		case "composer":
 			file.SetComposer(value)
 		case "comment":
-			if file.Container() == mtag.ContainerMP3 {
+			if file.Container() == mtag.ContainerMP3 || file.Container() == mtag.ContainerWAV {
 				file.RemoveCustom("comment")
 				file.RemoveCustom("COMMENT")
 			}
@@ -153,7 +169,8 @@ func applyFields(file *mtag.File, fields map[string][]string) error {
 		}
 	}
 	applyReleaseDate(file, fields)
-	if err := setNumberPair(file.SetTrack, file.Track(), file.TrackTotal(), fields, "track", "tracktotal"); err != nil {
+	track, trackTotal := trackNumbers(file)
+	if err := setNumberPair(file.SetTrack, track, trackTotal, fields, "track", "tracktotal"); err != nil {
 		return err
 	}
 	if err := setNumberPair(file.SetDisc, file.Disc(), file.DiscTotal(), fields, "disc", "disctotal"); err != nil {
@@ -169,7 +186,7 @@ func applyReleaseDate(file *mtag.File, fields map[string][]string) {
 		return
 	}
 	date, year := file.CustomValue("DATE"), releaseYear(file)
-	if !changeDate && file.Container() == mtag.ContainerMP3 && date == "" {
+	if !changeDate && (file.Container() == mtag.ContainerMP3 || file.Container() == mtag.ContainerWAV) && date == "" {
 		if tag := file.ID3v2(); tag != nil && len(tag.Text(id3v2.FrameRecordingTime)) > 4 {
 			date = tag.Text(id3v2.FrameRecordingTime)
 		}
@@ -200,6 +217,19 @@ func applyReleaseDate(file *mtag.File, fields map[string][]string) {
 		return
 	}
 	file.SetYear(year)
+	if tag := file.ID3v2(); file.Container() == mtag.ContainerWAV && tag != nil {
+		if tag.Version == 4 {
+			tag.Remove(id3v2.FrameYear)
+		} else {
+			tag.Remove(id3v2.FrameRecordingTime)
+		}
+		// Keep release and original date frames intact when Willem's Year is cleared.
+		if year == 0 && wavHasAlternateYear(tag) {
+			file.SetCustomValues(wavClearedYear, "1")
+		} else {
+			file.RemoveCustom(wavClearedYear)
+		}
+	}
 	if date == "" {
 		file.RemoveCustom("DATE")
 	} else {
@@ -216,7 +246,25 @@ func releaseYear(file *mtag.File) int {
 		year, _ := strconv.Atoi(date[:min(4, len(date))])
 		return year
 	}
+	if tag := file.ID3v2(); file.Container() == mtag.ContainerWAV && tag != nil &&
+		tag.Text(id3v2.FrameRecordingTime) == "" && tag.Text(id3v2.FrameYear) == "" &&
+		(!wavHasAlternateYear(tag) || file.CustomValue(wavClearedYear) == "1") {
+		return 0
+	}
 	return file.Year()
+}
+
+func wavHasAlternateYear(tag *id3v2.Tag) bool {
+	return tag.Text(id3v2.FrameReleaseTime) != "" ||
+		tag.Text(id3v2.FrameOriginalTime) != "" ||
+		tag.Text(id3v2.FrameOriginalYear) != ""
+}
+
+func trackNumbers(file *mtag.File) (int, int) {
+	if tag := file.ID3v2(); file.Container() == mtag.ContainerWAV && tag != nil && tag.Text(id3v2.FrameTrack) == "" {
+		return 0, 0
+	}
+	return file.Track(), file.TrackTotal()
 }
 
 func setNumberPair(set func(int, int), index, total int, fields map[string][]string, key, totalKey string) error {

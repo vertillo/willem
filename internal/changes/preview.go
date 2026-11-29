@@ -182,7 +182,11 @@ func BuildItem(before library.Track, draft library.Draft, operation, pattern, fi
 	if before.ProbeError != "" {
 		item.issue("UNREADABLE_FILE", before.ProbeError)
 	} else if !before.Writable {
-		item.issue("UNSUPPORTED_FORMAT", "This file is read-only.")
+		if audio.FormatForPath(before.RelativePath) == "WAV" {
+			item.issue("UNSUPPORTED_FORMAT", "This WAV file could not be opened for safe RIFF/WAVE tagging.")
+		} else {
+			item.issue("UNSUPPORTED_FORMAT", "This file is read-only.")
+		}
 	}
 	if cover := draft.CatalogCover; cover != nil && cover.ID == "" {
 		if cover.Error != "" {
