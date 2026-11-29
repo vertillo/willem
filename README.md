@@ -36,6 +36,8 @@ Il controllo deve restituire `{"status":"ok"}`. Apri [Willem in locale](http://l
 
 ## Avvio del prototipo
 
+Usa Node.js 26 LTS per eseguire il prototipo. La build Docker fissa Node.js 26.13.1.
+
 ```sh
 cd prototype
 npm ci

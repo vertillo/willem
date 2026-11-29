@@ -4,6 +4,8 @@ A music library prototype for finding and editing metadata, reviewing proposed c
 
 ## Run locally
 
+Use Node.js 26 LTS. The Docker build pins Node.js 26.13.1.
+
 ```sh
 cd prototype
 npm ci

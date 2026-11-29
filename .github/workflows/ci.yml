@@ -11,7 +11,7 @@ jobs:
     outputs:
       release_sha: ${{ steps.version.outputs.sha }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Validate release tag
@@ -47,10 +47,10 @@ jobs:
           docker save -o /tmp/willem.tar willem:local
           docker run --rm -v /tmp/willem.tar:/willem.tar:ro aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --input /willem.tar
       - name: Audit JavaScript dependencies
-        run: docker run --rm -v "${PWD}/prototype:/work" -w /work node:22.23.1-alpine@sha256:16e22a550f3863206a3f701448c45f7912c6896a62de43add43bb9c86130c3e2 npm audit --audit-level=high
+        run: docker run --rm -v "${PWD}/prototype:/work" -w /work node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 npm audit --audit-level=high
       - name: Transfer the verified image to the release job
         if: steps.version.outputs.sha != ''
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: willem-runtime
           path: /tmp/willem.tar
@@ -69,10 +69,10 @@ jobs:
       contents: write
       packages: write
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: willem-runtime
           path: ${{ runner.temp }}
