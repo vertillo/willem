@@ -20,6 +20,7 @@ type Job struct {
 	ID              string `json:"id"`
 	Kind            string `json:"kind"`
 	ScanRoot        string `json:"scanRoot,omitempty"`
+	Automatic       bool   `json:"automatic,omitempty"`
 	Status          string `json:"status"`
 	Completed       int    `json:"completed"`
 	Total           int    `json:"total"`
@@ -28,7 +29,7 @@ type Job struct {
 }
 
 type Store interface {
-	CreateJob(context.Context, string, string) (Job, error)
+	CreateJob(context.Context, string, string, bool) (Job, error)
 	Job(context.Context, string) (Job, error)
 	ActiveJobs(context.Context) ([]Job, error)
 	SetJobStatus(context.Context, string, string, string) error
@@ -68,7 +69,7 @@ func (m *Manager) StartScan(ctx context.Context, root string) (Job, error) {
 			return job, nil
 		}
 	}
-	job, err := m.db.CreateJob(ctx, "scan", root)
+	job, err := m.db.CreateJob(ctx, "scan", root, false)
 	if err == nil {
 		m.launch(job, "")
 	}
@@ -98,7 +99,7 @@ func (m *Manager) StartInitialScan(ctx context.Context) (Job, error) {
 		}
 	}
 	if full.ID == "" {
-		full, err = m.db.CreateJob(ctx, "scan", "")
+		full, err = m.db.CreateJob(ctx, "scan", "", true)
 		if err != nil {
 			return Job{}, err
 		}

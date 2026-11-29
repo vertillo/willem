@@ -17,7 +17,7 @@ func TestNotificationRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	job, err := db.CreateJob(t.Context(), "scan", "inbox")
+	job, err := db.CreateJob(t.Context(), "scan", "inbox", false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -19,7 +19,7 @@ func TestJobSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	job, err := db.CreateJob(t.Context(), "scan", "inbox")
+	job, err := db.CreateJob(t.Context(), "scan", "inbox", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestCancelHasPersistentState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	job, err := db.CreateJob(t.Context(), "scan", "")
+	job, err := db.CreateJob(t.Context(), "scan", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,8 +112,8 @@ func TestStartupScanWaitsForFileRecovery(t *testing.T) {
 	waitStatus(t, db, job.ID, "complete")
 	manager.Wait()
 	inbox, err = db.Notifications(t.Context(), 0, 10)
-	if err != nil || len(inbox.Items) != 1 || inbox.Items[0].JobID != job.ID {
-		t.Fatalf("final notification: %+v %v", inbox, err)
+	if err != nil || len(inbox.Items) != 0 {
+		t.Fatalf("automatic success left a notification: %+v %v", inbox, err)
 	}
 }
 
@@ -140,7 +140,7 @@ func TestStartupScanFinishesPreviousScopeAndScansBothRoots(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	scoped, err := db.CreateJob(t.Context(), "scan", "inbox")
+	scoped, err := db.CreateJob(t.Context(), "scan", "inbox", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,6 +158,10 @@ func TestStartupScanFinishesPreviousScopeAndScansBothRoots(t *testing.T) {
 		t.Fatalf("scan roots=%q job=%+v", scanned, full)
 	}
 	waitStatus(t, db, full.ID, "complete")
+	inbox, err := db.Notifications(t.Context(), 0, 10)
+	if err != nil || len(inbox.Items) != 1 || inbox.Items[0].JobID != scoped.ID {
+		t.Fatalf("want only the resumed manual success: %+v, %v", inbox, err)
+	}
 }
 
 func TestScanWaitingCancellationAndReadError(t *testing.T) {
@@ -189,4 +193,8 @@ func TestScanWaitingCancellationAndReadError(t *testing.T) {
 	}
 	failed.Wait()
 	waitStatus(t, db, job.ID, "failed")
+	inbox, err := db.Notifications(t.Context(), 0, 10)
+	if err != nil || len(inbox.Items) != 2 || inbox.Items[0].JobID != job.ID || inbox.Items[0].Status != "failed" {
+		t.Fatalf("automatic failure was lost: %+v, %v", inbox, err)
+	}
 }

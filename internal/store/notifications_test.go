@@ -20,7 +20,7 @@ func TestNotificationTerminalTransitions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := db.db.ExecContext(ctx, "DROP TRIGGER IF EXISTS notify_terminal_job; DROP TABLE IF EXISTS notifications; DROP TABLE IF EXISTS notification_reads; DROP TABLE IF EXISTS workspace_reset; PRAGMA user_version=12"); err != nil {
+	if _, err := db.db.ExecContext(ctx, "DROP TRIGGER IF EXISTS notify_terminal_job; DROP TABLE IF EXISTS notifications; DROP TABLE IF EXISTS notification_reads; DROP TABLE IF EXISTS workspace_reset; ALTER TABLE jobs DROP COLUMN automatic; PRAGMA user_version=12"); err != nil {
 		t.Fatal(err)
 	}
 	exec("INSERT INTO jobs(id,kind,status,created_at) VALUES('old','scan','complete',0)")
@@ -98,7 +98,7 @@ func TestNotificationReadThrough(t *testing.T) {
 	defer db.Close()
 	finish := func() {
 		t.Helper()
-		job, err := db.CreateJob(ctx, "scan", "inbox")
+		job, err := db.CreateJob(ctx, "scan", "inbox", false)
 		if err != nil {
 			t.Fatal(err)
 		}

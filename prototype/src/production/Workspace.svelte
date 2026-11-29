@@ -214,7 +214,7 @@
         if (!['queued', 'running', 'paused'].includes(job.status)) {
           if (job.kind === 'scan') {
             if (job.status === 'failed') error = job.message || 'The library could not be scanned.';
-            else showToast(job.message || 'Scan finished.');
+            else if (!job.automatic || job.status !== 'complete') showToast(job.message || 'Scan finished.');
           }
           void refreshNotificationBadge();
           revision++;
