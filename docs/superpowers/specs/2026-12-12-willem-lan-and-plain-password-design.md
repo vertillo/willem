@@ -49,6 +49,16 @@ Per la password:
 - Dopo l'implementazione: accettati anche gli indirizzi Tailscale (100.64.0.0/10), sia come host sia come client. Gli IPv6 di Tailscale rientrano già in fc00::/7.
 - Dopo la revisione: l'indirizzo del client deve essere privato, Tailscale o di loopback, non solo l'host richiesto.
 
+## Nomi Tailscale (aggiunta del 2026-12-12)
+
+Intento: aprire Willem con `http://minipc:1846` dai dispositivi collegati via Tailscale, come l'utente fa di solito.
+
+- Oltre agli IP, in HTTP sono accettati come host i nomi senza punti (`minipc`) e quelli che finiscono in `.ts.net` (`minipc.<tailnet>.ts.net`), senza distinzione tra maiuscole e minuscole, sulla porta pubblicata.
+- Il client deve comunque avere un indirizzo privato, Tailscale o di loopback.
+- Esclusi gli altri nomi (`minipc.lan`, `minipc.local`, domini pubblici): un sito esterno potrebbe puntarli sull'IP del server e tentare password, bloccando il login per il limite di 5 tentativi al minuto.
+
+Approcci considerati: (A) solo nomi senza punti e `.ts.net`, scelto; (B) qualunque nome da client privato, scartato per il rischio descritto sopra; una variabile con l'elenco dei nomi, scartata perché l'utente vuole una sola variabile, quella per l'endpoint pubblico.
+
 ## Lasciato a chi implementa
 
 - Dove leggere `WILLEM_PASSWORD`: in `cmd/willem/main.go` prima di `web.New`, oppure in `web.Config`.

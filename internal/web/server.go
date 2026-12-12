@@ -191,8 +191,8 @@ func (s *server) requestOrigin(r *http.Request) string {
 	if local == s.config.Origin || local == s.localAlias {
 		return local
 	}
-	// LAN devices reach the published port by the server's private IP address.
-	if host, port, err := net.SplitHostPort(r.Host); err == nil && port == s.localPort && privateAddress(host) {
+	// LAN and Tailscale devices reach the published port by private IP or local name.
+	if host, port, err := net.SplitHostPort(r.Host); err == nil && port == s.localPort && (privateAddress(host) || localName(host)) {
 		if client, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && (privateAddress(client) || net.ParseIP(client).IsLoopback()) {
 			return local
 		}
@@ -206,6 +206,12 @@ var tailnet = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)
 func privateAddress(host string) bool {
 	ip := net.ParseIP(host)
 	return ip != nil && (ip.IsPrivate() || tailnet.Contains(ip))
+}
+
+// localName accepts names a public site cannot own: single-label names and Tailscale MagicDNS names.
+func localName(host string) bool {
+	host = strings.ToLower(host)
+	return host != "" && net.ParseIP(host) == nil && (!strings.Contains(host, ".") || strings.HasSuffix(host, ".ts.net"))
 }
 
 func sessionCookieName(origin string) string {

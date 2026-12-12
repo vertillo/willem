@@ -152,6 +152,19 @@ func TestLANSessions(t *testing.T) {
 	if res := sessionRequestAt(tailnet, "POST", "http://100.115.70.56:1846", "http://100.115.70.56:1846", "", password, nil); res.Code != 200 {
 		t.Errorf("Tailscale login: %d", res.Code)
 	}
+	for _, origin := range []string{"http://minipc:1846", "http://minipc.tail1234.ts.net:1846", "http://MiniPC:1846"} {
+		if res := sessionRequestAt(tailnet, "POST", origin, origin, "", password, nil); res.Code != 200 {
+			t.Errorf("Tailscale name %s: %d", origin, res.Code)
+		}
+	}
+	for _, origin := range []string{"http://minipc.example.com:1846", "http://ts.net.example.com:1846", "http://evilts.net:1846", "http://minipc.lan:1846", "http://:1846"} {
+		if res := sessionRequestAt(tailnet, "POST", origin, origin, "", password, nil); res.Code != 403 {
+			t.Errorf("accepted domain %s: %d", origin, res.Code)
+		}
+	}
+	if res := sessionRequestAt(lanClient("203.0.113.5:40000")(server), "POST", "http://minipc:1846", "http://minipc:1846", "", password, nil); res.Code != 403 {
+		t.Errorf("public client with Tailscale name: %d", res.Code)
+	}
 	spoofed := lanClient("203.0.113.5:40000")
 	if res := sessionRequestAt(spoofed(server), "POST", "http://192.168.1.20:1846", "http://192.168.1.20:1846", "", password, nil); res.Code != 403 {
 		t.Errorf("public client with LAN Host header: %d", res.Code)
