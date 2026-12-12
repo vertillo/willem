@@ -61,6 +61,7 @@ type server struct {
 	password     passwordHash
 	secure       bool
 	localAlias   string
+	localPort    string
 	remoteHost   string
 	hashing      chan struct{}
 	mu           sync.Mutex
@@ -88,6 +89,7 @@ func New(cfg Config) (http.Handler, error) {
 	}
 	s := &server{config: cfg, password: password, secure: secure, hashing: make(chan struct{}, 1), sessions: make(map[string]session)}
 	if !secure {
+		s.localPort = origin.Port()
 		var alias string
 		switch host {
 		case "127.0.0.1":
@@ -176,6 +178,12 @@ func (s *server) requestOrigin(r *http.Request) string {
 	local := "http://" + r.Host
 	if local == s.config.Origin || local == s.localAlias {
 		return local
+	}
+	// LAN devices reach the published port by the server's private IP address.
+	if host, port, err := net.SplitHostPort(r.Host); err == nil && port == s.localPort {
+		if ip := net.ParseIP(host); ip != nil && ip.IsPrivate() {
+			return local
+		}
 	}
 	return ""
 }

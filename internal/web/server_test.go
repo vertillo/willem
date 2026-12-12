@@ -127,6 +127,40 @@ func TestLocalAndRemoteSessions(t *testing.T) {
 	}
 }
 
+func TestLANSessions(t *testing.T) {
+	const password = "music password"
+	hash, err := HashPassword(password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := New(Config{Origin: "http://127.0.0.1:1846", RemoteOrigin: testOrigin, AllowInsecureLoopback: true, PasswordHash: hash})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, origin := range []string{"http://192.168.1.20:1846", "http://10.0.0.7:1846", "http://[fd00::5]:1846"} {
+		login := sessionRequestAt(handler, "POST", origin, origin, "", password, nil)
+		cookies := login.Result().Cookies()
+		if login.Code != 200 || len(cookies) != 1 || cookies[0].Secure {
+			t.Errorf("LAN login %s: %d, %v", origin, login.Code, cookies)
+		}
+	}
+	if res := sessionRequestAt(handler, "POST", "http://192.168.1.20:1846", "http://192.168.1.30:1846", "", password, nil); res.Code != 403 {
+		t.Errorf("cross-device origin: %d", res.Code)
+	}
+	for _, origin := range []string{"http://203.0.113.9:1846", "http://willem.lan:1846", "http://192.168.1.20:8080"} {
+		if res := sessionRequestAt(handler, "POST", origin, origin, "", password, nil); res.Code != 403 {
+			t.Errorf("accepted %s: %d", origin, res.Code)
+		}
+	}
+	secure, err := New(Config{Origin: testOrigin, PasswordHash: hash})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := sessionRequestAt(secure, "POST", "http://192.168.1.20:1846", "http://192.168.1.20:1846", "", password, nil); res.Code != 403 {
+		t.Errorf("HTTPS-only mode accepted LAN origin: %d", res.Code)
+	}
+}
+
 func TestMissingPasswordHash(t *testing.T) {
 	if _, err := New(Config{Origin: testOrigin}); err == nil {
 		t.Fatal("accepted missing password hash")
