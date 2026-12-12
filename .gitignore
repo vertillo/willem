@@ -9,3 +9,4 @@ prototype/dist/
 /.env
 /internal/web/dist/*
 !/internal/web/dist/.gitkeep
+/.claude/settings.local.json
