@@ -45,7 +45,7 @@ docker compose up -d --no-build --wait
 
 La build del frontend e l’audit npm usano la stessa immagine Node.js 26.13.1 LTS, fissata per digest. Le action JavaScript di GitHub dichiarano il runtime Node.js 24 gestito dal runner.
 
-I tag Git numerici nel formato `MAJOR.MINOR.PATCH` avviano il workflow di rilascio. Dopo build, smoke test, ripristino e audit, il workflow pubblica su GHCR l’immagine collaudata e genera le note di rilascio. I push ordinari e le pull request eseguono la CI. La CI esegue Trivy sull’immagine runtime e blocca i riscontri di gravità alta o critica. Il Dockerfile richiede almeno la revisione Alpine `3.5.9-r2` di `libcrypto3` e `libssl3`, che corregge CVE-2026-124709.
+I tag Git numerici nel formato `MAJOR.MINOR.PATCH` avviano il workflow di rilascio. Dopo build, smoke test, ripristino e audit, il workflow pubblica su GHCR l’immagine collaudata e genera le note di rilascio. I push ordinari e le pull request eseguono la CI. La CI esegue Trivy sull’immagine runtime e blocca i riscontri di gravità alta o critica. Il Dockerfile richiede almeno la revisione Alpine `3.5.9-r2` di `libcrypto3` e `libssl3`, che corregge CVE-2026-124709, e la revisione `1.37.0-r21` di `busybox`, `busybox-binsh` e `ssl_client`, che corregge CVE-2026-140044. Il binario Go è compilato con Go 1.27.5, che corregge GO-2026-7038, GO-2026-7049, GO-2026-7051 e GO-2026-7052.
 
 ## Backup e ripristino
 

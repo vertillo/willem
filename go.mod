@@ -1,6 +1,6 @@
 module willem
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/PloyBox/go-lap v0.1.0
