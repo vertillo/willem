@@ -133,10 +133,11 @@ func TestLANSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := New(Config{Origin: "http://127.0.0.1:1846", RemoteOrigin: testOrigin, AllowInsecureLoopback: true, PasswordHash: hash})
+	server, err := New(Config{Origin: "http://127.0.0.1:1846", RemoteOrigin: testOrigin, AllowInsecureLoopback: true, PasswordHash: hash})
 	if err != nil {
 		t.Fatal(err)
 	}
+	handler := lanClient("192.168.1.50:40000")(server)
 	for _, origin := range []string{"http://192.168.1.20:1846", "http://10.0.0.7:1846", "http://[fd00::5]:1846"} {
 		login := sessionRequestAt(handler, "POST", origin, origin, "", password, nil)
 		cookies := login.Result().Cookies()
@@ -146,6 +147,10 @@ func TestLANSessions(t *testing.T) {
 	}
 	if res := sessionRequestAt(handler, "POST", "http://192.168.1.20:1846", "http://192.168.1.30:1846", "", password, nil); res.Code != 403 {
 		t.Errorf("cross-device origin: %d", res.Code)
+	}
+	spoofed := lanClient("203.0.113.5:40000")
+	if res := sessionRequestAt(spoofed(server), "POST", "http://192.168.1.20:1846", "http://192.168.1.20:1846", "", password, nil); res.Code != 403 {
+		t.Errorf("public client with LAN Host header: %d", res.Code)
 	}
 	for _, origin := range []string{"http://203.0.113.9:1846", "http://willem.lan:1846", "http://192.168.1.20:8080"} {
 		if res := sessionRequestAt(handler, "POST", origin, origin, "", password, nil); res.Code != 403 {
@@ -158,6 +163,16 @@ func TestLANSessions(t *testing.T) {
 	}
 	if res := sessionRequestAt(secure, "POST", "http://192.168.1.20:1846", "http://192.168.1.20:1846", "", password, nil); res.Code != 403 {
 		t.Errorf("HTTPS-only mode accepted LAN origin: %d", res.Code)
+	}
+}
+
+// lanClient makes requests appear to come from the given client address.
+func lanClient(remote string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r.RemoteAddr = remote
+			next.ServeHTTP(w, r)
+		})
 	}
 }
 

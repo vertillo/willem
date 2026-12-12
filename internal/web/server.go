@@ -192,12 +192,17 @@ func (s *server) requestOrigin(r *http.Request) string {
 		return local
 	}
 	// LAN devices reach the published port by the server's private IP address.
-	if host, port, err := net.SplitHostPort(r.Host); err == nil && port == s.localPort {
-		if ip := net.ParseIP(host); ip != nil && ip.IsPrivate() {
+	if host, port, err := net.SplitHostPort(r.Host); err == nil && port == s.localPort && privateAddress(host) {
+		if client, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && (privateAddress(client) || net.ParseIP(client).IsLoopback()) {
 			return local
 		}
 	}
 	return ""
+}
+
+func privateAddress(host string) bool {
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsPrivate()
 }
 
 func sessionCookieName(origin string) string {
