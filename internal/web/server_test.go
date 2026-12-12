@@ -148,6 +148,10 @@ func TestLANSessions(t *testing.T) {
 	if res := sessionRequestAt(handler, "POST", "http://192.168.1.20:1846", "http://192.168.1.30:1846", "", password, nil); res.Code != 403 {
 		t.Errorf("cross-device origin: %d", res.Code)
 	}
+	tailnet := lanClient("100.101.102.103:40000")(server)
+	if res := sessionRequestAt(tailnet, "POST", "http://100.115.70.56:1846", "http://100.115.70.56:1846", "", password, nil); res.Code != 200 {
+		t.Errorf("Tailscale login: %d", res.Code)
+	}
 	spoofed := lanClient("203.0.113.5:40000")
 	if res := sessionRequestAt(spoofed(server), "POST", "http://192.168.1.20:1846", "http://192.168.1.20:1846", "", password, nil); res.Code != 403 {
 		t.Errorf("public client with LAN Host header: %d", res.Code)

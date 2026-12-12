@@ -200,9 +200,12 @@ func (s *server) requestOrigin(r *http.Request) string {
 	return ""
 }
 
+// tailnet is the 100.64.0.0/10 range Tailscale assigns to its devices.
+var tailnet = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
+
 func privateAddress(host string) bool {
 	ip := net.ParseIP(host)
-	return ip != nil && ip.IsPrivate()
+	return ip != nil && (ip.IsPrivate() || tailnet.Contains(ip))
 }
 
 func sessionCookieName(origin string) string {

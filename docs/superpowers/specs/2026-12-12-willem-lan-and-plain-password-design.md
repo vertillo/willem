@@ -46,6 +46,8 @@ Per la password:
 - La LAN usa l'IP, senza variabili nuove.
 - `WILLEM_PASSWORD` in chiaro è ammessa ovunque.
 - Lightpanda: nessuna modifica.
+- Dopo l'implementazione: accettati anche gli indirizzi Tailscale (100.64.0.0/10), sia come host sia come client. Gli IPv6 di Tailscale rientrano già in fc00::/7.
+- Dopo la revisione: l'indirizzo del client deve essere privato, Tailscale o di loopback, non solo l'host richiesto.
 
 ## Lasciato a chi implementa
 

@@ -22,7 +22,7 @@ docker compose up -d --no-build --wait
 curl -fsS http://127.0.0.1:1846/healthz
 ```
 
-Il controllo deve restituire `{"status":"ok"}`. Apri [Willem in locale](http://localhost:1846) oppure usa `http://127.0.0.1:1846`. Dagli altri dispositivi della rete locale usa l’IP privato del server, ad esempio `http://192.168.1.20:1846`. Da remoto apri l’indirizzo HTTPS impostato in `WILLEM_REMOTE_ORIGIN`. Accedi con la password scelta. Per fermare Willem usa `docker compose stop`. Per la configurazione del proxy, il backup e il ripristino consulta la [guida operativa](docs/operations.md).
+Il controllo deve restituire `{"status":"ok"}`. Apri [Willem in locale](http://localhost:1846) oppure usa `http://127.0.0.1:1846`. Dagli altri dispositivi della rete locale o di Tailscale usa l’IP del server su quella rete, ad esempio `http://192.168.1.20:1846`. Da remoto apri l’indirizzo HTTPS impostato in `WILLEM_REMOTE_ORIGIN`. Accedi con la password scelta. Per fermare Willem usa `docker compose stop`. Per la configurazione del proxy, il backup e il ripristino consulta la [guida operativa](docs/operations.md).
 
 ## Uso di Willem
 
