@@ -6,7 +6,7 @@ Usa Docker con Compose. Le indicazioni per macOS sono nel [README](../README.md)
 
 Crea `.env` dalla [configurazione di esempio](../.env.example) se il file non esiste. Se hai già configurato le chiavi, aggiungi le variabili mancanti al file esistente. Limita l'accesso con `chmod 600 .env`. Imposta i percorsi assoluti `INBOX_DIR`, `MUSIC_LIBRARY_DIR` e `WILLEM_DATA_DIR`. I campi provider sono facoltativi e sono descritti nel [README](../README.md).
 
-Costruisci l'immagine dalla repo e genera l'hash della password.
+Costruisci l'immagine dalla repo. Se preferisci configurare l'hash invece della password in chiaro, generalo con lo script.
 
 ```bash
 docker compose build
@@ -15,11 +15,13 @@ bash tools/hash-password.sh
 
 Compose usa `willem:local` per impostazione predefinita. Per avviare un'immagine già costruita, imposta `WILLEM_IMAGE` sul suo riferimento. Per usare lo stesso riferimento con lo script dell'hash, esporta la variabile nella shell.
 
-Copia l'hash Argon2id in `WILLEM_PASSWORD_HASH='…'`, con gli apici singoli per conservare i caratteri `$`. Per accedere dal computer di Willem, lascia vuoto `WILLEM_ORIGIN` e apri `http://127.0.0.1:1846` o `http://localhost:1846`. Se cambi `WILLEM_HOST_PORT`, usa quella porta nel browser.
+Imposta la password in `WILLEM_PASSWORD`, da 12 a 1024 byte; all'avvio Willem ne calcola l'hash in memoria. In alternativa copia l'hash Argon2id in `WILLEM_PASSWORD_HASH='…'`, con gli apici singoli per conservare i caratteri `$`. Se imposti entrambe le variabili, l'avvio fallisce. Per accedere dal computer di Willem, lascia vuoto `WILLEM_ORIGIN` e apri `http://127.0.0.1:1846` o `http://localhost:1846`. Se cambi `WILLEM_HOST_PORT`, usa quella porta nel browser.
 
 Compose pubblica la porta su tutte le interfacce. Dagli altri dispositivi della rete locale apri `http://<IP privato del server>:1846`, ad esempio `http://192.168.1.20:1846`, senza altre impostazioni. Willem accetta in HTTP solo localhost e gli indirizzi IP privati (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7) sulla porta pubblicata. In LAN password e cookie di sessione viaggiano in chiaro. Se il server ha anche un indirizzo pubblico, blocca la porta per le reti esterne nella catena `DOCKER-USER` di iptables: le porte pubblicate da Docker non rispettano le regole di ufw.
 
 Per aggiungere l'accesso remoto, imposta `WILLEM_REMOTE_ORIGIN` sull'origine HTTPS esatta, ad esempio `https://willem.example.com`. Includi la porta se diversa da 443. L'origine contiene solo schema, host e porta eventuale. Il proxy deve conservare l'header `Host` del browser e inoltrare a `http://127.0.0.1:1846` o alla porta pubblicata da Compose. Se l'installazione adopera già `WILLEM_ORIGIN` con HTTPS, sposta il valore in `WILLEM_REMOTE_ORIGIN` e lascia vuoto `WILLEM_ORIGIN` per attivare entrambi gli accessi. Per la modalità solo HTTPS, imposta `WILLEM_ORIGIN` e lascia vuoto `WILLEM_REMOTE_ORIGIN`.
+
+Senza `.env`, Compose legge le stesse variabili dall'ambiente. Con Infisical avvia Willem con `infisical run -- docker compose up -d --no-build --wait`.
 
 Applica la configurazione con `docker compose config --quiet` e `docker compose up -d --no-build --wait`. La sessione HTTPS usa un cookie Secure. Le richieste di scrittura verificano origine e token anti-CSRF. Prova `/healthz`, login, una modifica su una copia e **Sign out** da ciascuna origine configurata.
 
@@ -52,7 +54,7 @@ I tag Git numerici nel formato `MAJOR.MINOR.PATCH` avviano il workflow di rilasc
 3. Copia l'intera directory di stato preservando proprietario e permessi. Include `willem.db`, eventuali file SQLite WAL/SHM, `undo/` e `covers/`. Conserva configurazione e versione dell'immagine con accesso ristretto. Esegui il backup separato di Inbox e Music library nello stesso intervallo di arresto. Gli snapshot di undo contengono metadati e copertine.
 4. Su una copia del backup di stato, verifica `sqlite3 willem.db 'PRAGMA integrity_check; PRAGMA foreign_key_check; PRAGMA user_version;'`. Attendi `ok`, nessuna riga di violazione e la revisione dello schema. Confronta conteggi e inventario con il backup audio.
 5. Per aggiornare, testa la nuova immagine e la migrazione con copie del backup. Se costruisci dalla repo, esegui `docker compose build`. Se usi un rilascio, aggiorna `WILLEM_IMAGE` al digest dalle note e scaricalo con `docker compose pull willem`. Avvia con `docker compose up -d --no-build --wait`. Per tornare alla versione precedente, ferma il servizio, conserva una copia dello stato aggiornato e ripristina su directory separate lo stato **e l'audio dello stesso backup**. Imposta nel file di configurazione i tre percorsi ripristinati e il riferimento dell’immagine precedente. Dopo l'avvio verifica login, indice, bozze e storico. Prova undo su una copia.
-6. Per ruotare password o chiavi aggiorna `.env` e ricrea il servizio con `docker compose up -d --force-recreate --wait`. I riavvii invalidano le sessioni esistenti.
+6. Per ruotare password o chiavi aggiorna `.env` o i segreti in Infisical e ricrea il servizio con `docker compose up -d --force-recreate --wait`, preceduto da `infisical run --` se usi Infisical. I riavvii invalidano le sessioni esistenti.
 
 `bash tests/release/restore.sh` esercita questa procedura su volumi usa e getta e confronta l'audio ripristinato byte per byte.
 

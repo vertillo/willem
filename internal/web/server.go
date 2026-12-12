@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"mime"
@@ -36,6 +37,7 @@ type Config struct {
 	Covers                audio.CoverStore
 	Origin                string
 	RemoteOrigin          string
+	Password              string
 	PasswordHash          string
 	AllowInsecureLoopback bool
 	Library               LibraryStore
@@ -79,6 +81,16 @@ func New(cfg Config) (http.Handler, error) {
 	host := origin.Hostname()
 	if !secure && !(origin.Scheme == "http" && cfg.AllowInsecureLoopback && (host == "localhost" || net.ParseIP(host).IsLoopback())) {
 		return nil, errors.New("WILLEM_ORIGIN must use HTTPS or explicit loopback development mode")
+	}
+	if cfg.Password != "" {
+		if cfg.PasswordHash != "" {
+			return nil, errors.New("set either WILLEM_PASSWORD or WILLEM_PASSWORD_HASH, not both")
+		}
+		hash, err := HashPassword(cfg.Password)
+		if err != nil {
+			return nil, fmt.Errorf("WILLEM_PASSWORD: %w", err)
+		}
+		cfg.PasswordHash = hash
 	}
 	password, err := parsePasswordHash(cfg.PasswordHash)
 	if err != nil {

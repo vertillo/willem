@@ -13,7 +13,7 @@ Esegui i comandi dalla radice del progetto con Docker e il plugin Compose. Per i
 
    Su macOS con Docker Desktop puoi creare le directory con `mkdir -p .local/willem/{inbox,music,state}` e usare i loro percorsi assoluti al posto dei percorsi di esempio sotto `/srv`. Imposta `WILLEM_UID` e `WILLEM_GID` ai valori restituiti da `id -u` e `id -g`.
 
-3. Esegui `docker compose build` per costruire Willem dalla repo. Genera l’hash della password con `bash tools/hash-password.sh` e inseriscilo in `WILLEM_PASSWORD_HASH` tra apici singoli.
+3. Esegui `docker compose build` per costruire Willem dalla repo. Imposta la password in chiaro in `WILLEM_PASSWORD`, da 12 a 1024 byte. In alternativa genera l’hash con `bash tools/hash-password.sh` e inseriscilo in `WILLEM_PASSWORD_HASH` tra apici singoli. Se imposti entrambe le variabili, Willem non si avvia.
 4. Lascia vuoto `WILLEM_ORIGIN` per usare l’accesso locale e da LAN. Per aggiungere l’accesso remoto, imposta `WILLEM_REMOTE_ORIGIN` sull’origine HTTPS esatta (senza slash finale) e configura il proxy perché conservi l’header `Host` e inoltri a `http://127.0.0.1:1846`.
 
 ```sh

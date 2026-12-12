@@ -137,6 +137,7 @@ func run() error {
 		Reset:                 resetManager,
 		Origin:                os.Getenv("WILLEM_ORIGIN"),
 		RemoteOrigin:          os.Getenv("WILLEM_REMOTE_ORIGIN"),
+		Password:              os.Getenv("WILLEM_PASSWORD"),
 		PasswordHash:          os.Getenv("WILLEM_PASSWORD_HASH"),
 		AllowInsecureLoopback: local || os.Getenv("WILLEM_PUBLISHED_LOOPBACK") == "1",
 		Library:               index,

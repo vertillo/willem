@@ -161,6 +161,29 @@ func TestLANSessions(t *testing.T) {
 	}
 }
 
+func TestPlainPassword(t *testing.T) {
+	handler, err := New(Config{Origin: testOrigin, Password: "music password"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := sessionRequest(handler, "POST", testOrigin, "", "music password", nil); res.Code != 200 {
+		t.Errorf("plain password login: %d", res.Code)
+	}
+	if res := sessionRequest(handler, "POST", testOrigin, "", "wrong password", nil); res.Code != 401 {
+		t.Errorf("wrong password: %d", res.Code)
+	}
+	hash, err := HashPassword("music password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(Config{Origin: testOrigin, Password: "music password", PasswordHash: hash}); err == nil {
+		t.Error("accepted both password and hash")
+	}
+	if _, err := New(Config{Origin: testOrigin, Password: "short"}); err == nil {
+		t.Error("accepted short password")
+	}
+}
+
 func TestMissingPasswordHash(t *testing.T) {
 	if _, err := New(Config{Origin: testOrigin}); err == nil {
 		t.Fatal("accepted missing password hash")

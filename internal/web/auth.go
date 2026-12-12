@@ -46,7 +46,7 @@ func parsePasswordHash(encoded string) (passwordHash, error) {
 			}
 		}
 	}
-	return passwordHash{}, errors.New("set WILLEM_PASSWORD_HASH using willem hash-password")
+	return passwordHash{}, errors.New("set WILLEM_PASSWORD, or WILLEM_PASSWORD_HASH using willem hash-password")
 }
 
 func (p passwordHash) matches(password string) bool {
