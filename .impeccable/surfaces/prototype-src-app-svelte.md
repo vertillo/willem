@@ -30,4 +30,4 @@ FIRST VIEWPORT: Navigation rail, library heading with a light neutral Scan folde
 
 FORM: A split editor on desktop and a dedicated editor on phones. On Air Acid Mint uses Sections and actions by default in light and dark. The interactive theme comparison has a separate entry point.
 
-FINISH: Verify keyboard and touch interactions in light and dark. Update DESIGN.md and its sidecar when the visual system changes. Record the provenance of shipped raster assets.
+FINISH: Verify keyboard and touch interactions in light and dark. Update .impeccable/design-full.md, the DESIGN.md map and the sidecar when the visual system changes. Record the provenance of shipped raster assets.

@@ -118,5 +118,10 @@
   "narrative": {
     "northStar": "Review changes before applying them",
     "overview": "On Air Acid Mint pairs lime actions and mint selection with neutral surfaces. Inbox holds incoming tracks and Music library holds finalized tracks. Inset examples, match summaries and active operations use surface tint. The editor sits beside the list on desktop and occupies the workspace on phones. Review uses a wider surface for comparing metadata, artwork and paths. Settings separates full reset from save and asks for typed confirmation."
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "72f7e60728b49d747450645a30c23b35c4dc1f63be7628105da2d16151bb4875"
   }
 }

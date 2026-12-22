@@ -68,7 +68,7 @@ La suite include fixture di confronto con beets su distanze, raccomandazione e a
 ## Documentazione
 
 - [Requisiti del prodotto](PRODUCT.md)
-- [Stile e comportamento dell’interfaccia](DESIGN.md)
+- [Stile e comportamento dell’interfaccia](.impeccable/design-full.md) ([mappa sintetica](DESIGN.md))
 - [Installazione, backup e obiettivi di consumo](docs/operations.md)
 - [Stato del rilascio](docs/releases/current-check.md)
 - [Specifiche, piani e resoconti per data](docs/superpowers/)
