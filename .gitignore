@@ -10,3 +10,6 @@ prototype/dist/
 /internal/web/dist/*
 !/internal/web/dist/.gitkeep
 /.claude/settings.local.json
+
+# graphify output
+graphify-out/
