@@ -4,6 +4,10 @@
 
 Usa la skill Impeccable per progettare, modificare o rivedere la UI/UX di Willem. Parti da `PRODUCT.md`, `DESIGN.md` (mappa sintetica), `.impeccable/design-full.md` (dettaglio del design system) e dalle schede delle superfici in `.impeccable/surfaces/`. Verifica nel browser le viste interessate in light e dark, su desktop e telefono. Per le modifiche che aggiungono, rimuovono o spostano elementi, descrivi cosa cambia sullo schermo.
 
+## Verifiche nel browser
+
+Delega le verifiche nel browser all'agente `browser-tester`, indicando URL, casi da provare, viewport e temi. Avvia e ferma tu l'applicazione: l'agente la prova, salva le eventuali prove in `.impeccable/review/` e non modifica il codice. Chiedi schermate solo quando cambia qualcosa di visibile, quando serve la revisione di Impeccable o come prova di un fallimento; per flussi, tastiera, console e rete basta l'esito PASS/FAIL. Quando ci sono schermate, controllale prima di considerare superata la verifica.
+
 ## Sincronizzazione della documentazione
 
 Ogni modifica al comportamento, alla UI, alle API, alla configurazione o alla distribuzione deve aggiornare nello stesso intervento tutta la documentazione corrente che la descrive. Prima della consegna, confronta guide, etichette, esempi, comandi e limiti con l'implementazione. Aggiorna anche i riferimenti incrociati e verifica i file generati. Per il sistema di design, aggiorna insieme `.impeccable/design-full.md`, la mappa in `DESIGN.md`, `.impeccable/design.json` e le schede delle superfici interessate. Registra in specifiche e piani correnti le decisioni e le verifiche effettive. Conserva piani, specifiche e resoconti storici come documenti della loro data e indica quale guida corrente consultare quando necessario.
