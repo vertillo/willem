@@ -13,3 +13,6 @@ prototype/dist/
 
 # graphify output
 graphify-out/
+
+# macOS
+.DS_Store
